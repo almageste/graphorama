@@ -1,0 +1,46 @@
+/* Default theme of Graphorama. Colors and fonts are variables, so that a derived theme can change
+   them without rewriting the stylesheet (F-61). */
+:root {
+  --color-background: #fafaf7;
+  --color-text: #1c1c1a;
+  --color-muted: #6b6b66;
+  --color-link: #8a4b2a;
+  --font-body: system-ui, -apple-system, "Segoe UI", Roboto, sans-serif;
+  --largeur: 72rem;
+}
+
+@media (prefers-color-scheme: dark) {
+  :root {
+    --color-background: #141413;
+    --color-text: #ecebe6;
+    --color-muted: #a3a29b;
+    --color-link: #e0a07a;
+  }
+}
+
+* { box-sizing: border-box; }
+
+body {
+  margin: 0;
+  min-height: 100vh;
+  display: flex;
+  flex-direction: column;
+  background: var(--color-background);
+  color: var(--color-text);
+  font-family: var(--font-body);
+  line-height: 1.5;
+}
+
+a { color: var(--color-link); }
+
+.site-header, .site-main, .site-footer {
+  width: 100%;
+  max-width: var(--largeur);
+  margin: 0 auto;
+  padding: 1.5rem;
+}
+
+.site-name { margin: 0; font-weight: 600; letter-spacing: .02em; }
+.site-main { flex: 1; }
+.site-footer { color: var(--color-muted); font-size: .875rem; }
+h1 { font-size: clamp(1.75rem, 4vw, 2.75rem); font-weight: 600; margin: 2rem 0 1rem; }

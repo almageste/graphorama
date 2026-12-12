@@ -1,0 +1,189 @@
+// Command graphorama-server: composition root (SPEC §6). It is the only place that picks the
+// adapters from the configuration.
+package main
+
+import (
+	"context"
+	"errors"
+	"flag"
+	"fmt"
+	"log/slog"
+	"net/http"
+	"os"
+	"os/signal"
+	"path/filepath"
+	"strconv"
+	"strings"
+	"syscall"
+	"time"
+
+	"github.com/almageste/graphorama/internal/adapters/localfs"
+	"github.com/almageste/graphorama/internal/adapters/postgres"
+	"github.com/almageste/graphorama/internal/adapters/s3store"
+	"github.com/almageste/graphorama/internal/adapters/system"
+	"github.com/almageste/graphorama/internal/app"
+	"github.com/almageste/graphorama/internal/config"
+	"github.com/almageste/graphorama/internal/web"
+	"github.com/almageste/graphorama/themes"
+)
+
+func main() {
+	healthcheck := flag.Bool("healthcheck", false, "query /healthz on the local server and exit with 0 if it answers 200 (for the Docker HEALTHCHECK)")
+	flag.Parse()
+	if *healthcheck {
+		os.Exit(runHealthcheck())
+	}
+
+	logger := slog.New(slog.NewJSONHandler(os.Stdout, nil))
+	ctx, stop := signal.NotifyContext(context.Background(), os.Interrupt, syscall.SIGTERM)
+	defer stop()
+	lookup, err := config.WithDotEnv(os.LookupEnv, ".env")
+	if err == nil {
+		err = run(ctx, logger, lookup)
+	}
+	if err != nil {
+		logger.Error("stopped on an error", "err", err)
+		os.Exit(1)
+	}
+}
+
+func run(ctx context.Context, logger *slog.Logger, lookup config.Lookup) error {
+	cfg, err := config.Load(lookup)
+	if err != nil {
+		return err
+	}
+
+	pool, err := postgres.Connect(ctx, cfg.DatabaseURL)
+	if err != nil {
+		return err
+	}
+	defer pool.Close()
+	if cfg.MigrateOnStart {
+		applied, err := postgres.Migrate(ctx, pool)
+		if err != nil {
+			return err
+		}
+		logger.Info("migrations", "applied", applied)
+	}
+
+	clock := system.Clock{}
+	portfolios := postgres.PortfolioRepository{Pool: pool}
+	probes := []app.HealthProbe{postgres.HealthProbe{Pool: pool}}
+	webOpts := web.Options{
+		Logger:     logger,
+		Theme:      themes.Default(),
+		Portfolios: app.ResolvePortfolio{Portfolios: portfolios},
+		HTTPS:      strings.HasPrefix(cfg.PublicBaseURL, "https://"),
+		BasePath:   cfg.BasePath,
+	}
+
+	// Address of the gallery, subfolder included (F-54): base of the files served by the site.
+	siteURL := cfg.PublicBaseURL + cfg.BasePath
+
+	// Storage: local disk (the minimum) or S3. The upload use cases of the next milestones will use
+	// the PublicFileStore and PrivateFileStore ports.
+	var publicFiles app.PublicFileStore
+	var privateFiles app.PrivateFileStore
+	switch cfg.Storage {
+	case config.StorageLocal:
+		pub, err := localfs.NewPublicStore(filepath.Join(cfg.Local.Dir, "web"), siteURL+"/media")
+		if err != nil {
+			return err
+		}
+		defer pub.Close()
+		priv, err := localfs.NewPrivateStore(filepath.Join(cfg.Local.Dir, "print"), siteURL+"/files", cfg.Local.SigningSecret, clock)
+		if err != nil {
+			return err
+		}
+		defer priv.Close()
+		publicFiles, privateFiles = pub, priv
+		webOpts.PublicFiles, webOpts.PrivateFiles = pub, priv
+	case config.StorageS3:
+		client := s3store.NewClient(s3store.Options{
+			Endpoint: cfg.S3.Endpoint, Region: cfg.S3.Region,
+			AccessKeyID: cfg.S3.AccessKeyID, SecretAccessKey: cfg.S3.SecretAccessKey,
+			UsePathStyle: cfg.S3.ForcePathStyle,
+		})
+		publicFiles = s3store.NewPublicStore(client, cfg.S3.BucketWeb, cfg.S3.PublicBaseURL)
+		privateFiles = s3store.NewPrivateStore(client, cfg.S3.BucketPrint)
+		probes = append(probes,
+			s3store.HealthProbe{ProbeName: "storage-web", Client: client, Bucket: cfg.S3.BucketWeb},
+			s3store.HealthProbe{ProbeName: "storage-print", Client: client, Bucket: cfg.S3.BucketPrint},
+		)
+	}
+	_, _ = publicFiles, privateFiles
+	webOpts.Health = app.CheckHealth{Probes: probes}
+
+	p, created, err := app.EnsureDefaultPortfolio{Portfolios: portfolios, IDs: system.UUIDGenerator{}, Clock: clock}.
+		Execute(ctx, app.DefaultPortfolio{Slug: cfg.DefaultPortfolio.Slug, Name: cfg.DefaultPortfolio.Name, Hostnames: cfg.DefaultPortfolio.Hostnames})
+	if err != nil {
+		return fmt.Errorf("default portfolio: %w", err)
+	}
+	if created {
+		logger.Info("default portfolio created", "slug", p.Slug)
+	}
+
+	handler, err := web.NewHandler(webOpts)
+	if err != nil {
+		return err
+	}
+	srv := &http.Server{
+		Addr:              cfg.Addr(),
+		Handler:           handler,
+		ReadHeaderTimeout: 10 * time.Second,
+		ReadTimeout:       30 * time.Second,
+		WriteTimeout:      60 * time.Second,
+		IdleTimeout:       2 * time.Minute,
+		ErrorLog:          slog.NewLogLogger(logger.Handler(), slog.LevelWarn),
+	}
+	logger.Info("active integrations",
+		"database", "postgresql",
+		"storage", string(cfg.Storage),
+		"payment", "none", "lab", "none", "ai", "none",
+	)
+
+	errc := make(chan error, 1)
+	go func() {
+		logger.Info("server ready", "address", srv.Addr, "url", cfg.PublicBaseURL+cfg.BasePath)
+		errc <- srv.ListenAndServe()
+	}()
+	select {
+	case err := <-errc:
+		return err
+	case <-ctx.Done():
+	}
+	logger.Info("shutting down")
+	shutdownCtx, cancel := context.WithTimeout(context.Background(), 20*time.Second)
+	defer cancel()
+	if err := srv.Shutdown(shutdownCtx); err != nil {
+		return err
+	}
+	if err := <-errc; !errors.Is(err, http.ErrServerClosed) {
+		return err
+	}
+	return nil
+}
+
+// runHealthcheck serves the HEALTHCHECK of the image, which contains neither shell nor curl.
+func runHealthcheck() int {
+	port := os.Getenv("PORT")
+	if port == "" {
+		port = "3000"
+	}
+	if _, err := strconv.Atoi(port); err != nil {
+		fmt.Fprintln(os.Stderr, "invalid PORT:", port)
+		return 1
+	}
+	client := &http.Client{Timeout: 3 * time.Second}
+	resp, err := client.Get("http://127.0.0.1:" + port + "/healthz")
+	if err != nil {
+		fmt.Fprintln(os.Stderr, err)
+		return 1
+	}
+	defer resp.Body.Close()
+	if resp.StatusCode != http.StatusOK {
+		fmt.Fprintln(os.Stderr, "healthz:", resp.Status)
+		return 1
+	}
+	return 0
+}

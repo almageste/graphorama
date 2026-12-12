@@ -1,0 +1,153 @@
+package domain
+
+import (
+	"errors"
+	"fmt"
+	"slices"
+	"strings"
+	"time"
+)
+
+// Domain validation errors, to be tested with errors.Is.
+var (
+	ErrInvalidSlug = errors.New("invalid identifier")
+	ErrEmptyName   = errors.New("name required")
+)
+
+// Portfolio is a publishing space (a photographer or an association), the “tenant”.
+type Portfolio struct {
+	ID        PortfolioID
+	Slug      string
+	Name      string
+	Hostnames []string
+	Settings  PortfolioSettings
+	CreatedAt time.Time
+}
+
+// GalleryLayout is the layout of the photo grids (F-61).
+type GalleryLayout string
+
+const (
+	LayoutGrid    GalleryLayout = "grid"    // regular grid
+	LayoutMasonry GalleryLayout = "masonry" // masonry, proportions kept
+)
+
+// PhotoLayout is the layout of the photo page (F-61).
+type PhotoLayout string
+
+const (
+	PhotoStandard   PhotoLayout = "standard"
+	PhotoFullscreen PhotoLayout = "fullscreen"
+)
+
+// PortfolioSettings groups the texts and the appearance of a portfolio (F-08, F-61, F-62).
+type PortfolioSettings struct {
+	Tagline       string        `json:"tagline,omitempty"`
+	AboutMD       string        `json:"about_md,omitempty"`
+	ContactMD     string        `json:"contact_md,omitempty"`
+	GalleryLayout GalleryLayout `json:"gallery_layout,omitempty"`
+	PhotoLayout   PhotoLayout   `json:"photo_layout,omitempty"`
+	Watermark     Watermark     `json:"watermark,omitzero"`
+	// Locale is the language of the interface: gallery and administration (F-55).
+	Locale Locale `json:"locale,omitempty"`
+}
+
+// Watermark describes the watermark the CLI embeds in web files (F-22, F-34).
+type Watermark struct {
+	// Text is the text of the watermark; empty: “©” followed by the name of the portfolio.
+	Text string `json:"text,omitempty"`
+	// Position: bottom-right (default), bottom-left, top-right, top-left, center.
+	Position WatermarkPosition `json:"position,omitempty"`
+	// Opacity, between 0.05 and 1; 0: default value (0.5).
+	Opacity float64 `json:"opacity,omitempty"`
+}
+
+type WatermarkPosition string
+
+const (
+	WatermarkBottomRight WatermarkPosition = "bottom-right"
+	WatermarkBottomLeft  WatermarkPosition = "bottom-left"
+	WatermarkTopRight    WatermarkPosition = "top-right"
+	WatermarkTopLeft     WatermarkPosition = "top-left"
+	WatermarkCenter      WatermarkPosition = "center"
+)
+
+// DefaultWatermarkOpacity is the opacity of a watermark with no setting.
+const DefaultWatermarkOpacity = 0.5
+
+var ErrInvalidWatermark = errors.New("invalid watermark")
+
+// Resolve returns the complete watermark of the portfolio called name, with default values applied.
+func (w Watermark) Resolve(name string) (Watermark, error) {
+	w.Text = strings.TrimSpace(w.Text)
+	if w.Text == "" {
+		w.Text = "© " + name
+	}
+	switch w.Position {
+	case "":
+		w.Position = WatermarkBottomRight
+	case WatermarkBottomRight, WatermarkBottomLeft, WatermarkTopRight, WatermarkTopLeft, WatermarkCenter:
+	default:
+		return w, fmt.Errorf("position %q: %w", w.Position, ErrInvalidWatermark)
+	}
+	switch {
+	case w.Opacity == 0:
+		w.Opacity = DefaultWatermarkOpacity
+	case w.Opacity < 0.05 || w.Opacity > 1:
+		return w, fmt.Errorf("opacity %v: %w", w.Opacity, ErrInvalidWatermark)
+	}
+	return w, nil
+}
+
+var ErrInvalidLayout = errors.New("unknown layout")
+
+// Normalize applies the default values and refuses an unknown layout.
+func (s PortfolioSettings) Normalize() (PortfolioSettings, error) {
+	s.Tagline = strings.TrimSpace(s.Tagline)
+	if s.Locale == "" {
+		s.Locale = DefaultLocale
+	}
+	if !slices.Contains(Locales, s.Locale) {
+		return s, fmt.Errorf("%q: %w", s.Locale, ErrInvalidLocale)
+	}
+	switch s.GalleryLayout {
+	case "":
+		s.GalleryLayout = LayoutGrid
+	case LayoutGrid, LayoutMasonry:
+	default:
+		return s, fmt.Errorf("gallery %q: %w", s.GalleryLayout, ErrInvalidLayout)
+	}
+	switch s.PhotoLayout {
+	case "":
+		s.PhotoLayout = PhotoStandard
+	case PhotoStandard, PhotoFullscreen:
+	default:
+		return s, fmt.Errorf("photo page %q: %w", s.PhotoLayout, ErrInvalidLayout)
+	}
+	return s, nil
+}
+
+// NewPortfolio validates and normalizes a portfolio: valid slug, non-empty name, normalized and
+// deduplicated hostnames.
+func NewPortfolio(id PortfolioID, slug, name string, hostnames []string, createdAt time.Time) (Portfolio, error) {
+	if !IsValidSlug(slug) {
+		return Portfolio{}, fmt.Errorf("portfolio “%s”: %w", slug, ErrInvalidSlug)
+	}
+	name = strings.TrimSpace(name)
+	if name == "" {
+		return Portfolio{}, fmt.Errorf("portfolio “%s”: %w", slug, ErrEmptyName)
+	}
+	hosts := []string{}
+	for _, h := range hostnames {
+		if n := NormalizeHostname(h); n != "" && !slices.Contains(hosts, n) {
+			hosts = append(hosts, n)
+		}
+	}
+	settings, _ := PortfolioSettings{}.Normalize()
+	return Portfolio{ID: id, Slug: slug, Name: name, Hostnames: hosts, Settings: settings, CreatedAt: createdAt}, nil
+}
+
+// ServesHost tells whether the portfolio answers on this already normalized hostname.
+func (p Portfolio) ServesHost(hostname string) bool {
+	return slices.Contains(p.Hostnames, hostname)
+}

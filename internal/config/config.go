@@ -1,0 +1,223 @@
+// Package config reads and validates the configuration from environment variables (SPEC §5). A
+// half-configured integration is an error: the server refuses to start and says what to fix.
+package config
+
+import (
+	"errors"
+	"fmt"
+	"net/url"
+	"regexp"
+	"strconv"
+	"strings"
+)
+
+// Lookup reads an environment variable (os.LookupEnv in production).
+type Lookup func(name string) (string, bool)
+
+type StorageDriver string
+
+const (
+	StorageLocal StorageDriver = "local"
+	StorageS3    StorageDriver = "s3"
+)
+
+// MinSigningSecretLength is the minimum length of FILE_SIGNING_SECRET.
+const MinSigningSecretLength = 32
+
+type Config struct {
+	Host          string
+	Port          int
+	PublicBaseURL string // public origin (scheme and host), without a path or trailing “/”
+	// BasePath (BASE_PATH) is the subfolder where the gallery lives (“/gallery”), behind a reverse
+	// proxy or on a shared domain (F-54); empty: at the root of the domain.
+	BasePath       string
+	DatabaseURL    string
+	MigrateOnStart bool
+
+	DefaultPortfolio DefaultPortfolio
+
+	Storage StorageDriver
+	Local   Local
+	S3      S3
+}
+
+type DefaultPortfolio struct {
+	Slug      string
+	Name      string
+	Hostnames []string
+}
+
+type Local struct {
+	Dir           string
+	SigningSecret string
+}
+
+type S3 struct {
+	Endpoint        string
+	Region          string
+	AccessKeyID     string
+	SecretAccessKey string
+	BucketWeb       string
+	BucketPrint     string
+	PublicBaseURL   string
+	ForcePathStyle  bool
+}
+
+// Addr returns the listening address.
+func (c Config) Addr() string { return c.Host + ":" + strconv.Itoa(c.Port) }
+
+var s3Vars = []string{
+	"S3_ENDPOINT", "S3_REGION", "S3_ACCESS_KEY_ID", "S3_SECRET_ACCESS_KEY",
+	"S3_BUCKET_WEB", "S3_BUCKET_PRINT", "S3_PUBLIC_BASE_URL", "S3_FORCE_PATH_STYLE",
+}
+
+// Load reads the configuration. An empty variable is treated as missing. All errors are returned
+// together.
+func Load(lookup Lookup) (Config, error) {
+	get := func(name string) string {
+		v, _ := lookup(name)
+		return strings.TrimSpace(v)
+	}
+	var errs []error
+	fail := func(format string, args ...any) { errs = append(errs, fmt.Errorf(format, args...)) }
+
+	c := Config{
+		Host:        orDefault(get("HOST"), "0.0.0.0"),
+		DatabaseURL: get("DATABASE_URL"),
+		DefaultPortfolio: DefaultPortfolio{
+			Slug:      orDefault(get("DEFAULT_PORTFOLIO_SLUG"), "portfolio"),
+			Name:      orDefault(get("DEFAULT_PORTFOLIO_NAME"), "My portfolio"),
+			Hostnames: splitList(get("DEFAULT_PORTFOLIO_HOSTNAMES")),
+		},
+	}
+
+	c.Port = 3000
+	if v := get("PORT"); v != "" {
+		p, err := strconv.Atoi(v)
+		if err != nil || p < 1 || p > 65535 {
+			fail("PORT must be an integer between 1 and 65535 (got %q)", v)
+		} else {
+			c.Port = p
+		}
+	}
+
+	if c.DatabaseURL == "" {
+		fail("DATABASE_URL is required (for example postgres://graphorama:graphorama@localhost:5432/graphorama)")
+	}
+
+	c.MigrateOnStart = true
+	if v := get("MIGRATE_ON_START"); v != "" {
+		b, err := strconv.ParseBool(v)
+		if err != nil {
+			fail("MIGRATE_ON_START must be true or false (got %q)", v)
+		}
+		c.MigrateOnStart = b
+	}
+
+	c.PublicBaseURL = strings.TrimSuffix(orDefault(get("PUBLIC_BASE_URL"), "http://localhost:"+strconv.Itoa(c.Port)), "/")
+	if !isHTTPURL(c.PublicBaseURL) {
+		fail("PUBLIC_BASE_URL must be an http(s) URL (got %q)", c.PublicBaseURL)
+	} else if u, _ := url.Parse(c.PublicBaseURL); u.Path != "" || u.RawQuery != "" || u.Fragment != "" {
+		fail("PUBLIC_BASE_URL only gives the scheme and the host name (got %q): set a subfolder with BASE_PATH", c.PublicBaseURL)
+	}
+
+	c.BasePath = strings.TrimSuffix(get("BASE_PATH"), "/")
+	if c.BasePath != "" && !basePathPattern.MatchString(c.BasePath) {
+		fail("BASE_PATH must be a path such as /gallery: “/” then lowercase letters, digits, “-” or “_”, possibly several folders (got %q)", get("BASE_PATH"))
+	}
+
+	switch driver := StorageDriver(orDefault(get("STORAGE_DRIVER"), string(StorageLocal))); driver {
+	case StorageLocal:
+		c.Storage = StorageLocal
+		c.Local = Local{Dir: orDefault(get("LOCAL_STORAGE_DIR"), "./data"), SigningSecret: get("FILE_SIGNING_SECRET")}
+		if len(c.Local.SigningSecret) < MinSigningSecretLength {
+			fail("FILE_SIGNING_SECRET must be at least %d characters long with local storage (generate it with: openssl rand -hex 32)", MinSigningSecretLength)
+		}
+		var stray []string
+		for _, name := range s3Vars {
+			if get(name) != "" {
+				stray = append(stray, name)
+			}
+		}
+		if len(stray) > 0 {
+			fail("%s set while STORAGE_DRIVER=local: switch to STORAGE_DRIVER=s3 or remove these variables", strings.Join(stray, ", "))
+		}
+	case StorageS3:
+		c.Storage = StorageS3
+		c.S3 = S3{
+			Endpoint:        get("S3_ENDPOINT"),
+			Region:          get("S3_REGION"),
+			AccessKeyID:     get("S3_ACCESS_KEY_ID"),
+			SecretAccessKey: get("S3_SECRET_ACCESS_KEY"),
+			BucketWeb:       get("S3_BUCKET_WEB"),
+			BucketPrint:     get("S3_BUCKET_PRINT"),
+			PublicBaseURL:   strings.TrimSuffix(get("S3_PUBLIC_BASE_URL"), "/"),
+		}
+		required := map[string]string{
+			"S3_REGION": c.S3.Region, "S3_ACCESS_KEY_ID": c.S3.AccessKeyID,
+			"S3_SECRET_ACCESS_KEY": c.S3.SecretAccessKey, "S3_BUCKET_WEB": c.S3.BucketWeb,
+			"S3_BUCKET_PRINT": c.S3.BucketPrint, "S3_PUBLIC_BASE_URL": c.S3.PublicBaseURL,
+		}
+		var missing []string
+		for _, name := range s3Vars {
+			if v, ok := required[name]; ok && v == "" {
+				missing = append(missing, name)
+			}
+		}
+		if len(missing) > 0 {
+			fail("STORAGE_DRIVER=s3 also requires: %s", strings.Join(missing, ", "))
+		}
+		if c.S3.Endpoint != "" && !isHTTPURL(c.S3.Endpoint) {
+			fail("S3_ENDPOINT must be an http(s) URL (got %q)", c.S3.Endpoint)
+		}
+		if c.S3.PublicBaseURL != "" && !isHTTPURL(c.S3.PublicBaseURL) {
+			fail("S3_PUBLIC_BASE_URL must be an http(s) URL (got %q)", c.S3.PublicBaseURL)
+		}
+		if c.S3.BucketWeb != "" && c.S3.BucketWeb == c.S3.BucketPrint {
+			fail("S3_BUCKET_WEB and S3_BUCKET_PRINT must be two different buckets: the first is public, the second private")
+		}
+		if v := get("S3_FORCE_PATH_STYLE"); v != "" {
+			b, err := strconv.ParseBool(v)
+			if err != nil {
+				fail("S3_FORCE_PATH_STYLE must be true or false (got %q)", v)
+			}
+			c.S3.ForcePathStyle = b
+		}
+		if get("FILE_SIGNING_SECRET") != "" || get("LOCAL_STORAGE_DIR") != "" {
+			fail("FILE_SIGNING_SECRET and LOCAL_STORAGE_DIR are only for local storage: remove them with STORAGE_DRIVER=s3")
+		}
+	default:
+		fail("STORAGE_DRIVER must be local or s3 (got %q)", driver)
+	}
+
+	if err := errors.Join(errs...); err != nil {
+		return Config{}, fmt.Errorf("invalid configuration:\n%w", err)
+	}
+	return c, nil
+}
+
+func orDefault(v, def string) string {
+	if v == "" {
+		return def
+	}
+	return v
+}
+
+func splitList(v string) []string {
+	var out []string
+	for _, part := range strings.Split(v, ",") {
+		if part = strings.TrimSpace(part); part != "" {
+			out = append(out, part)
+		}
+	}
+	return out
+}
+
+// basePathPattern only allows a simple path, without any character to escape: it is copied as is
+// into links, redirects and the Path attribute of cookies.
+var basePathPattern = regexp.MustCompile(`^(/[a-z0-9_-]+)+$`)
+
+func isHTTPURL(v string) bool {
+	u, err := url.Parse(v)
+	return err == nil && (u.Scheme == "http" || u.Scheme == "https") && u.Host != ""
+}

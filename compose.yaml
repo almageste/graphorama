@@ -1,0 +1,52 @@
+# Local environment: `docker compose up --build` starts the application and a PostgreSQL database.
+# Storage is on disk ("files" volume): no external integration is needed.
+# To try S3 storage, also start the "s3" profile (see README).
+
+services:
+  db:
+    image: postgres:17-alpine
+    environment:
+      POSTGRES_USER: graphorama
+      POSTGRES_PASSWORD: graphorama
+      POSTGRES_DB: graphorama
+    ports:
+      - "127.0.0.1:5432:5432"
+    volumes:
+      - db:/var/lib/postgresql/data
+    healthcheck:
+      test: ["CMD-SHELL", "pg_isready -U graphorama -d graphorama"]
+      interval: 2s
+      timeout: 3s
+      retries: 30
+
+  app:
+    build: .
+    depends_on:
+      db:
+        condition: service_healthy
+    environment:
+      DATABASE_URL: postgres://graphorama:graphorama@db:5432/graphorama
+      PUBLIC_BASE_URL: http://localhost:8080
+      # Development secret only, refused if PUBLIC_BASE_URL is not localhost.
+      # In production: openssl rand -hex 32.
+      FILE_SIGNING_SECRET: ${FILE_SIGNING_SECRET:-dev-only-secret-change-me-0123456789abcdef}
+      DEFAULT_PORTFOLIO_NAME: ${DEFAULT_PORTFOLIO_NAME:-My portfolio}
+    ports:
+      - "127.0.0.1:8080:8080"
+    volumes:
+      - files:/data
+
+  # Local S3 server (Versity S3 Gateway, Apache 2.0), to try the S3 adapter.
+  s3:
+    profiles: ["s3"]
+    image: versity/versitygw:latest
+    command: ["--access", "graphorama", "--secret", "graphorama-secret", "posix", "/data"]
+    ports:
+      - "127.0.0.1:7070:7070"
+    volumes:
+      - s3:/data
+
+volumes:
+  db:
+  files:
+  s3:

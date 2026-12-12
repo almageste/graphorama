@@ -1,0 +1,9 @@
+/graphorama-server
+/graphorama
+/dist/
+.env
+.env.*
+!.env.example
+/data/
+*.log
+coverage.out

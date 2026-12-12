@@ -1,0 +1,21 @@
+{{define "layout"}}<!doctype html>
+<html lang="{{lang}}" data-base="{{base}}">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>{{.Title}}</title>
+<link rel="stylesheet" href="{{.Static}}/style.css">
+</head>
+<body>
+<header class="site-header">
+<p class="site-name">{{if .Portfolio}}{{.Portfolio.Name}}{{else}}Graphorama{{end}}</p>
+</header>
+<main class="site-main">
+{{template "content" .}}
+</main>
+<footer class="site-footer">
+<p>{{t "Powered by"}} <a href="https://github.com/almageste/graphorama">Graphorama</a>, {{t "free software"}}.</p>
+</footer>
+</body>
+</html>
+{{end}}

@@ -1,0 +1,67 @@
+# Graphorama
+
+[English](README.md)
+
+**Galerie photo libre et multi-portfolio.** Graphorama publie vos photos en ligne sans redéploiement et permet de vendre des tirages et des objets fabriqués à la demande. Il est pensé pour un photographe, puis pour des associations qui veulent montrer leur travail simplement.
+
+> État : en développement. Rien n'est encore utilisable en production.
+
+## Pourquoi Graphorama
+
+- **Libre** : licence AGPL-3.0. Une instance modifiée et mise en ligne doit partager son code.
+- **Vos originaux restent chez vous** : le public ne voit que des JPEG compressés, filigranés et sans métadonnées. Les fichiers d'impression restent privés et ne sont lus qu'au moment d'une commande.
+- **Publier sans redéployer** : une photo ajoutée est en ligne dès la fin de l'envoi.
+- **Plusieurs portfolios** sur une même installation, chacun avec son domaine et son apparence.
+- **Sobre** : pages légères, sans traceur ni bandeau de cookies. Le plus petit serveur d'un hébergeur suffit.
+- **Rien d'obligatoire** : paiement, impression, IA et e-mail sont des options. Le minimum, c'est une base PostgreSQL et un disque.
+
+## Ce que fait Graphorama
+
+- un serveur qui démarre avec une base PostgreSQL et un stockage sur disque ou compatible S3 ;
+- une galerie à la racine d'un domaine ou dans un sous-dossier d'un site existant (`https://exemple.fr/galerie`) ;
+- une image Docker et un environnement local en une commande.
+
+## Essayer en local
+
+Il suffit de Docker :
+
+```sh
+git clone https://github.com/almageste/graphorama
+cd graphorama
+docker compose up --build
+```
+
+Graphorama répond sur <http://localhost:8080>, avec une base PostgreSQL locale et un stockage sur disque. `GET /healthz` indique l'état des dépendances.
+
+## Développer
+
+Prérequis : [Go](https://go.dev/dl/) (dernière version stable) et Docker.
+
+```sh
+cp .env.example .env               # renseignez FILE_SIGNING_SECRET (openssl rand -hex 32)
+docker compose up -d db            # PostgreSQL local
+go run ./cmd/server                # serveur sur http://localhost:3000
+go test ./...                      # tous les tests ; -short pour sauter ceux qui lancent Docker
+```
+
+Le code suit une architecture hexagonale : le domaine ne dépend de rien, chaque service extérieur (base, stockage, paiement…) se branche par un adaptateur interchangeable.
+
+```
+cmd/server/            serveur : lit la configuration et branche les adaptateurs
+internal/domain/       entités et règles métier
+internal/app/          cas d'usage et ports (interfaces)
+internal/adapters/     postgres, s3store, localfs, system…
+internal/web/          routes HTTP
+internal/config/       lecture et validation de la configuration
+themes/default/        gabarits, jetons CSS, styles et traductions du thème par défaut
+```
+
+Le cahier des charges complet est dans [SPEC.md](SPEC.md) (en anglais).
+
+## Configuration
+
+Tout passe par des variables d'environnement, documentées (en anglais) dans [.env.example](.env.example). Le minimum : `DATABASE_URL` et `FILE_SIGNING_SECRET`. Une intégration à moitié configurée empêche le démarrage, avec un message qui dit quoi corriger.
+
+## Licence
+
+[GNU Affero General Public License v3.0 ou ultérieure](LICENSE).

@@ -1,0 +1,115 @@
+package web
+
+import (
+	"net/http"
+	"net/http/httptest"
+	"net/url"
+	"regexp"
+	"strings"
+	"testing"
+)
+
+const testBase = "/gallery"
+
+func atBase(o *Options) { o.BasePath = testBase }
+
+// baseFixture is a portfolio served in the subfolder.
+func baseFixture(t *testing.T) fixture {
+	t.Helper()
+	return newFixtureWith(t, atBase, portfolio(t, "p1", "alex", "Photos d'Alex"))
+}
+
+// urlAttr finds the addresses written in the HTML, the Atom feed and the sitemap.
+var urlAttr = regexp.MustCompile(`(?:href|src|action|formaction|content|data-base|data-src)="([^"]*)"|<loc>([^<]*)</loc>|<id>([^<]*)</id>`)
+
+// checkLinks checks that each site address written in body stays under the subfolder, and returns
+// the paths to visit next.
+func checkLinks(t *testing.T, page, body string) []string {
+	t.Helper()
+	var next []string
+	for _, m := range urlAttr.FindAllStringSubmatch(body, -1) {
+		raw := m[1] + m[2] + m[3]
+		raw = strings.ReplaceAll(raw, "&amp;", "&")
+		switch {
+		case raw == testBase && strings.Contains(m[0], "data-base"):
+			continue
+		case strings.HasPrefix(raw, "https://photos.alex.fr"):
+			u, err := url.Parse(raw)
+			if err != nil || !strings.HasPrefix(u.Path, testBase+"/") {
+				t.Errorf("%s: absolute URL outside the subfolder: %s", page, raw)
+			}
+		case strings.HasPrefix(raw, "/"):
+			if !strings.HasPrefix(raw, testBase+"/") {
+				t.Errorf("%s: link outside the subfolder: %s", page, raw)
+				continue
+			}
+			if strings.Contains(m[0], "href=") || strings.Contains(m[0], "src=") {
+				next = append(next, strings.SplitN(raw, "#", 2)[0])
+			}
+		}
+	}
+	return next
+}
+
+// crawl goes through everything the site publishes from start: each page answers, and no link,
+// redirect or absolute URL leaves the subfolder (F-54).
+func crawl(t *testing.T, visit func(path string) *httptest.ResponseRecorder, start ...string) map[string]bool {
+	t.Helper()
+	seen := map[string]bool{}
+	queue := append([]string(nil), start...)
+	for len(queue) > 0 {
+		p := queue[0]
+		queue = queue[1:]
+		if seen[p] {
+			continue
+		}
+		seen[p] = true
+		w := visit(p)
+		switch {
+		case w.Code >= 300 && w.Code < 400:
+			loc := w.Header().Get("Location")
+			if !strings.HasPrefix(loc, testBase+"/") {
+				t.Errorf("%s: redirect outside the subfolder: %q", p, loc)
+				continue
+			}
+			queue = append(queue, strings.SplitN(loc, "#", 2)[0])
+		case w.Code != http.StatusOK:
+			t.Errorf("%s: code %d", p, w.Code)
+		default:
+			queue = append(queue, checkLinks(t, p, w.Body.String())...)
+		}
+	}
+	return seen
+}
+
+func TestBasePathPublicSite(t *testing.T) {
+	f := baseFixture(t)
+	seen := crawl(t, func(p string) *httptest.ResponseRecorder { return get(f.handler, "localhost", p) }, testBase+"/")
+	for _, want := range []string{testBase + "/theme/style.css"} {
+		if !seen[want] {
+			t.Errorf("%s was not reached by the crawl (%d pages seen)", want, len(seen))
+		}
+	}
+}
+
+func TestBasePathOutsidePrefix(t *testing.T) {
+	f := baseFixture(t)
+	for _, tc := range []struct {
+		target, location string
+		code             int
+	}{
+		{"/", testBase + "/", http.StatusFound},
+		{testBase, testBase + "/", http.StatusFound},
+		{testBase + "?tag=x", testBase + "/?tag=x", http.StatusFound},
+		{"/theme/style.css", "", http.StatusNotFound},
+		{"/galleryx/", "", http.StatusNotFound},
+		{"/healthz", "", http.StatusOK},
+		{testBase + "/healthz", "", http.StatusOK},
+		{testBase + "/theme/style.css", "", http.StatusOK},
+	} {
+		w := get(f.handler, "localhost", tc.target)
+		if w.Code != tc.code || w.Header().Get("Location") != tc.location {
+			t.Errorf("%s: %d %q, want %d %q", tc.target, w.Code, w.Header().Get("Location"), tc.code, tc.location)
+		}
+	}
+}

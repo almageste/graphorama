@@ -1,0 +1,220 @@
+// Package contracttest contains one test suite per port. Every adapter, including the in-memory
+// one, must pass it: this is what makes adapters interchangeable.
+package contracttest
+
+import (
+	"context"
+	"crypto/rand"
+	"errors"
+	"fmt"
+	"strings"
+	"testing"
+	"time"
+
+	"github.com/almageste/graphorama/internal/app"
+	"github.com/almageste/graphorama/internal/domain"
+)
+
+func uniqueKey(prefix, ext string) string {
+	return fmt.Sprintf("%s/%s%s", prefix, rand.Text(), ext)
+}
+
+// PortfolioRepository checks the contract of app.PortfolioRepository. newRepo must return an empty
+// repository on each call.
+func PortfolioRepository(t *testing.T, newRepo func(t *testing.T) app.PortfolioRepository) {
+	ctx := context.Background()
+	seq := 0
+	newPortfolio := func(t *testing.T, slug string, createdAt time.Time, hosts ...string) domain.Portfolio {
+		t.Helper()
+		seq++
+		id := domain.PortfolioID(fmt.Sprintf("00000000-0000-4000-8000-%012x", seq))
+		p, err := domain.NewPortfolio(id, slug, "Portfolio "+slug, hosts, createdAt)
+		if err != nil {
+			t.Fatal(err)
+		}
+		return p
+	}
+	jan := time.Date(2026, 1, 1, 0, 0, 0, 0, time.UTC)
+
+	t.Run("is empty at first", func(t *testing.T) {
+		repo := newRepo(t)
+		if n, err := repo.Count(ctx); err != nil || n != 0 {
+			t.Fatalf("Count = %d, %v", n, err)
+		}
+		if _, err := repo.First(ctx); !errors.Is(err, app.ErrPortfolioNotFound) {
+			t.Fatalf("First on an empty repository: %v", err)
+		}
+	})
+
+	t.Run("reads a portfolio by id, slug and host name", func(t *testing.T) {
+		repo := newRepo(t)
+		p := newPortfolio(t, "alex", jan, "photos.alex.fr", "www.alex.fr")
+		if err := repo.Create(ctx, p); err != nil {
+			t.Fatal(err)
+		}
+		for name, find := range map[string]func() (domain.Portfolio, error){
+			"FindByID":       func() (domain.Portfolio, error) { return repo.FindByID(ctx, p.ID) },
+			"FindBySlug":     func() (domain.Portfolio, error) { return repo.FindBySlug(ctx, "alex") },
+			"FindByHostname": func() (domain.Portfolio, error) { return repo.FindByHostname(ctx, "www.alex.fr") },
+		} {
+			got, err := find()
+			if err != nil || got.ID != p.ID || got.Name != p.Name || len(got.Hostnames) != 2 || !got.CreatedAt.Equal(p.CreatedAt) {
+				t.Errorf("%s: %+v, %v", name, got, err)
+			}
+		}
+		if _, err := repo.FindByHostname(ctx, "inconnu.fr"); !errors.Is(err, app.ErrPortfolioNotFound) {
+			t.Errorf("unknown host: %v", err)
+		}
+	})
+
+	t.Run("First returns the oldest one", func(t *testing.T) {
+		repo := newRepo(t)
+		_ = repo.Create(ctx, newPortfolio(t, "recent", jan.AddDate(0, 5, 0)))
+		_ = repo.Create(ctx, newPortfolio(t, "old", jan))
+		if p, err := repo.First(ctx); err != nil || p.Slug != "old" {
+			t.Errorf("First = %q, %v", p.Slug, err)
+		}
+	})
+
+	t.Run("saves the settings", func(t *testing.T) {
+		repo := newRepo(t)
+		p := newPortfolio(t, "settings", jan)
+		if err := repo.Create(ctx, p); err != nil {
+			t.Fatal(err)
+		}
+		if got, _ := repo.FindByID(ctx, p.ID); got.Settings.GalleryLayout != domain.LayoutGrid {
+			t.Errorf("default settings: %+v", got.Settings)
+		}
+		want := domain.PortfolioSettings{Locale: domain.LocaleEnglish, Tagline: "Photos", AboutMD: "# Moi", ContactMD: "Écrivez-moi", GalleryLayout: domain.LayoutMasonry, PhotoLayout: domain.PhotoFullscreen}
+		if err := repo.SaveSettings(ctx, p.ID, want); err != nil {
+			t.Fatal(err)
+		}
+		if got, _ := repo.FindBySlug(ctx, "settings"); got.Settings != want {
+			t.Errorf("settings read back: %+v", got.Settings)
+		}
+		if err := repo.SaveSettings(ctx, "00000000-0000-4000-8000-ffffffffffff", want); !errors.Is(err, app.ErrPortfolioNotFound) {
+			t.Errorf("unknown portfolio: %v", err)
+		}
+	})
+
+	t.Run("refuses a slug already taken", func(t *testing.T) {
+		repo := newRepo(t)
+		_ = repo.Create(ctx, newPortfolio(t, "alex", jan))
+		if err := repo.Create(ctx, newPortfolio(t, "alex", jan)); !errors.Is(err, app.ErrDuplicatePortfolio) {
+			t.Errorf("duplicate accepted: %v", err)
+		}
+	})
+
+	t.Run("refuses a host name already taken", func(t *testing.T) {
+		repo := newRepo(t)
+		_ = repo.Create(ctx, newPortfolio(t, "alex", jan, "photos.alex.fr"))
+		if err := repo.Create(ctx, newPortfolio(t, "asso", jan, "photos.alex.fr")); !errors.Is(err, app.ErrDuplicatePortfolio) {
+			t.Errorf("duplicate host name accepted: %v", err)
+		}
+	})
+}
+
+func fileStoreCommon(t *testing.T, newStore func(t *testing.T) app.FileStore) {
+	ctx := context.Background()
+
+	t.Run("writes, reads back, tests and deletes", func(t *testing.T) {
+		s := newStore(t)
+		key := uniqueKey("tests", "/photo-1200.jpg")
+		if ok, err := s.Exists(ctx, key); err != nil || ok {
+			t.Fatalf("Exists before writing: %v, %v", ok, err)
+		}
+		if _, err := s.Get(ctx, key); !errors.Is(err, app.ErrFileNotFound) {
+			t.Fatalf("Get before writing: %v", err)
+		}
+		if err := s.Put(ctx, key, []byte("content"), app.PutOptions{ContentType: "image/jpeg"}); err != nil {
+			t.Fatal(err)
+		}
+		if ok, _ := s.Exists(ctx, key); !ok {
+			t.Error("the written file does not exist")
+		}
+		if body, err := s.Get(ctx, key); err != nil || string(body) != "content" {
+			t.Errorf("Get = %q, %v", body, err)
+		}
+		if err := s.Delete(ctx, key); err != nil {
+			t.Fatal(err)
+		}
+		if ok, _ := s.Exists(ctx, key); ok {
+			t.Error("the deleted file still exists")
+		}
+	})
+
+	t.Run("overwrites an existing file", func(t *testing.T) {
+		s := newStore(t)
+		key := uniqueKey("tests", ".txt")
+		_ = s.Put(ctx, key, []byte("v1"), app.PutOptions{ContentType: "text/plain"})
+		_ = s.Put(ctx, key, []byte("v2"), app.PutOptions{ContentType: "text/plain"})
+		if body, _ := s.Get(ctx, key); string(body) != "v2" {
+			t.Errorf("Get = %q", body)
+		}
+	})
+
+	t.Run("ignores the deletion of a missing file", func(t *testing.T) {
+		if err := newStore(t).Delete(ctx, uniqueKey("tests", "")); err != nil {
+			t.Error(err)
+		}
+	})
+
+	t.Run("refuses dangerous keys", func(t *testing.T) {
+		s := newStore(t)
+		for _, key := range []string{"../secret", "/absolute", "a//b", "a/./b", ""} {
+			if err := s.Put(ctx, key, []byte("x"), app.PutOptions{ContentType: "text/plain"}); !errors.Is(err, app.ErrInvalidFileKey) {
+				t.Errorf("key %q accepted: %v", key, err)
+			}
+		}
+	})
+}
+
+// PublicFileStore checks the contract of app.PublicFileStore.
+func PublicFileStore(t *testing.T, newStore func(t *testing.T) app.PublicFileStore) {
+	fileStoreCommon(t, func(t *testing.T) app.FileStore { return newStore(t) })
+
+	t.Run("gives a public URL that ends with the key", func(t *testing.T) {
+		url, err := newStore(t).PublicURL("web/abc/1200.jpg")
+		if err != nil || !strings.HasSuffix(url, "/web/abc/1200.jpg") {
+			t.Errorf("PublicURL = %q, %v", url, err)
+		}
+	})
+
+	// A public store that also signed reads could be mistaken for the private store: the wiring
+	// could swap them without a compile error (S-01).
+	t.Run("signs no read URL", func(t *testing.T) {
+		if _, ok := any(newStore(t)).(interface {
+			SignedGetURL(context.Context, string, time.Duration) (string, error)
+		}); ok {
+			t.Error("a public store must not offer SignedGetURL")
+		}
+	})
+}
+
+// PrivateFileStore checks the contract of app.PrivateFileStore.
+func PrivateFileStore(t *testing.T, newStore func(t *testing.T) app.PrivateFileStore) {
+	fileStoreCommon(t, func(t *testing.T) app.FileStore { return newStore(t) })
+	ctx := context.Background()
+
+	t.Run("signs a URL within the 15-minute limit (S-01)", func(t *testing.T) {
+		url, err := newStore(t).SignedGetURL(ctx, "print/abc.jpg", app.MaxSignedURLTTL)
+		if err != nil || !strings.Contains(url, "abc.jpg") {
+			t.Errorf("SignedGetURL = %q, %v", url, err)
+		}
+	})
+
+	t.Run("refuses a duration out of bounds", func(t *testing.T) {
+		s := newStore(t)
+		for _, ttl := range []time.Duration{0, -time.Second, app.MaxSignedURLTTL + time.Second, 24 * time.Hour} {
+			if _, err := s.SignedGetURL(ctx, "print/abc.jpg", ttl); !errors.Is(err, app.ErrSignedURLTTL) {
+				t.Errorf("duration %s accepted: %v", ttl, err)
+			}
+		}
+	})
+
+	t.Run("exposes no public URL", func(t *testing.T) {
+		if _, ok := any(newStore(t)).(interface{ PublicURL(string) (string, error) }); ok {
+			t.Error("a private store must not offer PublicURL")
+		}
+	})
+}

@@ -1,0 +1,49 @@
+name: CI
+
+on:
+  pull_request:
+  push:
+    branches: [main]
+
+permissions:
+  contents: read
+
+concurrency:
+  group: ci-${{ github.ref }}
+  cancel-in-progress: true
+
+jobs:
+  check:
+    name: Lint, types and tests
+    runs-on: ubuntu-latest
+    timeout-minutes: 15
+    steps:
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+      - uses: actions/setup-go@d8cbb8045d7f43706b9177cceb36c1f91a6644d5 # v7.1.0
+        with:
+          go-version-file: go.mod
+      - name: Formatting (gofmt)
+        run: |
+          unformatted="$(gofmt -l .)"
+          if [ -n "$unformatted" ]; then echo "Files to format: $unformatted"; exit 1; fi
+      - run: go vet ./...
+      - run: go run honnef.co/go/tools/cmd/staticcheck@2026.2.2 ./...
+      # The integration tests start PostgreSQL and an S3 server with Testcontainers.
+      - run: go test -race ./...
+
+  image:
+    name: Container image and startup
+    runs-on: ubuntu-latest
+    timeout-minutes: 15
+    steps:
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+      - name: Start the application and its database with docker compose
+        run: docker compose up --build --detach --wait --wait-timeout 120
+      - name: Check /healthz and the home page
+        run: |
+          curl --fail --silent http://localhost:8080/healthz
+          curl --fail --silent http://localhost:8080/ | grep -q '<h1>My portfolio</h1>'
+      - name: Logs on failure
+        if: failure()
+        run: docker compose logs
+      - run: docker compose down --volumes
