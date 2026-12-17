@@ -19,3 +19,10 @@ func TestContracts(t *testing.T) {
 		contracttest.PrivateFileStore(t, func(*testing.T) app.PrivateFileStore { return &memory.PrivateFileStore{} })
 	})
 }
+
+func TestGalleryContract(t *testing.T) {
+	contracttest.Gallery(t, func(*testing.T) contracttest.GalleryRepos {
+		g := memory.NewGallery()
+		return contracttest.GalleryRepos{Portfolios: &memory.PortfolioRepository{}, Photos: g.Photos, Series: g.Series, Tags: g.Tags, Products: g.Products}
+	})
+}

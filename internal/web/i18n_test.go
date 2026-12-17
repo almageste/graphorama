@@ -206,7 +206,7 @@ func TestLocaleSwitchesGallery(t *testing.T) {
 	alpha.Settings.Locale, alpha.Settings.AboutMD = domain.LocaleEnglish, "Hello"
 	beta, _ := domain.NewPortfolio("p2", "beta", "Asso", []string{"beta.test"}, time.Now())
 	f := newFixture(t, alpha, beta)
-	for _, path := range []string{"/", "/nowhere"} {
+	for _, path := range []string{"/", "/photos", "/about", "/nowhere"} {
 		body := get(f.handler, "alpha.test", path).Body.String()
 		if !strings.Contains(body, `<html lang="en"`) {
 			t.Errorf("%s: not in English", path)

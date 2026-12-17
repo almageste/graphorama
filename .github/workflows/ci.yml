@@ -42,7 +42,7 @@ jobs:
       - name: Check /healthz and the home page
         run: |
           curl --fail --silent http://localhost:8080/healthz
-          curl --fail --silent http://localhost:8080/ | grep -q '<h1>My portfolio</h1>'
+          curl --fail --silent http://localhost:8080/ | grep -q '<span class="site-name__owner">My portfolio</span>'
       - name: Logs on failure
         if: failure()
         run: docker compose logs

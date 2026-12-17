@@ -46,3 +46,14 @@ func withBasePath(base string, next http.Handler) http.Handler {
 		}
 	})
 }
+
+// path adds the subfolder to an application path.
+func (s *server) path(appPath string) string { return s.opts.BasePath + appPath }
+
+// redirect sends to an application path, or to an absolute URL left as it is.
+func (s *server) redirect(w http.ResponseWriter, r *http.Request, target string, code int) {
+	if strings.HasPrefix(target, "/") && !strings.HasPrefix(target, "//") {
+		target = s.path(target)
+	}
+	http.Redirect(w, r, target, code)
+}

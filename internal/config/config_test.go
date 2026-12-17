@@ -29,7 +29,7 @@ func TestDefaults(t *testing.T) {
 	if c.Storage != StorageLocal || c.Local.Dir != "./data" || c.Local.SigningSecret != secret {
 		t.Errorf("unexpected default storage: %+v", c)
 	}
-	if c.DefaultPortfolio.Slug != "portfolio" || c.DefaultPortfolio.Name != "My portfolio" || c.DefaultPortfolio.Hostnames != nil {
+	if c.DefaultPortfolio.Slug != "portfolio" || c.DefaultPortfolio.Name != "My portfolio · Photographs" || c.DefaultPortfolio.Hostnames != nil {
 		t.Errorf("unexpected default portfolio: %+v", c.DefaultPortfolio)
 	}
 }
@@ -39,12 +39,14 @@ func TestOverrides(t *testing.T) {
 	vars["PORT"] = "8080"
 	vars["PUBLIC_BASE_URL"] = "https://photos.example.com/"
 	vars["MIGRATE_ON_START"] = "false"
+	vars["DEMO_CONTENT"] = "true"
+	vars["DEMO_DIR"] = "/demo"
 	vars["DEFAULT_PORTFOLIO_HOSTNAMES"] = " photos.example.com , ,www.example.com"
 	c, err := Load(env(vars))
 	if err != nil {
 		t.Fatal(err)
 	}
-	if c.Port != 8080 || c.PublicBaseURL != "https://photos.example.com" || c.MigrateOnStart {
+	if c.Port != 8080 || c.PublicBaseURL != "https://photos.example.com" || c.MigrateOnStart || !c.DemoContent || c.DemoDir != "/demo" {
 		t.Errorf("overrides ignored: %+v", c)
 	}
 	if got := strings.Join(c.DefaultPortfolio.Hostnames, "|"); got != "photos.example.com|www.example.com" {

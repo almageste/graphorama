@@ -1,6 +1,55 @@
 {{define "content"}}
-<section class="intro">
-<h1>{{.Portfolio.Name}}</h1>
-<p>{{t "The photos are coming soon."}}</p>
+{{with .Body}}
+{{with .Slides}}
+<section class="carousel wrap rise" aria-roledescription="{{t "carousel"}}" aria-label="{{t "Featured photographs"}}"{{if gt (len .) 1}} data-carousel{{end}}>
+<div class="carousel__frame">
+{{range $i, $s := .}}<a class="carousel__slide tile{{if eq $i 0}} is-active{{end}}" href="{{.URL}}"{{if ne $i 0}} hidden{{end}}>
+<span class="carousel__image">{{template "image" .Image}}</span>
+<span class="carousel__caption"><span class="carousel__eyebrow">{{t "Featured photo"}}</span><span class="carousel__title">{{.Title}}</span><span class="carousel__meta">{{.Meta}}</span></span>
+</a>
+{{end}}
+{{if gt (len .) 1}}<div class="carousel__controls" hidden>
+<span class="carousel__counter" aria-live="polite"><span data-carousel-index>1</span> / {{len .}}</span>
+<button type="button" class="round-button" data-carousel-pause data-label-resume="{{t "Resume the slideshow"}}" data-label-pause="{{t "Pause the slideshow"}}" aria-label="{{t "Pause the slideshow"}}"><span aria-hidden="true">❚❚</span></button>
+<button type="button" class="round-button" data-carousel-prev aria-label="{{t "Previous photo"}}">{{template "arrow-left"}}</button>
+<button type="button" class="round-button" data-carousel-next aria-label="{{t "Next photo"}}">{{template "arrow-right"}}</button>
+</div>
+<div class="carousel__bars" aria-hidden="true" hidden>{{range .}}<span class="carousel__bar"><span></span></span>{{end}}</div>{{end}}
+</div>
 </section>
+{{else}}
+<section class="wrap intro-empty"><h1 class="display">{{$.Portfolio.Name}}</h1><p class="lead">{{t "No photographs published yet."}}</p></section>
+{{end}}
+
+{{if .Slides}}<h1 class="visually-hidden">{{$.Portfolio.Name}}</h1>{{end}}
+{{if or $.Portfolio.Tagline .Series}}<section class="home-intro wrap rise">
+{{with $.Portfolio.Tagline}}<p class="home-intro__statement">{{.}}</p>{{end}}
+{{if .Series}}<div class="home-intro__aside">
+<p>{{t "%s, growing with each outing." .SeriesCount}}</p>
+<a class="link" href="#series">{{t "Browse the series"}} →</a>
+</div>{{end}}
+</section>{{end}}
+
+{{with .Recent}}<section class="wrap section">
+<div class="section-head"><h2 class="eyebrow">{{t "Latest additions"}}</h2><a class="link section-head__aside" href="{{base}}/photos">{{t "Explore all"}}</a></div>
+<ul class="recent" role="list">
+{{range .}}<li class="rise">{{template "card" .}}</li>
+{{end}}</ul>
+</section>{{end}}
+
+{{with .Series}}<section id="series" class="wrap section">
+<div class="section-head"><h2 class="eyebrow">{{t "Series"}}</h2><span class="section-head__aside">{{$.Body.SeriesCount}}</span></div>
+<ul class="series-list" role="list">
+{{range .}}<li><a class="tile series-row" href="{{.URL}}">
+<span class="series-row__number">{{.Number}}</span>
+<span class="series-row__text">
+<span class="cap series-row__title">{{.Title}}</span>
+{{with .Intro}}<span class="series-row__intro">{{.}}</span>{{end}}
+<span class="series-row__meta">{{.Count}} · {{t "View the series"}} →</span>
+</span>
+{{with .Cover}}<span class="ph series-row__cover">{{template "image" .}}</span>{{end}}
+</a></li>
+{{end}}</ul>
+</section>{{end}}
+{{end}}
 {{end}}

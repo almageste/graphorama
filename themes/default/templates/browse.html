@@ -1,0 +1,35 @@
+{{define "content"}}
+{{with .Body}}
+<section class="wrap page-head">
+<div class="page-head__row rise">
+<h1 class="display page-head__title">{{t "Explore"}}</h1>
+<p class="page-head__intro lead">{{t "Combine keywords to narrow things down: only the photographs that have them all stay on the page. The page address follows your selection, so you can share it."}}</p>
+</div>
+<nav class="filters rise" aria-label="{{t "Filter the photographs"}}">
+{{with .Series}}<div class="filters__row">
+<h2 class="eyebrow filters__label">{{t "Series"}}</h2>
+{{template "chips" .}}
+</div>{{end}}
+{{with .Tags}}<div class="filters__row">
+<h2 class="eyebrow filters__label">{{t "Keywords"}}</h2>
+<ul class="tag-cloud" role="list">
+{{range .}}<li><a class="tag-cloud__item tag-cloud__item--{{.Weight}}{{if .Selected}} is-selected{{end}}" href="{{.URL}}" title="{{tn "%d photograph|%d photographs" .Count}}"{{if .Selected}} aria-current="true"{{end}}>{{.Label}}{{if .Selected}}<span class="visually-hidden"> {{t "(selected)"}}</span>{{end}}</a></li>
+{{end}}</ul>
+</div>{{end}}
+</nav>
+<div class="toolbar">
+<p class="toolbar__count" role="status"><strong>{{.Count}}</strong>{{with .Filter}} · {{.}}{{end}}</p>
+<span class="toolbar__aside"><code class="toolbar__path">{{.Path}}</code>{{with .ResetURL}}<a class="link" href="{{.}}">{{t "Clear all"}}</a>{{end}}</span>
+</div>
+</section>
+<section class="wrap section--tight">
+{{if .Photos}}<ul class="photo-grid photo-grid--explore" role="list">
+{{range .Photos}}<li class="photo-grid__item rise">{{template "card" .}}</li>
+{{end}}</ul>
+{{else}}<div class="empty">
+<p class="empty__title">{{t "No photograph has all these keywords."}}</p>
+{{with .ResetURL}}<a class="link" href="{{.}}">{{t "Clear all"}}</a>{{end}}
+</div>{{end}}
+</section>
+{{end}}
+{{end}}

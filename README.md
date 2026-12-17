@@ -17,6 +17,13 @@
 
 ## What it does
 
+- a public gallery: home page, series, photo page with the shooting data and the formats for sale, filter by combined tags, keyboard navigation;
+- a gallery in English or in French, chosen for each portfolio;
+- a plain, accessible default theme, as a grid or a mosaic, with a full-screen photo page and dark mode;
+- a look you can change without touching the code: colors, fonts and spacing are CSS variables, to override in a theme folder;
+- "About" and "Contact" pages, sharing previews for social networks, an Atom feed and a sitemap;
+- a photo can belong to several series;
+- 20 demo photos to try it without publishing anything;
 - a server that starts with a PostgreSQL database and storage on disk or S3-compatible;
 - a gallery at the root of a domain or in a subfolder of an existing site (`https://example.com/gallery`);
 - a Docker image and a local environment in one command.
@@ -31,7 +38,9 @@ cd graphorama
 docker compose up --build
 ```
 
-Graphorama answers on <http://localhost:8080>, with a local PostgreSQL database and storage on disk. `GET /healthz` reports the state of the dependencies.
+Graphorama answers on <http://localhost:8080>, with a local PostgreSQL database, storage on disk and 20 demo photos (turn them off with `DEMO_CONTENT=false`). `GET /healthz` reports the state of the dependencies.
+
+To change the look, copy `themes/default/static/tokens.css` to a `my-theme/static/` folder, change the colors or the fonts, and set `THEME_DIR` to `my-theme`: the page follows on the next reload.
 
 ## Develop
 
@@ -53,6 +62,7 @@ internal/app/          use cases and ports (interfaces)
 internal/adapters/     postgres, s3store, localfs, system…
 internal/web/          HTTP routes
 internal/config/       reads and validates the configuration
+internal/demo/         demo photos
 themes/default/        templates, CSS tokens, styles and translations of the default theme
 ```
 

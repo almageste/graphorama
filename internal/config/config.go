@@ -33,6 +33,13 @@ type Config struct {
 	BasePath       string
 	DatabaseURL    string
 	MigrateOnStart bool
+	// ThemeDir is a custom theme folder, laid over the default theme (F-63).
+	ThemeDir string
+	// DemoContent fills an empty portfolio with demo photos.
+	DemoContent bool
+	// DemoDir is a demo folder (manifest.json + JPEG) used instead of the landscapes drawn by the
+	// program when DemoContent is true.
+	DemoDir string
 
 	DefaultPortfolio DefaultPortfolio
 
@@ -86,7 +93,7 @@ func Load(lookup Lookup) (Config, error) {
 		DatabaseURL: get("DATABASE_URL"),
 		DefaultPortfolio: DefaultPortfolio{
 			Slug:      orDefault(get("DEFAULT_PORTFOLIO_SLUG"), "portfolio"),
-			Name:      orDefault(get("DEFAULT_PORTFOLIO_NAME"), "My portfolio"),
+			Name:      orDefault(get("DEFAULT_PORTFOLIO_NAME"), "My portfolio · Photographs"),
 			Hostnames: splitList(get("DEFAULT_PORTFOLIO_HOSTNAMES")),
 		},
 	}
@@ -113,6 +120,17 @@ func Load(lookup Lookup) (Config, error) {
 		}
 		c.MigrateOnStart = b
 	}
+
+	c.ThemeDir = get("THEME_DIR")
+
+	if v := get("DEMO_CONTENT"); v != "" {
+		b, err := strconv.ParseBool(v)
+		if err != nil {
+			fail("DEMO_CONTENT must be true or false (got %q)", v)
+		}
+		c.DemoContent = b
+	}
+	c.DemoDir = get("DEMO_DIR")
 
 	c.PublicBaseURL = strings.TrimSuffix(orDefault(get("PUBLIC_BASE_URL"), "http://localhost:"+strconv.Itoa(c.Port)), "/")
 	if !isHTTPURL(c.PublicBaseURL) {

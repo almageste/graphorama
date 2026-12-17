@@ -1,0 +1,11 @@
+{{define "content"}}
+{{with .Body}}
+<article class="wrap text-page">
+<header class="text-page__head rise">
+{{with .Eyebrow}}<p class="eyebrow">{{.}}</p>{{end}}
+<h1 class="display display--text">{{.Title}}</h1>
+</header>
+<div class="prose prose--page rise">{{.Body}}</div>
+</article>
+{{end}}
+{{end}}

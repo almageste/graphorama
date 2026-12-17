@@ -17,6 +17,13 @@
 
 ## Ce que fait Graphorama
 
+- une galerie publique : accueil, séries, fiche photo avec les données de prise de vue et les formats en vente, filtre par tags cumulables, navigation au clavier ;
+- une galerie en français ou en anglais, au choix de chaque portfolio ;
+- un thème par défaut sobre et accessible, en grille ou en mosaïque, avec une fiche photo plein écran et le mode sombre ;
+- une apparence modifiable sans toucher au code : couleurs, polices et espacements sont des variables CSS, à surcharger dans un dossier de thème ;
+- des pages « À propos » et « Contact », des aperçus de partage pour les réseaux sociaux, un flux Atom et un sitemap ;
+- une photo peut figurer dans plusieurs séries ;
+- 20 photos de démonstration pour essayer sans rien publier ;
 - un serveur qui démarre avec une base PostgreSQL et un stockage sur disque ou compatible S3 ;
 - une galerie à la racine d'un domaine ou dans un sous-dossier d'un site existant (`https://exemple.fr/galerie`) ;
 - une image Docker et un environnement local en une commande.
@@ -31,7 +38,9 @@ cd graphorama
 docker compose up --build
 ```
 
-Graphorama répond sur <http://localhost:8080>, avec une base PostgreSQL locale et un stockage sur disque. `GET /healthz` indique l'état des dépendances.
+Graphorama répond sur <http://localhost:8080>, avec une base PostgreSQL locale, un stockage sur disque et 20 photos de démonstration (désactivables avec `DEMO_CONTENT=false`). `GET /healthz` indique l'état des dépendances.
+
+Pour changer l'apparence, copiez `themes/default/static/tokens.css` dans un dossier `mon-theme/static/`, modifiez les couleurs ou les polices, et mettez `mon-theme` dans `THEME_DIR` : la page suit au prochain rechargement.
 
 ## Développer
 
@@ -53,6 +62,7 @@ internal/app/          cas d'usage et ports (interfaces)
 internal/adapters/     postgres, s3store, localfs, system…
 internal/web/          routes HTTP
 internal/config/       lecture et validation de la configuration
+internal/demo/         photos de démonstration
 themes/default/        gabarits, jetons CSS, styles et traductions du thème par défaut
 ```
 

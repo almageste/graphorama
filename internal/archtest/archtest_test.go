@@ -43,6 +43,10 @@ func ruleFor(pkg string) (rule, bool) {
 	case pkg == "internal/adapters/s3store":
 		return rule{internal: appAndDomain, thirdParty: []string{"github.com/aws/"},
 			testOnly: []string{"internal/contracttest", "github.com/testcontainers/"}}, true
+	case pkg == "internal/adapters/markdown":
+		return rule{thirdParty: []string{"github.com/yuin/goldmark"}}, true
+	case pkg == "internal/demo":
+		return rule{internal: appAndDomain, testOnly: []string{"internal/app/memory"}}, true
 	case strings.HasPrefix(pkg, "internal/adapters/"):
 		return rule{internal: appAndDomain, testOnly: []string{"internal/contracttest", "internal/app/memory"}}, true
 	case pkg == "internal/archtest", pkg == "themes":

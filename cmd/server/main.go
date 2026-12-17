@@ -18,11 +18,13 @@ import (
 	"time"
 
 	"github.com/almageste/graphorama/internal/adapters/localfs"
+	"github.com/almageste/graphorama/internal/adapters/markdown"
 	"github.com/almageste/graphorama/internal/adapters/postgres"
 	"github.com/almageste/graphorama/internal/adapters/s3store"
 	"github.com/almageste/graphorama/internal/adapters/system"
 	"github.com/almageste/graphorama/internal/app"
 	"github.com/almageste/graphorama/internal/config"
+	"github.com/almageste/graphorama/internal/demo"
 	"github.com/almageste/graphorama/internal/web"
 	"github.com/almageste/graphorama/themes"
 )
@@ -67,21 +69,39 @@ func run(ctx context.Context, logger *slog.Logger, lookup config.Lookup) error {
 	}
 
 	clock := system.Clock{}
+	ids := system.UUIDGenerator{}
 	portfolios := postgres.PortfolioRepository{Pool: pool}
+	gallery := app.Gallery{
+		Photos: postgres.PhotoRepository{Pool: pool},
+		Series: postgres.SeriesRepository{Pool: pool},
+		Tags:   postgres.TagRepository{Pool: pool},
+	}
 	probes := []app.HealthProbe{postgres.HealthProbe{Pool: pool}}
+	theme, themeCache := themes.Default(), "public, max-age=3600"
+	if cfg.ThemeDir != "" {
+		if theme, err = themes.Overlay(cfg.ThemeDir, theme); err != nil {
+			return err
+		}
+		// Theme on disk: the browser revalidates, so a change shows on reload.
+		themeCache = "no-cache"
+		logger.Info("custom theme", "folder", cfg.ThemeDir)
+	}
 	webOpts := web.Options{
-		Logger:     logger,
-		Theme:      themes.Default(),
-		Portfolios: app.ResolvePortfolio{Portfolios: portfolios},
-		HTTPS:      strings.HasPrefix(cfg.PublicBaseURL, "https://"),
-		BasePath:   cfg.BasePath,
+		Logger:        logger,
+		Theme:         theme,
+		ThemeCache:    themeCache,
+		Portfolios:    app.ResolvePortfolio{Portfolios: portfolios},
+		Gallery:       gallery,
+		Markdown:      markdown.New(),
+		HTTPS:         strings.HasPrefix(cfg.PublicBaseURL, "https://"),
+		PublicBaseURL: cfg.PublicBaseURL,
+		BasePath:      cfg.BasePath,
 	}
 
 	// Address of the gallery, subfolder included (F-54): base of the files served by the site.
 	siteURL := cfg.PublicBaseURL + cfg.BasePath
 
-	// Storage: local disk (the minimum) or S3. The upload use cases of the next milestones will use
-	// the PublicFileStore and PrivateFileStore ports.
+	// Storage: local disk (the minimum) or S3. The PrivateFileStore port will serve orders (J4).
 	var publicFiles app.PublicFileStore
 	var privateFiles app.PrivateFileStore
 	switch cfg.Storage {
@@ -111,16 +131,38 @@ func run(ctx context.Context, logger *slog.Logger, lookup config.Lookup) error {
 			s3store.HealthProbe{ProbeName: "storage-print", Client: client, Bucket: cfg.S3.BucketPrint},
 		)
 	}
-	_, _ = publicFiles, privateFiles
+	_ = privateFiles
+	webOpts.Images = publicFiles
 	webOpts.Health = app.CheckHealth{Probes: probes}
 
-	p, created, err := app.EnsureDefaultPortfolio{Portfolios: portfolios, IDs: system.UUIDGenerator{}, Clock: clock}.
+	p, created, err := app.EnsureDefaultPortfolio{Portfolios: portfolios, IDs: ids, Clock: clock}.
 		Execute(ctx, app.DefaultPortfolio{Slug: cfg.DefaultPortfolio.Slug, Name: cfg.DefaultPortfolio.Name, Hostnames: cfg.DefaultPortfolio.Hostnames})
 	if err != nil {
 		return fmt.Errorf("default portfolio: %w", err)
 	}
 	if created {
 		logger.Info("default portfolio created", "slug", p.Slug)
+	}
+	if cfg.DemoContent {
+		deps := demo.Deps{
+			Portfolios: portfolios, Photos: gallery.Photos, Series: gallery.Series, Tags: gallery.Tags,
+			Products: postgres.ProductRepository{Pool: pool}, Files: publicFiles, IDs: ids, Clock: clock,
+		}
+		count := 0
+		if cfg.DemoDir != "" {
+			count, err = demo.SeedFromDir(ctx, deps, p, os.DirFS(cfg.DemoDir))
+		} else {
+			var seeded bool
+			if seeded, err = demo.Seed(ctx, deps, p); seeded {
+				count = demo.PhotoCount
+			}
+		}
+		if err != nil {
+			return fmt.Errorf("demo content: %w", err)
+		}
+		if count > 0 {
+			logger.Info("demo content created", "photos", count, "folder", cfg.DemoDir)
+		}
 	}
 
 	handler, err := web.NewHandler(webOpts)

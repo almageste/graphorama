@@ -30,7 +30,9 @@ services:
       # Development secret only, refused if PUBLIC_BASE_URL is not localhost.
       # In production: openssl rand -hex 32.
       FILE_SIGNING_SECRET: ${FILE_SIGNING_SECRET:-dev-only-secret-change-me-0123456789abcdef}
-      DEFAULT_PORTFOLIO_NAME: ${DEFAULT_PORTFOLIO_NAME:-My portfolio}
+      DEFAULT_PORTFOLIO_NAME: ${DEFAULT_PORTFOLIO_NAME:-My portfolio · Photographs}
+      # 20 demo photos on the first start (no effect if the portfolio has photos).
+      DEMO_CONTENT: ${DEMO_CONTENT:-true}
     ports:
       - "127.0.0.1:8080:8080"
     volumes:

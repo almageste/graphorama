@@ -109,6 +109,100 @@ var (
 	ErrDuplicatePortfolio = errors.New("portfolio already exists (slug or hostname)")
 )
 
+// ---- Gallery ----
+//
+// Every method takes the portfolio as its first argument and only reads or writes its data (F-51).
+
+// PhotoSort is the order of a list of photos.
+type PhotoSort int
+
+const (
+	// SortManual: order chosen by the photographer (position), then publication date.
+	SortManual PhotoSort = iota
+	// SortRecent: most recently published first.
+	SortRecent
+)
+
+// PhotoFilter selects published photos. Tags are combined with AND (F-03).
+type PhotoFilter struct {
+	SeriesID     *domain.SeriesID
+	TagIDs       []domain.TagID
+	FeaturedOnly bool
+	Sort         PhotoSort
+	Limit        int // 0: no limit
+}
+
+type PhotoRepository interface {
+	// Save creates or replaces a photo (identity: ID), with its series.
+	Save(ctx context.Context, p domain.Photo) error
+	// FindByID, FindBySlug and FindBySourceHash find a photo whatever its status, or return
+	// ErrPhotoNotFound. Only for the administration.
+	FindByID(ctx context.Context, portfolio domain.PortfolioID, id domain.PhotoID) (domain.Photo, error)
+	FindBySlug(ctx context.Context, portfolio domain.PortfolioID, slug string) (domain.Photo, error)
+	FindBySourceHash(ctx context.Context, portfolio domain.PortfolioID, hash string) (domain.Photo, error)
+	// ListAll returns every photo, whatever its status, most recent first.
+	ListAll(ctx context.Context, portfolio domain.PortfolioID) ([]domain.Photo, error)
+	// Delete deletes the photo, its tags, series and products; ErrPhotoNotFound if
+	// missing.
+	Delete(ctx context.Context, portfolio domain.PortfolioID, id domain.PhotoID) error
+	// NextSeriesPosition returns the rank that places a photo at the end of a series (0 if the
+	// series is empty).
+	NextSeriesPosition(ctx context.Context, portfolio domain.PortfolioID, series domain.SeriesID) (int, error)
+	// FindPublishedBySlug returns ErrPhotoNotFound if the photo does not exist or is not published.
+	FindPublishedBySlug(ctx context.Context, portfolio domain.PortfolioID, slug string) (domain.Photo, error)
+	ListPublished(ctx context.Context, portfolio domain.PortfolioID, f PhotoFilter) ([]domain.Photo, error)
+	// SetTags replaces the tags of a photo.
+	SetTags(ctx context.Context, portfolio domain.PortfolioID, photo domain.PhotoID, tags []domain.TagID) error
+	// TagsOf returns the tags of each photo, in alphabetical order without accents (slug).
+	TagsOf(ctx context.Context, portfolio domain.PortfolioID, photos []domain.PhotoID) (map[domain.PhotoID][]domain.Tag, error)
+	// SetProducts replaces the products offered for a photo.
+	SetProducts(ctx context.Context, portfolio domain.PortfolioID, photo domain.PhotoID, products []domain.ProductID) error
+	// ActiveProductsOf returns the active products offered for a photo, by ascending price.
+	ActiveProductsOf(ctx context.Context, portfolio domain.PortfolioID, photo domain.PhotoID) ([]domain.Product, error)
+}
+
+type SeriesRepository interface {
+	Save(ctx context.Context, s domain.Series) error
+	FindBySlug(ctx context.Context, portfolio domain.PortfolioID, slug string) (domain.Series, error)
+	FindByID(ctx context.Context, portfolio domain.PortfolioID, id domain.SeriesID) (domain.Series, error)
+	// List returns the series by position, then title.
+	List(ctx context.Context, portfolio domain.PortfolioID) ([]domain.Series, error)
+}
+
+// TagUsage is a tag with the number of published photos that carry it.
+type TagUsage struct {
+	Tag   domain.Tag
+	Count int
+}
+
+type TagRepository interface {
+	Save(ctx context.Context, t domain.Tag) error
+	// FindBySlugs returns the tags found, in any order.
+	FindBySlugs(ctx context.Context, portfolio domain.PortfolioID, slugs []string) ([]domain.Tag, error)
+	// List returns the whole vocabulary of the portfolio, by slug.
+	List(ctx context.Context, portfolio domain.PortfolioID) ([]domain.Tag, error)
+	// ListUsed returns the tags carried by at least one published photo, in alphabetical order
+	// without accents (slug): “Été” comes before “Hiver”.
+	ListUsed(ctx context.Context, portfolio domain.PortfolioID) ([]TagUsage, error)
+}
+
+type ProductRepository interface {
+	Save(ctx context.Context, p domain.Product) error
+	// List returns the catalog of the portfolio, by ascending price then label.
+	List(ctx context.Context, portfolio domain.PortfolioID) ([]domain.Product, error)
+}
+
+var (
+	ErrPhotoNotFound   = errors.New("photo not found")
+	ErrSeriesNotFound  = errors.New("series not found")
+	ErrTagNotFound     = errors.New("tag not found")
+	ErrProductNotFound = errors.New("product not found")
+	ErrDuplicateSlug   = errors.New("identifier already used in this portfolio")
+	// ErrFileKeyInUse: the given files already belong to another photo (S-01).
+	ErrFileKeyInUse   = errors.New("file already used by another photo")
+	ErrPhotoHasOrders = errors.New("photo tied to orders: hide it instead of deleting it")
+)
+
 // ---- System ----
 
 type Clock interface {

@@ -1,0 +1,60 @@
+{{define "content"}}
+{{with .Body}}
+<section class="photo-band">
+<div class="wrap photo-band__stage">
+{{with .Prev}}<a class="round-link photo-band__arrow" rel="prev" href="{{.URL}}" aria-label="{{t "Previous photo: %s" .Label}}">{{template "arrow-left"}}</a>{{else}}<span class="photo-band__arrow" aria-hidden="true"></span>{{end}}
+<a class="photo-band__image rise" href="{{.Full}}" data-viewer aria-label="{{t "View %s full screen" .Title}}">{{template "image" .Image}}</a>
+{{with .Next}}<a class="round-link photo-band__arrow" rel="next" href="{{.URL}}" aria-label="{{t "Next photo: %s" .Label}}">{{template "arrow-right"}}</a>{{else}}<span class="photo-band__arrow" aria-hidden="true"></span>{{end}}
+</div>
+<div class="wrap photo-band__meta">
+{{with .Prev}}<a class="round-link photo-band__arrow--small" href="{{.URL}}" aria-label="{{t "Previous photo: %s" .Label}}">{{template "arrow-left"}}</a>{{end}}
+{{with .Position}}<span class="photo-band__position">{{.}}</span>{{end}}
+{{if or .Prev .Next}}<span class="hide-small">{{t "Use the ← → keys to navigate"}}</span>{{end}}
+<a class="pill-button" href="{{.Full}}" data-viewer><svg aria-hidden="true" width="16" height="16" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.5"><path d="M4 9V4h5M20 9V4h-5M4 15v5h5M20 15v5h-5"/></svg>{{t "Full screen"}}</a>
+{{if .Products}}<a class="link photo-band__formats" href="#purchase">{{t "Sizes and prices"}} ↓</a>{{end}}
+{{with .Next}}<a class="round-link photo-band__arrow--small" href="{{.URL}}" aria-label="{{t "Next photo: %s" .Label}}">{{template "arrow-right"}}</a>{{end}}
+</div>
+</section>
+
+<section class="wrap photo-details">
+<article class="photo-details__text rise">
+<p class="eyebrow">{{range .AllSeries}}<a class="link" href="{{.URL}}">{{.Label}}</a> · {{end}}{{.Year}}</p>
+<h1 class="display display--photo">{{.Title}}</h1>
+{{with .Caption}}<div class="prose lead">{{.}}</div>{{end}}
+{{with .Tags}}<ul class="chips" role="list" aria-label="{{t "Keywords"}}">{{range .}}<li><a class="chip" href="{{.URL}}">{{.Label}}</a></li>{{end}}</ul>{{end}}
+<h2 class="eyebrow tech-title">{{t "Technical details"}}</h2>
+<dl class="tech">
+<div><dt>{{t "Date"}}</dt><dd><time datetime="{{.DateISO}}">{{.Date}}</time></dd></div>
+{{range .Tech}}<div><dt>{{.Label}}</dt><dd>{{.Value}}</dd></div>{{end}}
+</dl>
+</article>
+{{with .Products}}<aside class="purchase rise" aria-labelledby="purchase">
+<h2 id="purchase" class="purchase__title">{{t "Buy a print"}}</h2>
+<p class="purchase__note">{{t "Printed from the original file, never from the online version."}}</p>
+<ul class="formats" role="list">
+{{range .}}<li class="format"><span class="format__name">{{.Label}}</span><span class="format__price">{{.Price}}</span></li>
+{{end}}</ul>
+<p class="purchase__note">{{t "Online ordering is not open yet."}}{{if $.Portfolio.HasContact}} <a class="link" href="{{base}}/contact">{{t "Write from the Contact page"}}</a>{{end}}</p>
+</aside>{{end}}
+</section>
+
+{{with .Related}}<section class="wrap section">
+<div class="section-head"><h2 class="eyebrow">{{t "In the same series"}}</h2>{{with $.Body.Series}}<a class="link section-head__aside" href="{{.URL}}">{{t "The whole series"}}</a>{{end}}</div>
+<ul class="related" role="list">
+{{range .}}<li>{{template "card" .}}</li>
+{{end}}</ul>
+</section>{{end}}
+
+<dialog class="viewer" aria-label="{{t "%s, full screen" .Title}}">
+<div class="viewer__bar">
+<span><span class="viewer__title">{{.Title}}</span>{{with .Position}}<span class="viewer__meta"> · {{.}}</span>{{end}}</span>
+<button type="button" class="pill-button pill-button--dark" data-viewer-close><svg aria-hidden="true" width="18" height="18" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.5"><path d="M5 5l14 14M19 5L5 19"/></svg>{{t "Close"}}</button>
+</div>
+<div class="viewer__stage">
+{{with .Prev}}<a class="round-link round-link--dark" href="{{.With "fullscreen"}}" aria-label="{{t "Previous photo: %s" .Label}}">{{template "arrow-left"}}</a>{{else}}<span></span>{{end}}
+<img class="viewer__image" data-src="{{.Full}}" alt="{{.Image.Alt}}">
+{{with .Next}}<a class="round-link round-link--dark" href="{{.With "fullscreen"}}" aria-label="{{t "Next photo: %s" .Label}}">{{template "arrow-right"}}</a>{{else}}<span></span>{{end}}
+</div>
+</dialog>
+{{end}}
+{{end}}

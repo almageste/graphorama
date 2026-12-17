@@ -169,6 +169,10 @@ func (t *translator) Number(f float64) string {
 	return s
 }
 
+// msg marks a message stored for later translation (tables of labels), so that the test of
+// the catalogs finds it.
+func msg(s string) string { return s }
+
 // tr returns the translator of a portfolio.
 func (s *server) tr(p domain.Portfolio) *translator { return s.trLocale(p.Settings.Locale) }
 

@@ -1,6 +1,7 @@
 {{define "content"}}
-<section class="message">
-<h1>{{.Heading}}</h1>
-<p>{{.Message}}</p>
+<section class="wrap message rise">
+<h1 class="display display--text">{{.Heading}}</h1>
+<p class="lead">{{.Message}}</p>
+{{if .Portfolio}}<p><a class="button" href="{{base}}/">{{t "Back to the gallery"}}</a></p>{{end}}
 </section>
 {{end}}

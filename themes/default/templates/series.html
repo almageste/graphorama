@@ -1,0 +1,28 @@
+{{define "content"}}
+{{with .Body}}
+<section class="wrap page-head">
+<nav class="breadcrumb fade" aria-label="{{t "Breadcrumb"}}"><a class="link" href="{{base}}/">{{t "Home"}}</a><span aria-hidden="true">/</span><span>{{t "Series"}}</span></nav>
+<div class="page-head__row">
+<div class="page-head__title rise">
+<p class="eyebrow">{{t "Series %s" .Number}}{{with .Years}} · {{.}}{{end}}</p>
+<h1 class="display">{{.Title}}</h1>
+</div>
+{{with .Description}}<div class="page-head__intro prose rise">{{.}}</div>{{end}}
+</div>
+<div class="toolbar fade">
+<span class="toolbar__count">{{.Count}} · {{t "in the photographer's order"}}</span>
+<nav class="segmented" aria-label="{{t "Layout"}}">
+<a class="segmented__item{{if eq .Layout "grid"}} is-selected{{end}}" href="{{.GridURL}}"{{if eq .Layout "grid"}} aria-current="true"{{end}}>{{t "Grid"}}</a>
+<a class="segmented__item{{if eq .Layout "masonry"}} is-selected{{end}}" href="{{.MasonryURL}}"{{if eq .Layout "masonry"}} aria-current="true"{{end}}>{{t "Masonry"}}</a>
+</nav>
+</div>
+</section>
+<section class="wrap section--tight">
+{{template "grid" .Photos}}
+</section>
+{{if or .Prev .Next}}<div class="wrap"><nav class="pager" aria-label="{{t "Neighboring series"}}">
+{{with .Prev}}<a class="tile pager__link" href="{{.URL}}"><span class="eyebrow">← {{t "Previous series"}}</span><span class="link pager__title">{{.Label}}</span></a>{{else}}<span></span>{{end}}
+{{with .Next}}<a class="tile pager__link pager__link--next" href="{{.URL}}"><span class="eyebrow">{{t "Next series"}} →</span><span class="link pager__title">{{.Label}}</span></a>{{end}}
+</nav></div>{{end}}
+{{end}}
+{{end}}

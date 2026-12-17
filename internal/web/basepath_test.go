@@ -7,16 +7,20 @@ import (
 	"regexp"
 	"strings"
 	"testing"
+
+	"github.com/almageste/graphorama/internal/app/memory"
 )
 
 const testBase = "/gallery"
 
 func atBase(o *Options) { o.BasePath = testBase }
 
-// baseFixture is a portfolio served in the subfolder.
+// baseFixture is the gallery of pages_test in the subfolder.
 func baseFixture(t *testing.T) fixture {
 	t.Helper()
-	return newFixtureWith(t, atBase, portfolio(t, "p1", "alex", "Photos d'Alex"))
+	f := newFixtureWith(t, func(o *Options, _ memory.Gallery) { atBase(o) }, portfolio(t, "p1", "alex", "Photos d'Alex"))
+	seedGallery(t, f)
+	return f
 }
 
 // urlAttr finds the addresses written in the HTML, the Atom feed and the sitemap.
@@ -84,11 +88,16 @@ func crawl(t *testing.T, visit func(path string) *httptest.ResponseRecorder, sta
 
 func TestBasePathPublicSite(t *testing.T) {
 	f := baseFixture(t)
-	seen := crawl(t, func(p string) *httptest.ResponseRecorder { return get(f.handler, "localhost", p) }, testBase+"/")
-	for _, want := range []string{testBase + "/theme/style.css"} {
+	seen := crawl(t, func(p string) *httptest.ResponseRecorder { return get(f.handler, "localhost", p) },
+		testBase+"/", testBase+"/feed.xml", testBase+"/sitemap.xml")
+	for _, want := range []string{testBase + "/photos/lac", testBase + "/series/alpes", testBase + "/photos", testBase + "/theme/style.css"} {
 		if !seen[want] {
 			t.Errorf("%s was not reached by the crawl (%d pages seen)", want, len(seen))
 		}
+	}
+	if body := get(f.handler, "localhost", testBase+"/robots.txt").Body.String(); !strings.Contains(body, "Disallow: /gallery/files/") ||
+		!strings.Contains(body, "Sitemap: https://photos.alex.fr/gallery/sitemap.xml") {
+		t.Errorf("robots.txt :\n%s", body)
 	}
 }
 
@@ -101,11 +110,12 @@ func TestBasePathOutsidePrefix(t *testing.T) {
 		{"/", testBase + "/", http.StatusFound},
 		{testBase, testBase + "/", http.StatusFound},
 		{testBase + "?tag=x", testBase + "/?tag=x", http.StatusFound},
+		{"/photos/lac", "", http.StatusNotFound},
 		{"/theme/style.css", "", http.StatusNotFound},
-		{"/galleryx/", "", http.StatusNotFound},
+		{"/galleryx/photos/lac", "", http.StatusNotFound},
 		{"/healthz", "", http.StatusOK},
 		{testBase + "/healthz", "", http.StatusOK},
-		{testBase + "/theme/style.css", "", http.StatusOK},
+		{testBase + "/photos/lac", "", http.StatusOK},
 	} {
 		w := get(f.handler, "localhost", tc.target)
 		if w.Code != tc.code || w.Header().Get("Location") != tc.location {

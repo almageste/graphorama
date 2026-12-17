@@ -6,6 +6,8 @@ import (
 	"errors"
 	"net/http"
 	"net/http/httptest"
+	"os"
+	"path/filepath"
 	"strings"
 	"testing"
 	"time"
@@ -27,15 +29,29 @@ func (signedFiles) Verify(key, expires, signature string) bool {
 type fixture struct {
 	handler    http.Handler
 	portfolios *memory.PortfolioRepository
+	gallery    memory.Gallery
 	healthy    *bool
 }
 
+// cdn simulates the public URL of web files (http(s), like the real adapters).
+type cdn struct{}
+
+func (cdn) PublicURL(key string) (string, error) { return "https://cdn.test/" + key, nil }
+
+// markdownStub renders Markdown minimally: the tests of the real rendering are in the adapter.
+type markdownStub struct{}
+
+func (markdownStub) ToHTML(s string) (string, error) {
+	return "<p>" + strings.ReplaceAll(s, "<", "&lt;") + "</p>", nil
+}
+
 func newFixture(t *testing.T, portfolios ...domain.Portfolio) fixture {
+	t.Helper()
 	return newFixtureWith(t, nil, portfolios...)
 }
 
-// newFixtureWith completes the options before the server is created.
-func newFixtureWith(t *testing.T, configure func(*Options), portfolios ...domain.Portfolio) fixture {
+// newFixtureWith completes the options (online sales…) before the server is created.
+func newFixtureWith(t *testing.T, configure func(*Options, memory.Gallery), portfolios ...domain.Portfolio) fixture {
 	t.Helper()
 	ctx := context.Background()
 	repo := &memory.PortfolioRepository{}
@@ -59,22 +75,27 @@ func newFixtureWith(t *testing.T, configure func(*Options), portfolios ...domain
 		t.Fatal(err)
 	}
 	healthy := true
+	g := memory.NewGallery()
 	opts := Options{
-		Theme:        themes.Default(),
-		Health:       app.CheckHealth{Probes: []app.HealthProbe{probe{&healthy}}},
-		Portfolios:   app.ResolvePortfolio{Portfolios: repo},
-		PublicFiles:  public,
-		PrivateFiles: signedFiles{private},
-		HTTPS:        true,
+		Theme:         themes.Default(),
+		Health:        app.CheckHealth{Probes: []app.HealthProbe{probe{&healthy}}},
+		Portfolios:    app.ResolvePortfolio{Portfolios: repo},
+		Gallery:       app.Gallery{Photos: g.Photos, Series: g.Series, Tags: g.Tags},
+		Images:        cdn{},
+		Markdown:      markdownStub{},
+		PublicFiles:   public,
+		PrivateFiles:  signedFiles{private},
+		HTTPS:         true,
+		PublicBaseURL: "https://photos.alex.fr/",
 	}
 	if configure != nil {
-		configure(&opts)
+		configure(&opts, g)
 	}
 	h, err := NewHandler(opts)
 	if err != nil {
 		t.Fatal(err)
 	}
-	return fixture{handler: h, portfolios: repo, healthy: &healthy}
+	return fixture{handler: h, portfolios: repo, gallery: g, healthy: &healthy}
 }
 
 type probe struct{ healthy *bool }
@@ -132,7 +153,7 @@ func TestSingletonPortfolioServedOnAnyHost(t *testing.T) {
 		t.Fatalf("code %d", w.Code)
 	}
 	body := w.Body.String()
-	if !strings.HasPrefix(body, "<!doctype html>") || !strings.Contains(body, "<h1>Photos d&#39;Alex</h1>") {
+	if !strings.HasPrefix(body, "<!doctype html>") || !strings.Contains(body, `<h1 class="display">Photos d&#39;Alex</h1>`) || !strings.Contains(body, "Aucune photographie publiée") {
 		t.Fatalf("unexpected home page: %s", body)
 	}
 	if strings.Contains(body, "style=") {
@@ -233,6 +254,7 @@ func TestFileRoutesAbsentWithoutLocalStorage(t *testing.T) {
 	h, err := NewHandler(Options{
 		Theme:      themes.Default(),
 		Portfolios: app.ResolvePortfolio{Portfolios: &memory.PortfolioRepository{}},
+		Gallery:    app.Gallery{},
 	})
 	if err != nil {
 		t.Fatal(err)
@@ -240,6 +262,54 @@ func TestFileRoutesAbsentWithoutLocalStorage(t *testing.T) {
 	for _, target := range []string{"/media/p1/photo.jpg", "/files/order/print.jpg"} {
 		if w := get(h, "localhost", target); w.Code != http.StatusNotFound {
 			t.Errorf("%s: code %d", target, w.Code)
+		}
+	}
+}
+
+// The theme folder is never listed, hidden files and symbolic links out of the folder answer 404,
+// and an invalid overridden template blocks the startup.
+func TestThemeOverlayHardening(t *testing.T) {
+	dir := t.TempDir()
+	outside := t.TempDir()
+	_ = os.MkdirAll(filepath.Join(dir, "static"), 0o755)
+	_ = os.WriteFile(filepath.Join(dir, "static", ".env"), []byte("SECRET=1"), 0o644)
+	_ = os.WriteFile(filepath.Join(outside, "secret.txt"), []byte("secret"), 0o644)
+	if err := os.Symlink(filepath.Join(outside, "secret.txt"), filepath.Join(dir, "static", "lien.txt")); err != nil {
+		t.Fatal(err)
+	}
+	theme, err := themes.Overlay(dir, themes.Default())
+	if err != nil {
+		t.Fatal(err)
+	}
+	h, err := NewHandler(Options{Theme: theme, Portfolios: app.ResolvePortfolio{Portfolios: &memory.PortfolioRepository{}}})
+	if err != nil {
+		t.Fatal(err)
+	}
+	for _, target := range []string{"/theme/", "/theme/.env", "/theme/lien.txt", "/theme/absent.css"} {
+		if w := get(h, "localhost", target); w.Code != http.StatusNotFound {
+			t.Errorf("%s: code %d", target, w.Code)
+		}
+	}
+	if w := get(h, "localhost", "/theme/style.css"); w.Code != http.StatusOK {
+		t.Errorf("style.css: code %d", w.Code)
+	}
+
+	_ = os.MkdirAll(filepath.Join(dir, "templates"), 0o755)
+	_ = os.WriteFile(filepath.Join(dir, "templates", "home.html"), []byte(`{{define "content"}}{{.Body.Nope}}{{end}}`), 0o644)
+	if _, err := NewHandler(Options{Theme: theme}); err == nil || !strings.Contains(err.Error(), "home") {
+		t.Errorf("invalid template accepted: %v", err)
+	}
+}
+
+func TestThemeFontsAndIcons(t *testing.T) {
+	f := newFixture(t)
+	for name, typ := range map[string]string{
+		"/theme/fonts/instrument-serif.woff2": "font/woff2", "/theme/favicon.ico": "image/x-icon",
+		"/theme/favicon.svg": "image/svg+xml", "/theme/graphorama-symbol-small.svg": "image/svg+xml",
+	} {
+		w := get(f.handler, "localhost", name)
+		if w.Code != http.StatusOK || w.Header().Get("Content-Type") != typ {
+			t.Errorf("%s: code %d, type %q", name, w.Code, w.Header().Get("Content-Type"))
 		}
 	}
 }

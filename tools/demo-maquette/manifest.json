@@ -1,0 +1,369 @@
+{
+ "tagline": "Paysages de crêtes, de littoraux et de brumes. Chaque image existe aussi en tirage fine art, imprimé à la demande en France.",
+ "about_md": "# Photographier ce qui reste quand le paysage se tait.\n\nJe photographie surtout la montagne et la mer, hors saison, aux heures où il ne se passe presque rien. Je sors l'appareil le week-end et je reviens souvent aux mêmes endroits.\n\nCe site rassemble les images que je garde. Elles sont regroupées en séries, et chacune peut devenir un tirage.\n\n## Les tirages\n\nChaque tirage est fait à la commande, à partir du fichier original, sur papier fine art. Je vérifie chaque commande avant de la transmettre au laboratoire. Comptez une à deux semaines.\n\n## Le matériel\n\nUn boîtier hybride, deux zooms, un trépied et des filtres pour les poses longues. Développement dans darktable.\n\n## Ce site\n\nIl tourne sur un logiciel libre, hébergé en France. Pas de traceur, pas de publicité. Les images en ligne sont réduites et signées ; les originaux restent hors ligne.",
+ "contact_md": "# Écrivez-moi.\n\n[contact@exemple.fr](mailto:contact@exemple.fr)\n\nUne question sur un tirage, un format qui n'est pas proposé, une exposition ou un projet associatif : je réponds en général sous trois jours.\n\nPour suivre les nouvelles séries sans réseau social, abonnez-vous au [flux RSS](/feed.xml).\n\n## Commandes\n\nPour suivre une commande, répondez simplement à l'e-mail de confirmation.\n\n## Formats spéciaux\n\nGrands formats, papier baryté, encadrement sur mesure : demandez un devis.\n\n## Utilisation des images\n\nLes photographies ne sont pas à vendre en fichier numérique. Pour une publication, contactez-moi.",
+ "series": [
+  {
+   "slug": "lignes-de-crete",
+   "title": "Lignes de crête",
+   "description": "Les Alpes du Sud à l'heure où les plans se détachent les uns des autres. Un travail sur la distance et la superposition."
+  },
+  {
+   "slug": "littoral-d-hiver",
+   "title": "Littoral d'hiver",
+   "description": "La Manche hors saison : poses longues, horizons nets, une mer réduite à sa plus simple expression."
+  },
+  {
+   "slug": "brumes",
+   "title": "Brumes",
+   "description": "Ce que le brouillard retire au paysage, et ce qu'il laisse."
+  },
+  {
+   "slug": "nuits-urbaines",
+   "title": "Nuits urbaines",
+   "description": "La ville après la pluie, quand les lumières prennent toute la place."
+  }
+ ],
+ "products": [
+  {
+   "kind": "print",
+   "label": "Tirage 20 × 30 cm",
+   "price_cents": 4500
+  },
+  {
+   "kind": "print",
+   "label": "Tirage 40 × 60 cm",
+   "price_cents": 14000
+  },
+  {
+   "kind": "print",
+   "label": "Tirage 60 × 90 cm",
+   "price_cents": 24000
+  },
+  {
+   "kind": "print",
+   "label": "Encadré 40 × 60 cm",
+   "price_cents": 29000
+  }
+ ],
+ "photos": [
+  {
+   "file": "cretes-bleues.jpg",
+   "slug": "cretes-bleues",
+   "title": "Sept plans",
+   "caption": "Sept lignes de crête, de la plus proche à la plus lointaine. La brume fait le reste.",
+   "series": "lignes-de-crete",
+   "tags": [
+    "montagne",
+    "brume",
+    "matin"
+   ],
+   "featured": true,
+   "for_sale": true,
+   "taken_at": "2025-09-21",
+   "technical": {
+    "camera": "Fujifilm X-T5",
+    "lens": "XF 70-300 mm f/4-5.6",
+    "focal_mm": 200,
+    "aperture": 8,
+    "shutter": "1/250",
+    "iso": 200
+   }
+  },
+  {
+   "file": "aube-massif.jpg",
+   "slug": "aube-massif",
+   "title": "Première lumière",
+   "caption": "Le soleil n'est pas encore levé, seuls les sommets le voient.",
+   "series": "lignes-de-crete",
+   "tags": [
+    "montagne",
+    "aube",
+    "couleur"
+   ],
+   "featured": false,
+   "for_sale": true,
+   "taken_at": "2025-08-03",
+   "technical": {
+    "camera": "Fujifilm X-T5",
+    "lens": "XF 16-55 mm f/2.8",
+    "focal_mm": 35,
+    "aperture": 8,
+    "shutter": "1/60",
+    "iso": 160
+   }
+  },
+  {
+   "file": "crete-nb.jpg",
+   "slug": "crete-nb",
+   "title": "Arête",
+   "caption": "Une seule ligne entre l'ombre et la neige.",
+   "series": "lignes-de-crete",
+   "tags": [
+    "montagne",
+    "noir et blanc"
+   ],
+   "featured": false,
+   "for_sale": true,
+   "taken_at": "2024-10-12",
+   "technical": {
+    "camera": "Fujifilm X-T5",
+    "lens": "XF 16-55 mm f/2.8",
+    "focal_mm": 55,
+    "aperture": 11,
+    "shutter": "1/125",
+    "iso": 125
+   }
+  },
+  {
+   "file": "horizon-hiver.jpg",
+   "slug": "horizon-hiver",
+   "title": "Horizon, janvier",
+   "caption": "Le ciel et la mer ont la même couleur ; il ne reste que l'horizon.",
+   "series": "littoral-d-hiver",
+   "tags": [
+    "mer",
+    "pose longue",
+    "minimalisme"
+   ],
+   "featured": true,
+   "for_sale": true,
+   "taken_at": "2026-01-07",
+   "technical": {
+    "camera": "Fujifilm X-T5",
+    "lens": "XF 16-55 mm f/2.8",
+    "focal_mm": 16,
+    "aperture": 11,
+    "shutter": "90",
+    "iso": 125
+   }
+  },
+  {
+   "file": "jetee.jpg",
+   "slug": "jetee",
+   "title": "La jetée",
+   "caption": "Deux minutes de pose, un matin sans vent. La mer s'efface, il ne reste que la ligne du béton et celle de l'horizon, qui finissent par se rejoindre.",
+   "series": "littoral-d-hiver",
+   "tags": [
+    "mer",
+    "pose longue",
+    "minimalisme"
+   ],
+   "featured": false,
+   "for_sale": true,
+   "taken_at": "2026-01-14",
+   "technical": {
+    "camera": "Fujifilm X-T5",
+    "lens": "XF 16-55 mm f/2.8",
+    "focal_mm": 23,
+    "aperture": 11,
+    "shutter": "120",
+    "iso": 125
+   }
+  },
+  {
+   "file": "phare.jpg",
+   "slug": "phare",
+   "title": "Veilleur",
+   "caption": "Le phare s'allume avant que le jour soit tout à fait tombé.",
+   "series": "littoral-d-hiver",
+   "tags": [
+    "mer",
+    "crépuscule"
+   ],
+   "featured": true,
+   "for_sale": true,
+   "taken_at": "2025-12-02",
+   "technical": {
+    "camera": "Fujifilm X-T5",
+    "lens": "XF 70-300 mm f/4-5.6",
+    "focal_mm": 140,
+    "aperture": 8,
+    "shutter": "1/30",
+    "iso": 400
+   }
+  },
+  {
+   "file": "rochers.jpg",
+   "slug": "rochers",
+   "title": "Basse mer",
+   "caption": "À marée basse, les rochers sortent un à un de l'eau lisse.",
+   "series": "littoral-d-hiver",
+   "tags": [
+    "mer",
+    "rochers"
+   ],
+   "featured": false,
+   "for_sale": true,
+   "taken_at": "2026-02-18",
+   "technical": {
+    "camera": "Fujifilm X-T5",
+    "lens": "XF 16-55 mm f/2.8",
+    "focal_mm": 18,
+    "aperture": 13,
+    "shutter": "2",
+    "iso": 100
+   }
+  },
+  {
+   "file": "foret-brume.jpg",
+   "slug": "foret-brume",
+   "title": "Futaie",
+   "caption": "Les troncs s'effacent à mesure qu'on s'enfonce dans le bois.",
+   "series": "brumes",
+   "tags": [
+    "forêt",
+    "brume"
+   ],
+   "featured": true,
+   "for_sale": true,
+   "taken_at": "2024-11-09",
+   "technical": {
+    "camera": "Fujifilm X-T5",
+    "lens": "XF 16-55 mm f/2.8",
+    "focal_mm": 50,
+    "aperture": 8,
+    "shutter": "1/15",
+    "iso": 200
+   }
+  },
+  {
+   "file": "arbre-seul.jpg",
+   "slug": "arbre-seul",
+   "title": "Le solitaire",
+   "caption": "Un arbre au milieu du champ, et rien autour.",
+   "series": "brumes",
+   "tags": [
+    "brume",
+    "minimalisme",
+    "noir et blanc"
+   ],
+   "featured": false,
+   "for_sale": true,
+   "taken_at": "2024-12-28",
+   "technical": {
+    "camera": "Fujifilm X-T5",
+    "lens": "XF 70-300 mm f/4-5.6",
+    "focal_mm": 90,
+    "aperture": 8,
+    "shutter": "1/125",
+    "iso": 200
+   }
+  },
+  {
+   "file": "lac-miroir.jpg",
+   "slug": "lac-miroir",
+   "title": "Miroir",
+   "caption": "Pas un souffle : le lac double la rive.",
+   "series": "brumes",
+   "tags": [
+    "lac",
+    "reflet",
+    "noir et blanc"
+   ],
+   "featured": false,
+   "for_sale": true,
+   "taken_at": "2025-10-26",
+   "technical": {
+    "camera": "Fujifilm X-T5",
+    "lens": "XF 16-55 mm f/2.8",
+    "focal_mm": 27,
+    "aperture": 11,
+    "shutter": "1/30",
+    "iso": 160
+   }
+  },
+  {
+   "file": "neige.jpg",
+   "slug": "neige",
+   "title": "Trace",
+   "caption": "Une trace de pas qui file vers le blanc.",
+   "series": "brumes",
+   "tags": [
+    "neige",
+    "minimalisme",
+    "montagne"
+   ],
+   "featured": false,
+   "for_sale": false,
+   "taken_at": "2026-02-04",
+   "technical": {
+    "camera": "Fujifilm X-T5",
+    "lens": "XF 70-300 mm f/4-5.6",
+    "focal_mm": 180,
+    "aperture": 9,
+    "shutter": "1/500",
+    "iso": 200
+   }
+  },
+  {
+   "file": "nuit-urbaine.jpg",
+   "slug": "nuit-urbaine",
+   "title": "Après la pluie",
+   "caption": "La pluie vient de s'arrêter, les vitrines se reflètent sur le trottoir.",
+   "series": "nuits-urbaines",
+   "tags": [
+    "ville",
+    "nuit",
+    "couleur"
+   ],
+   "featured": false,
+   "for_sale": true,
+   "taken_at": "2025-11-15",
+   "technical": {
+    "camera": "Fujifilm X-T5",
+    "lens": "XF 16-55 mm f/2.8",
+    "focal_mm": 33,
+    "aperture": 2.8,
+    "shutter": "1/30",
+    "iso": 1600
+   }
+  },
+  {
+   "file": "rue-mouillee.jpg",
+   "slug": "rue-mouillee",
+   "title": "Passant",
+   "caption": "Une silhouette traverse la lumière d'un réverbère.",
+   "series": "nuits-urbaines",
+   "tags": [
+    "ville",
+    "nuit",
+    "pluie"
+   ],
+   "featured": false,
+   "for_sale": true,
+   "taken_at": "2025-11-15",
+   "technical": {
+    "camera": "Fujifilm X-T5",
+    "lens": "XF 16-55 mm f/2.8",
+    "focal_mm": 55,
+    "aperture": 2.8,
+    "shutter": "1/60",
+    "iso": 3200
+   }
+  },
+  {
+   "file": "dunes.jpg",
+   "slug": "dunes",
+   "title": "Ondes",
+   "caption": "Le vent dessine sur le sable les mêmes lignes que sur l'eau.",
+   "series": "",
+   "tags": [
+    "désert",
+    "couleur",
+    "minimalisme"
+   ],
+   "featured": false,
+   "for_sale": false,
+   "taken_at": "2023-04-10",
+   "technical": {
+    "camera": "Fujifilm X-T5",
+    "lens": "XF 70-300 mm f/4-5.6",
+    "focal_mm": 250,
+    "aperture": 8,
+    "shutter": "1/1000",
+    "iso": 160
+   }
+  }
+ ]
+}
