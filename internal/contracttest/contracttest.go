@@ -143,6 +143,35 @@ func fileStoreCommon(t *testing.T, newStore func(t *testing.T) app.FileStore) {
 		}
 	})
 
+	t.Run("reads the start of a file", func(t *testing.T) {
+		s := newStore(t)
+		key := uniqueKey("tests", ".jpg")
+		if _, err := s.GetFirstBytes(ctx, key, 4); !errors.Is(err, app.ErrFileNotFound) {
+			t.Errorf("missing file: %v, want ErrFileNotFound", err)
+		}
+		if err := s.Put(ctx, key, []byte("content"), app.PutOptions{ContentType: "image/jpeg"}); err != nil {
+			t.Fatal(err)
+		}
+		for _, c := range []struct {
+			n    int
+			want string
+		}{{3, "con"}, {7, "content"}, {100, "content"}} {
+			if got, err := s.GetFirstBytes(ctx, key, c.n); err != nil || string(got) != c.want {
+				t.Errorf("GetFirstBytes(%d) = %q, %v; want %q", c.n, got, err, c.want)
+			}
+		}
+		empty := uniqueKey("tests", ".jpg")
+		if err := s.Put(ctx, empty, nil, app.PutOptions{ContentType: "image/jpeg"}); err != nil {
+			t.Fatal(err)
+		}
+		if got, err := s.GetFirstBytes(ctx, empty, 4); err != nil || len(got) != 0 {
+			t.Errorf("empty file: %q, %v", got, err)
+		}
+		if _, err := s.GetFirstBytes(ctx, "../secret", 4); !errors.Is(err, app.ErrInvalidFileKey) {
+			t.Errorf("dangerous key accepted: %v", err)
+		}
+	})
+
 	t.Run("overwrites an existing file", func(t *testing.T) {
 		s := newStore(t)
 		key := uniqueKey("tests", ".txt")

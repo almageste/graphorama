@@ -1,0 +1,384 @@
+package app
+
+import (
+	"context"
+	"errors"
+	"fmt"
+	"slices"
+	"strconv"
+	"strings"
+	"time"
+
+	"github.com/almageste/graphorama/internal/domain"
+)
+
+// PhotoInput describes a photo sent by the CLI (F-20 to F-24).
+type PhotoInput struct {
+	// SourceHash is the identity of the photo (F-24): hash of the source file, or identifier chosen
+	// in the description file. Pushing again updates it.
+	SourceHash string
+	// Slug is optional: derived from the title on creation, kept afterwards (stable URLs).
+	Slug      string
+	Title     string
+	CaptionMD string
+	TakenAt   *time.Time
+	Technical domain.TechnicalData
+	Width     int
+	Height    int
+	// WebKeyPrefix and PrintKey come from PresignUpload; the files must have been sent.
+	WebKeyPrefix string
+	PrintKey     string
+	// Tags and Series are labels; those that do not exist yet are created.
+	Tags   []string
+	Series []string
+	// Products designates products of the catalog by label or identifier.
+	Products []string
+	Featured *bool
+	// Empty status: published on creation, unchanged on update.
+	Status domain.PhotoStatus
+	// SourceDigest is the hash of the source file (“sha256:…”); optional.
+	SourceDigest string
+	// Replace allows replacing the image of an existing photo with one that seems to be another
+	// photo (other shot, other proportions).
+	Replace bool
+}
+
+type PublishResult struct {
+	Photo   domain.Photo
+	Created bool
+	// Replaced: the photo existed and its image changed.
+	Replaced bool
+}
+
+var (
+	ErrMissingFile        = errors.New("file not uploaded")
+	ErrPrintFileRequired  = errors.New("a photo for sale requires a print file")
+	ErrInvalidSourceHash  = errors.New("invalid photo identity")
+	ErrInvalidPhotoStatus = errors.New("invalid photo status")
+)
+
+// PublishPhoto creates or updates a photo from files already sent (F-23, F-24). The photo is
+// visible as soon as the call ends, without redeploying.
+type PublishPhoto struct {
+	Gallery
+	Products   ProductRepository
+	WebFiles   PublicFileStore
+	PrintFiles PrivateFileStore
+	IDs        IDGenerator
+	Clock      Clock
+}
+
+func (uc PublishPhoto) Execute(ctx context.Context, pid domain.PortfolioID, in PhotoInput) (PublishResult, error) {
+	in.SourceHash = strings.TrimSpace(in.SourceHash)
+	if in.SourceHash == "" || len(in.SourceHash) > 200 || domain.CheckText(in.SourceHash, false) != nil ||
+		domain.CheckText(in.SourceDigest, false) != nil {
+		return PublishResult{}, ErrInvalidSourceHash
+	}
+	if err := checkOwnKey(pid, in.WebKeyPrefix, true); err != nil {
+		return PublishResult{}, err
+	}
+	if in.PrintKey != "" {
+		if err := checkOwnKey(pid, in.PrintKey, false); err != nil {
+			return PublishResult{}, err
+		}
+	}
+	switch in.Status {
+	case "", domain.PhotoPublished, domain.PhotoHidden, domain.PhotoDraft:
+	default:
+		return PublishResult{}, fmt.Errorf("%q: %w", in.Status, ErrInvalidPhotoStatus)
+	}
+
+	now := uc.Clock.Now().UTC()
+	old, err := uc.Photos.FindBySourceHash(ctx, pid, in.SourceHash)
+	created := errors.Is(err, ErrPhotoNotFound)
+	if err != nil && !created {
+		return PublishResult{}, err
+	}
+	replaced := false
+	if !created {
+		img := ImageIdentity{SourceHash: in.SourceHash, Digest: in.SourceDigest, TakenAt: in.TakenAt, Width: in.Width, Height: in.Height}
+		if replaced, err = checkSameImage(old, img); err != nil && !in.Replace {
+			return PublishResult{}, err
+		}
+	}
+	p := old
+	if created {
+		p = domain.Photo{ID: domain.PhotoID(uc.IDs.NewID()), PortfolioID: pid, SourceHash: in.SourceHash,
+			Status: domain.PhotoPublished, CreatedAt: now}
+	}
+	p.Title, p.CaptionMD, p.TakenAt, p.Technical = in.Title, in.CaptionMD, in.TakenAt, in.Technical
+	p.Width, p.Height, p.WebKeyPrefix, p.PrintKey = in.Width, in.Height, in.WebKeyPrefix, in.PrintKey
+	p.UpdatedAt = now
+	if in.SourceDigest != "" {
+		p.SourceDigest = in.SourceDigest
+	}
+	if in.Status != "" {
+		p.Status = in.Status
+	}
+	if in.Featured != nil {
+		p.Featured = *in.Featured
+	}
+	if p.Slug, err = uc.slugFor(ctx, pid, p, in.Slug, created); err != nil {
+		return PublishResult{}, err
+	}
+	if p, err = domain.NewPhoto(p); err != nil {
+		return PublishResult{}, err
+	}
+	if err := uc.checkWebFiles(ctx, p); err != nil {
+		return PublishResult{}, err
+	}
+	if p.PrintKey != "" {
+		if err := mustExist(ctx, uc.PrintFiles, p.PrintKey); err != nil {
+			return PublishResult{}, err
+		}
+	}
+	products, err := uc.products(ctx, pid, in.Products)
+	if err != nil {
+		return PublishResult{}, err
+	}
+	if len(products) > 0 && p.PrintKey == "" {
+		return PublishResult{}, ErrPrintFileRequired
+	}
+	if p.Series, err = uc.memberships(ctx, pid, old, in.Series); err != nil {
+		return PublishResult{}, err
+	}
+	tags, err := uc.tags(ctx, pid, in.Tags)
+	if err != nil {
+		return PublishResult{}, err
+	}
+
+	if err := uc.Photos.Save(ctx, p); err != nil {
+		return PublishResult{}, err
+	}
+	if err := uc.Photos.SetTags(ctx, pid, p.ID, tags); err != nil {
+		return PublishResult{}, err
+	}
+	if err := uc.Photos.SetProducts(ctx, pid, p.ID, products); err != nil {
+		return PublishResult{}, err
+	}
+	// The old files are no longer referenced: remove them, on a best-effort basis. A failure leaves
+	// an orphan file, never a broken photo.
+	if !created {
+		uc.removeReplaced(ctx, old, p)
+	}
+	return PublishResult{Photo: p, Created: created, Replaced: replaced}, nil
+}
+
+// checkOwnKey checks that a key designates a file of the portfolio (prefix “<portfolio>/”).
+func checkOwnKey(pid domain.PortfolioID, key string, prefix bool) error {
+	check := key
+	if prefix {
+		check = domain.WebKey(key, domain.WebWidths[0])
+	}
+	if err := CheckFileKey(check); err != nil || !strings.HasPrefix(key, string(pid)+"/") {
+		return fmt.Errorf("key %q: %w", key, ErrInvalidUpload)
+	}
+	return nil
+}
+
+// checkWebFiles checks the web files before publishing (S-01, S-02): those of the displayed sizes
+// must exist, and any file present under the prefix must be a JPEG without metadata, no larger than
+// its size. The server does not take the client's word for it: an original sent by mistake to a web
+// location is refused (domain.ErrInvalidWebFile). Only the header is read, no image is decoded
+// (F-22).
+func (uc PublishPhoto) checkWebFiles(ctx context.Context, p domain.Photo) error {
+	required := p.WebSizes()
+	for _, w := range domain.WebWidths {
+		key := domain.WebKey(p.WebKeyPrefix, w)
+		head, err := uc.WebFiles.GetFirstBytes(ctx, key, domain.MaxWebHeaderBytes)
+		if errors.Is(err, ErrFileNotFound) {
+			if slices.Contains(required, w) {
+				return fmt.Errorf("%s: %w", key, ErrMissingFile)
+			}
+			continue
+		}
+		if err != nil {
+			return err
+		}
+		if err := p.CheckWebFile(w, head); err != nil {
+			return fmt.Errorf("%s: %w", key, err)
+		}
+	}
+	return nil
+}
+
+func mustExist(ctx context.Context, files FileStore, key string) error {
+	ok, err := files.Exists(ctx, key)
+	if err != nil {
+		return err
+	}
+	if !ok {
+		return fmt.Errorf("%s: %w", key, ErrMissingFile)
+	}
+	return nil
+}
+
+// slugFor keeps the slug of an existing photo, unless explicitly asked; on creation, it derives it
+// from the title and adds a suffix (-2, -3…) if another photo already uses it.
+func (uc PublishPhoto) slugFor(ctx context.Context, pid domain.PortfolioID, p domain.Photo, wanted string, created bool) (string, error) {
+	wanted = domain.Slugify(wanted)
+	if wanted == "" {
+		if !created {
+			return p.Slug, nil
+		}
+		if wanted = domain.Slugify(p.Title); wanted == "" {
+			wanted = "photo"
+		}
+	}
+	for i := 1; i <= 100; i++ {
+		candidate := wanted
+		if i > 1 {
+			suffix := "-" + strconv.Itoa(i)
+			candidate = strings.TrimRight(wanted[:min(len(wanted), 80-len(suffix))], "-") + suffix
+		}
+		other, err := uc.Photos.FindBySlug(ctx, pid, candidate)
+		if errors.Is(err, ErrPhotoNotFound) || (err == nil && other.ID == p.ID) {
+			return candidate, nil
+		}
+		if err != nil {
+			return "", err
+		}
+	}
+	return "", fmt.Errorf("%s: %w", wanted, ErrDuplicateSlug)
+}
+
+// products resolves the requested products in the catalog, by identifier or label
+// (case-insensitive).
+func (uc PublishPhoto) products(ctx context.Context, pid domain.PortfolioID, refs []string) ([]domain.ProductID, error) {
+	if len(refs) == 0 {
+		return nil, nil
+	}
+	catalog, err := uc.Products.List(ctx, pid)
+	if err != nil {
+		return nil, err
+	}
+	var out []domain.ProductID
+	for _, ref := range refs {
+		ref = strings.TrimSpace(ref)
+		found := false
+		for _, pr := range catalog {
+			if string(pr.ID) == ref || strings.EqualFold(pr.Label, ref) {
+				out = append(out, pr.ID)
+				found = true
+				break
+			}
+		}
+		if !found {
+			return nil, fmt.Errorf("product “%s”: %w", ref, ErrProductNotFound)
+		}
+	}
+	return out, nil
+}
+
+// memberships resolves the requested series (created if needed). A photo keeps its rank in the
+// series it already belonged to; it goes to the end of the new ones (F-10).
+func (uc PublishPhoto) memberships(ctx context.Context, pid domain.PortfolioID, old domain.Photo, labels []string) ([]domain.SeriesMembership, error) {
+	var out []domain.SeriesMembership
+	for _, label := range labels {
+		s, err := uc.ensureSeries(ctx, pid, label)
+		if err != nil {
+			return nil, err
+		}
+		if containsSeries(out, s.ID) {
+			continue
+		}
+		if i := slices.IndexFunc(old.Series, func(m domain.SeriesMembership) bool { return m.SeriesID == s.ID }); i >= 0 {
+			out = append(out, old.Series[i])
+			continue
+		}
+		pos, err := uc.Photos.NextSeriesPosition(ctx, pid, s.ID)
+		if err != nil {
+			return nil, err
+		}
+		out = append(out, domain.SeriesMembership{SeriesID: s.ID, Position: pos})
+	}
+	return out, nil
+}
+
+func containsSeries(ms []domain.SeriesMembership, id domain.SeriesID) bool {
+	for _, m := range ms {
+		if m.SeriesID == id {
+			return true
+		}
+	}
+	return false
+}
+
+func (uc PublishPhoto) ensureSeries(ctx context.Context, pid domain.PortfolioID, label string) (domain.Series, error) {
+	label = strings.TrimSpace(label)
+	slug := domain.Slugify(label)
+	s, err := uc.Series.FindBySlug(ctx, pid, slug)
+	if !errors.Is(err, ErrSeriesNotFound) {
+		return s, err
+	}
+	all, err := uc.Series.List(ctx, pid)
+	if err != nil {
+		return domain.Series{}, err
+	}
+	s, err = domain.NewSeries(domain.Series{ID: domain.SeriesID(uc.IDs.NewID()), PortfolioID: pid, Slug: slug, Title: label, Position: len(all)})
+	if err != nil {
+		return domain.Series{}, err
+	}
+	return s, uc.Series.Save(ctx, s)
+}
+
+// tags resolves the requested tags by their slug, and creates the missing ones.
+func (uc PublishPhoto) tags(ctx context.Context, pid domain.PortfolioID, labels []string) ([]domain.TagID, error) {
+	return EnsureTags(ctx, uc.Tags, uc.IDs, pid, labels)
+}
+
+// EnsureTags returns the identifiers of the tags with these labels, created if needed, without
+// duplicates.
+func EnsureTags(ctx context.Context, repo TagRepository, ids IDGenerator, pid domain.PortfolioID, labels []string) ([]domain.TagID, error) {
+	var slugs []string
+	wanted := map[string]string{}
+	for _, l := range labels {
+		l = strings.TrimSpace(l)
+		slug := domain.Slugify(l)
+		if !domain.IsValidSlug(slug) {
+			return nil, fmt.Errorf("tag “%s”: %w", l, domain.ErrInvalidSlug)
+		}
+		if _, ok := wanted[slug]; !ok {
+			wanted[slug] = l
+			slugs = append(slugs, slug)
+		}
+	}
+	if len(slugs) == 0 {
+		return nil, nil
+	}
+	existing, err := repo.FindBySlugs(ctx, pid, slugs)
+	if err != nil {
+		return nil, err
+	}
+	bySlug := map[string]domain.TagID{}
+	for _, t := range existing {
+		bySlug[t.Slug] = t.ID
+	}
+	out := make([]domain.TagID, 0, len(slugs))
+	for _, slug := range slugs {
+		id, ok := bySlug[slug]
+		if !ok {
+			t, err := domain.NewTag(domain.TagID(ids.NewID()), pid, wanted[slug])
+			if err != nil {
+				return nil, err
+			}
+			if err := repo.Save(ctx, t); err != nil {
+				return nil, err
+			}
+			id = t.ID
+		}
+		out = append(out, id)
+	}
+	return out, nil
+}
+
+func (uc PublishPhoto) removeReplaced(ctx context.Context, old, p domain.Photo) {
+	if old.WebKeyPrefix != "" && old.WebKeyPrefix != p.WebKeyPrefix {
+		for _, w := range domain.WebWidths {
+			_ = uc.WebFiles.Delete(ctx, domain.WebKey(old.WebKeyPrefix, w))
+		}
+	}
+	if old.PrintKey != "" && old.PrintKey != p.PrintKey {
+		_ = uc.PrintFiles.Delete(ctx, old.PrintKey)
+	}
+}

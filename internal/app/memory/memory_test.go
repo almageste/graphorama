@@ -1,11 +1,15 @@
 package memory_test
 
 import (
+	"context"
+	"fmt"
 	"testing"
+	"time"
 
 	"github.com/almageste/graphorama/internal/app"
 	"github.com/almageste/graphorama/internal/app/memory"
 	"github.com/almageste/graphorama/internal/contracttest"
+	"github.com/almageste/graphorama/internal/domain"
 )
 
 func TestContracts(t *testing.T) {
@@ -18,11 +22,63 @@ func TestContracts(t *testing.T) {
 	t.Run("PrivateFileStore", func(t *testing.T) {
 		contracttest.PrivateFileStore(t, func(*testing.T) app.PrivateFileStore { return &memory.PrivateFileStore{} })
 	})
+	t.Run("UploadSigner", func(t *testing.T) {
+		contracttest.UploadSigner(t, func(*testing.T) app.UploadSigner { return &memory.PublicFileStore{} })
+	})
+	t.Run("APITokenRepository", func(t *testing.T) {
+		contracttest.APITokens(t, func(*testing.T) (app.APITokenRepository, domain.PortfolioID, domain.PortfolioID) {
+			return memory.NewAPITokenRepository(), "a", "b"
+		})
+	})
 }
 
 func TestGalleryContract(t *testing.T) {
 	contracttest.Gallery(t, func(*testing.T) contracttest.GalleryRepos {
 		g := memory.NewGallery()
 		return contracttest.GalleryRepos{Portfolios: &memory.PortfolioRepository{}, Photos: g.Photos, Series: g.Series, Tags: g.Tags, Products: g.Products}
+	})
+}
+
+func TestTagSuggestionsContract(t *testing.T) {
+	contracttest.TagSuggestions(t, func(*testing.T) (contracttest.GalleryRepos, app.TagSuggestionRepository) {
+		g := memory.NewGallery()
+		return contracttest.GalleryRepos{Portfolios: &memory.PortfolioRepository{}, Photos: g.Photos, Series: g.Series, Tags: g.Tags, Products: g.Products},
+			&memory.TagSuggestionRepository{Photos: g.Photos}
+	})
+}
+
+func TestClientContracts(t *testing.T) {
+	t.Run("ArchiveStore", func(t *testing.T) {
+		contracttest.ArchiveStore(t, func(*testing.T) app.ArchiveStore { return &memory.ArchiveStore{} })
+	})
+	t.Run("GalleryClient", func(t *testing.T) {
+		contracttest.GalleryClient(t, func(t *testing.T) app.GalleryClient {
+			at := time.Date(2026, 12, 17, 10, 0, 0, 0, time.UTC)
+			p, err := domain.NewPortfolio("p1", "alex", "Photos d'Alex", nil, at)
+			if err != nil {
+				t.Fatal(err)
+			}
+			c := memory.NewGalleryClient(p, "https://alex.test", memory.NewClock(at))
+			_ = c.Gallery.Products.Save(context.Background(), domain.Product{ID: "pr1", PortfolioID: "p1", Kind: domain.ProductPrint,
+				Label: "Tirage A4", PriceCents: 4000, Currency: "EUR", Active: true})
+			return c
+		})
+	})
+}
+
+func TestTagSuggesterContract(t *testing.T) {
+	contracttest.TagSuggester(t, func(_ *testing.T, b contracttest.SuggesterBehavior) app.TagSuggester {
+		f := &memory.TagSuggester{Result: app.Suggestions{Provider: "fake", Model: "m", Tags: []app.SuggestedTag{
+			{Label: "Lac", Confidence: 0.9}, {Label: "Brume", Confidence: 0.7}, {Label: "Aube", Confidence: 0.5}}}}
+		switch b {
+		case contracttest.SuggesterFails:
+			f.Err = app.ErrSuggesterUnavailable
+		case contracttest.SuggesterHangs:
+			f.Delay = func(ctx context.Context) error {
+				<-ctx.Done()
+				return fmt.Errorf("%w: %v", app.ErrSuggesterUnavailable, ctx.Err())
+			}
+		}
+		return f
 	})
 }

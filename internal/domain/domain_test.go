@@ -71,3 +71,11 @@ func TestWatermarkResolve(t *testing.T) {
 		}
 	}
 }
+
+func TestAPITokenSecret(t *testing.T) {
+	a, _ := NewAPITokenSecret()
+	b, _ := NewAPITokenSecret()
+	if a == b || !LooksLikeAPIToken(a) || LooksLikeAPIToken("gra_court") || HashAPIToken(a) == HashAPIToken(b) || len(HashAPIToken(a)) != 64 {
+		t.Errorf("tokens: %q %q", a, b)
+	}
+}

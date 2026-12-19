@@ -1,0 +1,468 @@
+package web
+
+import (
+	"context"
+	"encoding/json"
+	"errors"
+	"fmt"
+	"io"
+	"net/http"
+	"strconv"
+	"strings"
+	"time"
+
+	"github.com/almageste/graphorama/internal/app"
+	"github.com/almageste/graphorama/internal/domain"
+)
+
+// API groups the use cases of the JSON admin API, used by the CLI (SPEC §9, S-04).
+type API struct {
+	Authenticate app.AuthenticateAPIToken
+	Presign      app.PresignUpload
+	Publish      app.PublishPhoto
+	List         app.ListPhotos
+	Find         app.FindPhoto
+	Update       app.UpdatePhoto
+	Delete       app.DeletePhoto
+	Vocabulary   app.ListVocabulary
+	// Suggestions and ListSuggest: tag suggestions by AI (F-27). Optional.
+	Suggestions app.RecordSuggestions
+	ListSuggest app.ListSuggestions
+}
+
+// UploadReceiver receives a file sent directly to the server (local storage only): the URL was
+// signed by the localfs adapter.
+type UploadReceiver interface {
+	VerifyUpload(key, contentType, expires, signature string) bool
+	Put(ctx context.Context, key string, body []byte, opts app.PutOptions) error
+}
+
+const (
+	maxAPIBody    = 1 << 20   // 1 MiB: description of a photo
+	maxUploadBody = 200 << 20 // 200 MiB: full-resolution print file
+)
+
+func (s *server) registerAPI(mux *http.ServeMux) {
+	if s.opts.API != nil {
+		mux.HandleFunc("GET /api/portfolio", s.withAPIToken(s.apiPortfolio))
+		mux.HandleFunc("POST /api/uploads/presign", s.withAPIToken(s.apiPresign))
+		mux.HandleFunc("GET /api/photos", s.withAPIToken(s.apiListPhotos))
+		mux.HandleFunc("POST /api/photos", s.withAPIToken(s.apiPublishPhoto))
+		mux.HandleFunc("GET /api/photos/{ref}", s.withAPIToken(s.apiGetPhoto))
+		mux.HandleFunc("PATCH /api/photos/{ref}", s.withAPIToken(s.apiUpdatePhoto))
+		mux.HandleFunc("DELETE /api/photos/{ref}", s.withAPIToken(s.apiDeletePhoto))
+		mux.HandleFunc("GET /api/tags", s.withAPIToken(s.apiTags))
+		if s.opts.API.Suggestions.Suggestions != nil {
+			mux.HandleFunc("POST /api/photos/{ref}/suggestions", s.withAPIToken(s.apiRecordSuggestions))
+			mux.HandleFunc("GET /api/photos/{ref}/suggestions", s.withAPIToken(s.apiListSuggestions))
+		}
+		mux.HandleFunc("/api/", func(w http.ResponseWriter, r *http.Request) {
+			writeAPIError(w, http.StatusNotFound, "unknown route")
+		})
+	}
+	for area, recv := range s.opts.Uploads {
+		mux.HandleFunc("PUT /uploads/"+area+"/{key...}", s.upload(recv))
+	}
+}
+
+// withAPIToken authenticates the request with its token (Authorization: Bearer header). The token
+// must belong to the portfolio served by this host name: a token is only valid for its portfolio.
+func (s *server) withAPIToken(next func(http.ResponseWriter, *http.Request, domain.Portfolio)) http.HandlerFunc {
+	return func(w http.ResponseWriter, r *http.Request) {
+		w.Header().Set("Cache-Control", "no-store")
+		secret, ok := strings.CutPrefix(r.Header.Get("Authorization"), "Bearer ")
+		if !ok {
+			w.Header().Set("WWW-Authenticate", `Bearer realm="graphorama"`)
+			writeAPIError(w, http.StatusUnauthorized, "missing API token (Authorization: Bearer … header)")
+			return
+		}
+		pid, err := s.opts.API.Authenticate.Execute(r.Context(), strings.TrimSpace(secret))
+		if err != nil && !errors.Is(err, domain.ErrInvalidToken) {
+			s.apiError(w, r, err)
+			return
+		}
+		p, perr := s.opts.Portfolios.Execute(r.Context(), r.Host)
+		if errors.Is(err, domain.ErrInvalidToken) || perr != nil || p.ID != pid {
+			w.Header().Set("WWW-Authenticate", `Bearer realm="graphorama", error="invalid_token"`)
+			writeAPIError(w, http.StatusUnauthorized, domain.ErrInvalidToken.Error())
+			return
+		}
+		next(w, r, p)
+	}
+}
+
+func writeJSON(w http.ResponseWriter, status int, v any) {
+	w.Header().Set("Content-Type", "application/json; charset=utf-8")
+	w.Header().Set("Cache-Control", "no-store")
+	w.WriteHeader(status)
+	_ = json.NewEncoder(w).Encode(v)
+}
+
+func writeAPIError(w http.ResponseWriter, status int, msg string) {
+	writeJSON(w, status, map[string]string{"error": msg})
+}
+
+// apiError translates a business error into an HTTP status; the others are internal errors.
+func (s *server) apiError(w http.ResponseWriter, r *http.Request, err error) {
+	var status int
+	switch {
+	case errors.Is(err, app.ErrPhotoNotFound):
+		status = http.StatusNotFound
+	case errors.Is(err, app.ErrDuplicateSlug), errors.Is(err, app.ErrPhotoHasOrders), errors.Is(err, app.ErrImageChanged),
+		errors.Is(err, app.ErrFileKeyInUse):
+		status = http.StatusConflict
+	case errors.Is(err, app.ErrInvalidUpload), errors.Is(err, app.ErrMissingFile), errors.Is(err, app.ErrPrintFileRequired),
+		errors.Is(err, app.ErrInvalidSourceHash), errors.Is(err, app.ErrInvalidPhotoStatus), errors.Is(err, app.ErrProductNotFound),
+		errors.Is(err, app.ErrSeriesNotFound), errors.Is(err, app.ErrTagNotFound), errors.Is(err, domain.ErrInvalidSlug),
+		errors.Is(err, domain.ErrEmptyTitle), errors.Is(err, domain.ErrInvalidSize), errors.Is(err, domain.ErrDuplicateSeries),
+		errors.Is(err, app.ErrInvalidFileKey), errors.Is(err, domain.ErrInvalidSuggestion), errors.Is(err, domain.ErrInvalidWebFile),
+		errors.Is(err, domain.ErrInvalidText):
+		status = http.StatusUnprocessableEntity
+	default:
+		s.opts.Logger.ErrorContext(r.Context(), "internal API error", "method", r.Method, "path", r.URL.Path, "err", err)
+		writeAPIError(w, http.StatusInternalServerError, "internal error")
+		return
+	}
+	writeAPIError(w, status, err.Error())
+}
+
+func decodeJSON(w http.ResponseWriter, r *http.Request, v any) bool {
+	dec := json.NewDecoder(http.MaxBytesReader(w, r.Body, maxAPIBody))
+	dec.DisallowUnknownFields()
+	if err := dec.Decode(v); err != nil {
+		writeAPIError(w, http.StatusBadRequest, "invalid JSON: "+err.Error())
+		return false
+	}
+	return true
+}
+
+// ---- JSON models ------------------------------------------------------------------------
+
+type apiTechnical struct {
+	Camera   string  `json:"camera,omitempty"`
+	Lens     string  `json:"lens,omitempty"`
+	FocalMM  float64 `json:"focal_mm,omitempty"`
+	Aperture float64 `json:"aperture,omitempty"`
+	Shutter  string  `json:"shutter,omitempty"`
+	ISO      int     `json:"iso,omitempty"`
+}
+
+type apiPhoto struct {
+	ID           string       `json:"id"`
+	Slug         string       `json:"slug"`
+	Title        string       `json:"title"`
+	CaptionMD    string       `json:"caption_md,omitempty"`
+	Status       string       `json:"status"`
+	Featured     bool         `json:"featured"`
+	SourceHash   string       `json:"source_hash"`
+	SourceDigest string       `json:"source_digest,omitempty"`
+	TakenAt      *time.Time   `json:"taken_at,omitempty"`
+	Width        int          `json:"width"`
+	Height       int          `json:"height"`
+	Technical    apiTechnical `json:"technical"`
+	WebKeyPrefix string       `json:"web_key_prefix"`
+	ForSale      bool         `json:"for_sale"`
+	Tags         []string     `json:"tags"`
+	Series       []string     `json:"series"`
+	URL          string       `json:"url"`
+	ImageURL     string       `json:"image_url,omitempty"`
+	CreatedAt    time.Time    `json:"created_at"`
+	UpdatedAt    time.Time    `json:"updated_at"`
+}
+
+func (s *server) toAPIPhoto(p domain.Portfolio, ap app.AdminPhoto) apiPhoto {
+	ph := ap.Photo
+	out := apiPhoto{
+		ID: string(ph.ID), Slug: ph.Slug, Title: ph.Title, CaptionMD: ph.CaptionMD, Status: string(ph.Status),
+		Featured: ph.Featured, SourceHash: ph.SourceHash, SourceDigest: ph.SourceDigest, TakenAt: ph.TakenAt, Width: ph.Width, Height: ph.Height,
+		Technical:    apiTechnical(ph.Technical),
+		WebKeyPrefix: ph.WebKeyPrefix, ForSale: ph.PrintKey != "", Tags: []string{}, Series: []string{},
+		URL: s.baseURL(p) + photoURL(ph.Slug), CreatedAt: ph.CreatedAt, UpdatedAt: ph.UpdatedAt,
+	}
+	if u, err := s.opts.Images.PublicURL(domain.WebKey(ph.WebKeyPrefix, 1200)); err == nil {
+		out.ImageURL = u
+	}
+	for _, t := range ap.Tags {
+		out.Tags = append(out.Tags, t.Label)
+	}
+	for _, se := range ap.Series {
+		out.Series = append(out.Series, se.Title)
+	}
+	return out
+}
+
+// ---- Routes -----------------------------------------------------------------------------
+
+func (s *server) apiPortfolio(w http.ResponseWriter, r *http.Request, p domain.Portfolio) {
+	wm, err := p.Settings.Watermark.Resolve(p.Name)
+	if err != nil {
+		wm, _ = domain.Watermark{}.Resolve(p.Name)
+	}
+	writeJSON(w, http.StatusOK, map[string]any{
+		"slug": p.Slug, "name": p.Name, "url": s.baseURL(p), "web_widths": domain.WebWidths, "locale": p.Settings.Locale,
+		"watermark": map[string]any{"text": wm.Text, "position": wm.Position, "opacity": wm.Opacity},
+	})
+}
+
+func (s *server) apiPresign(w http.ResponseWriter, r *http.Request, p domain.Portfolio) {
+	var in struct {
+		Widths []int `json:"widths"`
+		Print  bool  `json:"print"`
+		// Image (optional): checked before the upload against the photo with the same identity
+		// (F-24).
+		Image *struct {
+			SourceHash   string     `json:"source_hash"`
+			SourceDigest string     `json:"source_digest"`
+			TakenAt      *time.Time `json:"taken_at"`
+			Width        int        `json:"width"`
+			Height       int        `json:"height"`
+		} `json:"image"`
+		Replace bool `json:"replace"`
+	}
+	if !decodeJSON(w, r, &in) {
+		return
+	}
+	req := app.UploadRequest{Widths: in.Widths, Print: in.Print, Replace: in.Replace}
+	if in.Image != nil {
+		req.Image = &app.ImageIdentity{SourceHash: in.Image.SourceHash, Digest: in.Image.SourceDigest,
+			TakenAt: in.Image.TakenAt, Width: in.Image.Width, Height: in.Image.Height}
+	}
+	plan, err := s.opts.API.Presign.Execute(r.Context(), p.ID, req)
+	if err != nil {
+		s.apiError(w, r, err)
+		return
+	}
+	web := map[string]app.SignedUpload{}
+	for width, u := range plan.Web {
+		web[strconv.Itoa(width)] = u
+	}
+	writeJSON(w, http.StatusOK, map[string]any{
+		"web_key_prefix": plan.WebKeyPrefix, "web": web, "print_key": plan.PrintKey, "print": plan.Print,
+		"expires_in": int(app.UploadTTL.Seconds()),
+	})
+}
+
+type apiPhotoInput struct {
+	SourceHash   string       `json:"source_hash"`
+	Slug         string       `json:"slug"`
+	Title        string       `json:"title"`
+	CaptionMD    string       `json:"caption_md"`
+	TakenAt      *time.Time   `json:"taken_at"`
+	Technical    apiTechnical `json:"technical"`
+	Width        int          `json:"width"`
+	Height       int          `json:"height"`
+	WebKeyPrefix string       `json:"web_key_prefix"`
+	PrintKey     string       `json:"print_key"`
+	Tags         []string     `json:"tags"`
+	Series       []string     `json:"series"`
+	Products     []string     `json:"products"`
+	Featured     *bool        `json:"featured"`
+	Status       string       `json:"status"`
+	SourceDigest string       `json:"source_digest"`
+	Replace      bool         `json:"replace"`
+}
+
+func (s *server) apiPublishPhoto(w http.ResponseWriter, r *http.Request, p domain.Portfolio) {
+	var in apiPhotoInput
+	if !decodeJSON(w, r, &in) {
+		return
+	}
+	res, err := s.opts.API.Publish.Execute(r.Context(), p.ID, app.PhotoInput{
+		SourceHash: in.SourceHash, Slug: in.Slug, Title: in.Title, CaptionMD: in.CaptionMD, TakenAt: in.TakenAt,
+		Technical: domain.TechnicalData(in.Technical), Width: in.Width, Height: in.Height,
+		WebKeyPrefix: in.WebKeyPrefix, PrintKey: in.PrintKey, Tags: in.Tags, Series: in.Series, Products: in.Products,
+		Featured: in.Featured, Status: domain.PhotoStatus(in.Status), SourceDigest: in.SourceDigest, Replace: in.Replace,
+	})
+	if err != nil {
+		s.apiError(w, r, err)
+		return
+	}
+	ap, err := s.opts.API.Find.Execute(r.Context(), p.ID, string(res.Photo.ID))
+	if err != nil {
+		s.apiError(w, r, err)
+		return
+	}
+	status := http.StatusOK
+	if res.Created {
+		status = http.StatusCreated
+	}
+	writeJSON(w, status, map[string]any{"created": res.Created, "replaced": res.Replaced, "photo": s.toAPIPhoto(p, ap)})
+}
+
+func (s *server) apiListPhotos(w http.ResponseWriter, r *http.Request, p domain.Portfolio) {
+	list, err := s.opts.API.List.Execute(r.Context(), p.ID)
+	if err != nil {
+		s.apiError(w, r, err)
+		return
+	}
+	out := make([]apiPhoto, 0, len(list))
+	for _, ap := range list {
+		out = append(out, s.toAPIPhoto(p, ap))
+	}
+	writeJSON(w, http.StatusOK, map[string]any{"photos": out})
+}
+
+func (s *server) apiGetPhoto(w http.ResponseWriter, r *http.Request, p domain.Portfolio) {
+	ap, err := s.opts.API.Find.Execute(r.Context(), p.ID, r.PathValue("ref"))
+	if err != nil {
+		s.apiError(w, r, err)
+		return
+	}
+	writeJSON(w, http.StatusOK, s.toAPIPhoto(p, ap))
+}
+
+func (s *server) apiUpdatePhoto(w http.ResponseWriter, r *http.Request, p domain.Portfolio) {
+	var in struct {
+		Title     *string   `json:"title"`
+		CaptionMD *string   `json:"caption_md"`
+		Status    *string   `json:"status"`
+		Featured  *bool     `json:"featured"`
+		Tags      *[]string `json:"tags"`
+		Series    *[]string `json:"series"`
+	}
+	if !decodeJSON(w, r, &in) {
+		return
+	}
+	found, err := s.opts.API.Find.Execute(r.Context(), p.ID, r.PathValue("ref"))
+	if err != nil {
+		s.apiError(w, r, err)
+		return
+	}
+	patch := app.PhotoPatch{Title: in.Title, CaptionMD: in.CaptionMD, Featured: in.Featured, Tags: in.Tags, Series: in.Series}
+	if in.Status != nil {
+		st := domain.PhotoStatus(*in.Status)
+		patch.Status = &st
+	}
+	ap, err := s.opts.API.Update.Execute(r.Context(), p.ID, found.Photo.ID, patch)
+	if err != nil {
+		s.apiError(w, r, err)
+		return
+	}
+	writeJSON(w, http.StatusOK, s.toAPIPhoto(p, ap))
+}
+
+func (s *server) apiDeletePhoto(w http.ResponseWriter, r *http.Request, p domain.Portfolio) {
+	found, err := s.opts.API.Find.Execute(r.Context(), p.ID, r.PathValue("ref"))
+	if err == nil {
+		err = s.opts.API.Delete.Execute(r.Context(), p.ID, found.Photo.ID)
+	}
+	if err != nil {
+		s.apiError(w, r, err)
+		return
+	}
+	w.Header().Set("Cache-Control", "no-store")
+	w.WriteHeader(http.StatusNoContent)
+}
+
+func (s *server) apiTags(w http.ResponseWriter, r *http.Request, p domain.Portfolio) {
+	tags, err := s.opts.API.Vocabulary.Execute(r.Context(), p.ID)
+	if err != nil {
+		s.apiError(w, r, err)
+		return
+	}
+	out := make([]map[string]string, 0, len(tags))
+	for _, t := range tags {
+		out = append(out, map[string]string{"slug": t.Slug, "label": t.Label})
+	}
+	writeJSON(w, http.StatusOK, map[string]any{"tags": out})
+}
+
+// upload receives a file sent through a signed URL to the local storage (equivalent of the S3
+// presigned PUT). The signature covers the location, the key, the type and the expiry.
+func (s *server) upload(recv UploadReceiver) http.HandlerFunc {
+	return func(w http.ResponseWriter, r *http.Request) {
+		w.Header().Set("Cache-Control", "no-store")
+		key, q := r.PathValue("key"), r.URL.Query()
+		contentType := r.Header.Get("Content-Type")
+		if !recv.VerifyUpload(key, contentType, q.Get("expires"), q.Get("signature")) {
+			http.Error(w, "Invalid or expired upload link.", http.StatusForbidden)
+			return
+		}
+		// The server only signs JPEGs: any other upload reveals a compromised secret (S-05).
+		if contentType != "image/jpeg" || !strings.HasSuffix(key, servedFileExt) {
+			http.Error(w, "Only JPEG files are accepted.", http.StatusUnsupportedMediaType)
+			return
+		}
+		// A print file can take a long time to send: the read deadline is extended.
+		_ = http.NewResponseController(w).SetReadDeadline(time.Now().Add(10 * time.Minute))
+		body, err := io.ReadAll(http.MaxBytesReader(w, r.Body, maxUploadBody))
+		if err != nil {
+			http.Error(w, fmt.Sprintf("Upload interrupted or too large (maximum %d MiB).", maxUploadBody>>20), http.StatusRequestEntityTooLarge)
+			return
+		}
+		opts := app.PutOptions{ContentType: contentType}
+		if err := recv.Put(r.Context(), key, body, opts); err != nil {
+			s.opts.Logger.ErrorContext(r.Context(), "local upload", "key", key, "err", err)
+			http.Error(w, "Internal error.", http.StatusInternalServerError)
+			return
+		}
+		w.WriteHeader(http.StatusOK)
+	}
+}
+
+// ---- Tag suggestions (F-27, F-28) ----
+
+type apiSuggestion struct {
+	ID         string     `json:"id"`
+	Label      string     `json:"label"`
+	Existing   bool       `json:"existing"`
+	Confidence float64    `json:"confidence"`
+	Provider   string     `json:"provider"`
+	Model      string     `json:"model"`
+	Status     string     `json:"status"`
+	CreatedAt  time.Time  `json:"created_at"`
+	DecidedAt  *time.Time `json:"decided_at,omitempty"`
+}
+
+func toAPISuggestions(list []domain.TagSuggestion) []apiSuggestion {
+	out := make([]apiSuggestion, 0, len(list))
+	for _, s := range list {
+		out = append(out, apiSuggestion{ID: string(s.ID), Label: s.Label, Existing: s.ExistingTagID != "", Confidence: s.Confidence,
+			Provider: s.Provider, Model: s.Model, Status: string(s.Status), CreatedAt: s.CreatedAt, DecidedAt: s.DecidedAt})
+	}
+	return out
+}
+
+func (s *server) apiRecordSuggestions(w http.ResponseWriter, r *http.Request, p domain.Portfolio) {
+	var in struct {
+		Provider    string `json:"provider"`
+		Model       string `json:"model"`
+		Suggestions []struct {
+			Label      string  `json:"label"`
+			Confidence float64 `json:"confidence"`
+			Status     string  `json:"status"`
+		} `json:"suggestions"`
+	}
+	if !decodeJSON(w, r, &in) {
+		return
+	}
+	found, err := s.opts.API.Find.Execute(r.Context(), p.ID, r.PathValue("ref"))
+	if err != nil {
+		s.apiError(w, r, err)
+		return
+	}
+	inputs := make([]app.SuggestionInput, 0, len(in.Suggestions))
+	for _, sg := range in.Suggestions {
+		inputs = append(inputs, app.SuggestionInput{Label: sg.Label, Confidence: sg.Confidence, Status: domain.SuggestionStatus(sg.Status)})
+	}
+	saved, err := s.opts.API.Suggestions.Execute(r.Context(), p.ID, found.Photo.ID, in.Provider, in.Model, inputs)
+	if err != nil {
+		s.apiError(w, r, err)
+		return
+	}
+	writeJSON(w, http.StatusCreated, map[string]any{"saved": len(saved), "suggestions": toAPISuggestions(saved)})
+}
+
+func (s *server) apiListSuggestions(w http.ResponseWriter, r *http.Request, p domain.Portfolio) {
+	found, err := s.opts.API.Find.Execute(r.Context(), p.ID, r.PathValue("ref"))
+	if err != nil {
+		s.apiError(w, r, err)
+		return
+	}
+	list, err := s.opts.API.ListSuggest.Execute(r.Context(), p.ID, found.Photo.ID)
+	if err != nil {
+		s.apiError(w, r, err)
+		return
+	}
+	writeJSON(w, http.StatusOK, map[string]any{"suggestions": toAPISuggestions(list)})
+}

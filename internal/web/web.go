@@ -70,6 +70,11 @@ type Options struct {
 	// “/”; empty: at the root. The server only answers under this path, and all links, redirects
 	// and cookies carry it.
 	BasePath string
+	// API enables the JSON admin API (/api/…), authenticated by token (S-04); nil: no API.
+	API *API
+	// Uploads receives the signed direct uploads to local storage (/uploads/<area>/…), by location
+	// (“web”, “print”); empty with S3, where the client sends to the bucket.
+	Uploads map[string]UploadReceiver
 }
 
 type server struct {
@@ -125,6 +130,7 @@ func NewHandler(opts Options) (http.Handler, error) {
 	if opts.PrivateFiles != nil {
 		mux.HandleFunc("GET /files/{key...}", s.files)
 	}
+	s.registerAPI(mux)
 	mux.HandleFunc("GET /{$}", s.withPortfolio(s.home))
 	mux.HandleFunc("GET /series", s.withPortfolio(s.firstSeries))
 	mux.HandleFunc("GET /series/{slug}", s.withPortfolio(s.series))

@@ -43,6 +43,14 @@ func ruleFor(pkg string) (rule, bool) {
 	case pkg == "internal/adapters/s3store":
 		return rule{internal: appAndDomain, thirdParty: []string{"github.com/aws/"},
 			testOnly: []string{"internal/contracttest", "github.com/testcontainers/"}}, true
+	case pkg == "internal/adapters/imaging":
+		return rule{internal: appAndDomain, thirdParty: []string{"golang.org/x/image/"}, testOnly: []string{"internal/adapters/exif"}}, true
+	case pkg == "internal/adapters/apiclient":
+		// HTTP client of the CLI: standard library only. Its tests start a real server.
+		return rule{internal: appAndDomain, testOnly: []string{"internal/contracttest", "internal/app/memory", "internal/web",
+			"internal/adapters/localfs", "internal/adapters/markdown", "themes"}}, true
+	case pkg == "internal/adapters/sidecar":
+		return rule{internal: appAndDomain, thirdParty: []string{"go.yaml.in/yaml/"}}, true
 	case pkg == "internal/adapters/markdown":
 		return rule{thirdParty: []string{"github.com/yuin/goldmark"}}, true
 	case pkg == "internal/demo":
@@ -66,7 +74,7 @@ func isStdlib(path string) bool {
 
 func allowed(imp string, prefixes []string) bool {
 	for _, p := range prefixes {
-		if strings.HasPrefix(p, "github.com/") {
+		if !isStdlib(p) { // external module: “github.com/…”, “golang.org/x/…”
 			if strings.HasPrefix(imp, p) {
 				return true
 			}
@@ -147,6 +155,8 @@ func TestAllowed(t *testing.T) {
 		{module + "/internal/adapters/postgres", []string{"internal/"}, true},
 		{"github.com/jackc/pgx/v5/pgxpool", []string{"github.com/jackc/pgx/"}, true},
 		{"github.com/aws/aws-sdk-go-v2/aws", []string{"github.com/jackc/pgx/"}, false},
+		{"golang.org/x/image/draw", []string{"golang.org/x/image/"}, true},
+		{"golang.org/x/image/draw", []string{"github.com/jackc/pgx/"}, false},
 	}
 	for _, c := range cases {
 		if got := allowed(c.imp, c.prefixes); got != c.want {

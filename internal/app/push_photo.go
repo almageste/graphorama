@@ -1,0 +1,396 @@
+package app
+
+import (
+	"context"
+	"crypto/sha256"
+	"encoding/hex"
+	"errors"
+	"fmt"
+	"io"
+	"path"
+	"slices"
+	"strings"
+	"sync"
+	"time"
+
+	"github.com/almageste/graphorama/internal/domain"
+)
+
+// AIImageWidth is the width of the copy sent to the model (S-09).
+const AIImageWidth = 1200
+
+// PhotoSpec is the optional description file of a photo (F-20), read next to the export: identity,
+// texts, classification and sizes for sale.
+type PhotoSpec struct {
+	// ID is the identity chosen by the photographer (F-24); empty: hash of the file.
+	ID        string
+	Slug      string
+	Title     string
+	CaptionMD string
+	Tags      []string
+	Series    []string
+	Products  []string
+	Featured  *bool
+	// Hidden publishes the photo hidden (visible only through the API).
+	Hidden bool
+	// Originals are the paths of the originals (RAW, XMP), relative to the description file.
+	Originals []string
+}
+
+// OriginalFile is an original to archive (F-25): the CLI opens it when sending it.
+type OriginalFile struct {
+	Name string
+	Size int64
+	Open func() (io.ReadCloser, error)
+}
+
+// PushSource is an exported file (JPEG or TIFF) and what goes with it.
+type PushSource struct {
+	Name      string
+	Data      []byte
+	Spec      PhotoSpec
+	Originals []OriginalFile
+}
+
+// PushOptions tunes the push.
+type PushOptions struct {
+	// WatermarkPNG replaces the text watermark of the portfolio with a logo.
+	WatermarkPNG []byte
+	// Archive sends the originals to the cold archive (F-25).
+	Archive bool
+	// NoAI turns tag suggestions off (F-29).
+	NoAI bool
+	// Review, if given, shows the suggestions before publishing (F-28) and returns the accepted
+	// labels; the others are recorded as rejected.
+	Review ReviewFunc
+	// Replace allows replacing the image of an existing photo (same id) with one that seems to be
+	// another photo: other shooting date or other proportions (F-24).
+	Replace bool
+}
+
+// ReviewFunc presents the suggestions to the user; current are the tags already planned.
+type ReviewFunc func(s Suggestions, current []string) (accepted []string, err error)
+
+// PushResult sums up a push, with the duration of each step (goal: under 30 s).
+type PushResult struct {
+	Photo   RemotePhoto
+	Created bool
+	// Replaced: the photo existed and its image changed (new export or --replace).
+	Replaced bool
+	Metadata PhotoMetadata
+	Width    int
+	Height   int
+	Files    int
+	Bytes    int
+	// Archived lists the keys sent to the archive; AlreadyArchived those already there.
+	Archived, AlreadyArchived []string
+	// ArchiveErr: archiving failed or no original was found, but the photo is published.
+	ArchiveErr error
+	// Suggestions of the model (F-27); AIErr: failure, slowness or invalid reply, with no effect on
+	// publishing (F-29). Recorded: suggestions recorded as pending or reviewed.
+	Suggestions Suggestions
+	AIErr       error
+	Recorded    int
+	// Accepted: tags added on publishing by the review in the terminal (F-28).
+	Accepted []string
+	// ReviewErr: the review did not complete (no terminal, invalid answers). The suggestions then
+	// stay pending, as without --review, and the photo is published.
+	ReviewErr                                    error
+	Processing, Suggesting, Uploading, Archiving time.Duration
+	Total                                        time.Duration
+}
+
+var (
+	ErrNoArchive    = errors.New("no archive configured")
+	ErrNoOriginals  = errors.New("no original found next to the export")
+	ErrInvalidSpec  = errors.New("invalid description file")
+	errEmptySource  = errors.New("empty file")
+	archiveSanitize = strings.NewReplacer(" ", "-", "(", "", ")", "", "'", "", ",", "",
+		"é", "e", "è", "e", "ê", "e", "ë", "e", "à", "a", "â", "a", "ä", "a", "î", "i", "ï", "i", "ô", "o", "ö", "o",
+		"ù", "u", "û", "u", "ü", "u", "ç", "c", "É", "E", "È", "E", "Ê", "E", "À", "A", "Â", "A", "Î", "I", "Ô", "O",
+		"Ù", "U", "Û", "U", "Ç", "C")
+)
+
+// PushPhoto publishes a photo exported from the photographer's computer (F-20 to F-25): EXIF
+// reading, watermarked web sizes without metadata, print file if the photo is for sale, direct
+// upload to storage, then creation or update through the API.
+type PushPhoto struct {
+	Client  GalleryClient
+	Exif    ExifReader
+	Images  ImageProcessor
+	Archive ArchiveStore // nil: --archive unavailable
+	// Suggester is the vision model (F-27); nil: no suggestions.
+	Suggester      TagSuggester
+	SuggestTimeout time.Duration
+	Clock          Clock
+}
+
+func (uc PushPhoto) Execute(ctx context.Context, portfolio RemotePortfolio, src PushSource, opts PushOptions) (PushResult, error) {
+	start := uc.Clock.Now()
+	var res PushResult
+	if len(src.Data) == 0 {
+		return res, fmt.Errorf("%s: %w", src.Name, errEmptySource)
+	}
+	if opts.Archive {
+		if uc.Archive == nil {
+			return res, ErrNoArchive
+		}
+	}
+	meta, err := uc.Exif.Read(src.Data)
+	if err != nil {
+		// Unreadable EXIF does not prevent publishing: the photo goes without technical data.
+		meta = PhotoMetadata{}
+	}
+	res.Metadata = meta
+
+	forSale := len(src.Spec.Products) > 0
+	widths := portfolio.WebWidths
+	if len(widths) == 0 {
+		widths = domain.WebWidths
+	}
+	ai := uc.Suggester != nil && !opts.NoAI
+	popts := ProcessOptions{Widths: widths, Orientation: meta.Orientation, Watermark: portfolio.Watermark,
+		WatermarkPNG: opts.WatermarkPNG, Print: forSale}
+	if ai {
+		popts.AIWidth = AIImageWidth
+	}
+	r, err := uc.Images.Process(src.Data, popts)
+	if err != nil {
+		return res, fmt.Errorf("%s: %w", src.Name, err)
+	}
+	res.Width, res.Height = r.Width, r.Height
+	res.Processing = uc.Clock.Now().Sub(start)
+
+	// Suggestions run while the files are being sent; with --review, they are awaited before
+	// publishing. Their failure never blocks publishing (F-29).
+	tags := slices.Clone(src.Spec.Tags)
+	var suggested chan struct{}
+	var aiOut Suggestions
+	var aiErr error
+	var aiTime time.Duration
+	if ai {
+		// The context stops if sending fails: the goroutine does not outlive Execute.
+		aiCtx, cancel := context.WithCancel(ctx)
+		defer cancel()
+		suggested = make(chan struct{})
+		go func() {
+			defer close(suggested)
+			aiStart := uc.Clock.Now()
+			defer func() { aiTime = uc.Clock.Now().Sub(aiStart) }()
+			vocab, err := uc.Client.Vocabulary(aiCtx)
+			if err != nil {
+				aiErr = fmt.Errorf("%w: vocabulary: %v", ErrSuggesterUnavailable, err)
+				return
+			}
+			aiOut, aiErr = SuggestTags{Suggester: uc.Suggester, Timeout: uc.SuggestTimeout}.Execute(aiCtx,
+				SuggestRequest{Image: r.AICopy, Vocabulary: vocab, FocalMM: meta.Technical.FocalMM, TakenAt: meta.TakenAt, Locale: portfolio.Locale}, tags)
+		}()
+	}
+	// waitAI waits for the suggestions to finish and copies them into the result.
+	waitAI := func() {
+		if suggested != nil {
+			<-suggested
+			res.Suggestions, res.AIErr, res.Suggesting = aiOut, aiErr, aiTime
+		}
+	}
+	var decided map[string]domain.SuggestionStatus
+	if ai && opts.Review != nil {
+		waitAI()
+		if res.AIErr == nil && len(res.Suggestions.Tags) > 0 {
+			accepted, err := opts.Review(res.Suggestions, tags)
+			if err != nil {
+				// F-29: the review never blocks publishing. Nothing is reviewed: the suggestions
+				// stay pending, as without --review.
+				res.ReviewErr = err
+			} else {
+				decided = map[string]domain.SuggestionStatus{}
+				for _, t := range res.Suggestions.Tags {
+					decided[t.Label] = domain.SuggestionRejected
+				}
+				for _, a := range accepted {
+					if _, ok := decided[a]; ok {
+						decided[a] = domain.SuggestionAccepted
+					}
+					if !slices.ContainsFunc(tags, func(t string) bool { return domain.Slugify(t) == domain.Slugify(a) }) {
+						tags = append(tags, a)
+						res.Accepted = append(res.Accepted, a)
+					}
+				}
+			}
+		}
+	}
+
+	upStart := uc.Clock.Now()
+	// The identity of the image is checked before sending: an id reused for another photo is
+	// refused without sending anything (F-24).
+	digest := sourceDigest(src.Data)
+	identity := SourceHashOf(src.Spec.ID, src.Data)
+	plan, err := uc.Client.Presign(ctx, UploadRequest{Widths: widths, Print: forSale, Replace: opts.Replace,
+		Image: &ImageIdentity{SourceHash: identity, Digest: digest, TakenAt: meta.TakenAt, Width: r.Width, Height: r.Height}})
+	if err != nil {
+		return res, fmt.Errorf("preparing the upload: %w", err)
+	}
+	type job struct {
+		to   SignedUpload
+		body []byte
+	}
+	var jobs []job
+	for _, w := range widths {
+		to, ok := plan.Web[w]
+		if !ok || r.Web[w] == nil {
+			return res, fmt.Errorf("width %d missing from the upload plan: %w", w, ErrInvalidUpload)
+		}
+		jobs = append(jobs, job{to, r.Web[w]})
+	}
+	if forSale {
+		if plan.Print == nil {
+			return res, fmt.Errorf("no URL for the print file: %w", ErrInvalidUpload)
+		}
+		jobs = append(jobs, job{*plan.Print, r.Print})
+	}
+	// The files are sent in parallel: sending is limited by the network, not by the processor.
+	errs := make([]error, len(jobs))
+	var wg sync.WaitGroup
+	for i, j := range jobs {
+		res.Files++
+		res.Bytes += len(j.body)
+		wg.Go(func() { errs[i] = uc.Client.Upload(ctx, j.to, j.body) })
+	}
+	wg.Wait()
+	if err := errors.Join(errs...); err != nil {
+		return res, fmt.Errorf("sending the files: %w", err)
+	}
+
+	status := domain.PhotoStatus("")
+	if src.Spec.Hidden {
+		status = domain.PhotoHidden
+	}
+	in := PhotoInput{
+		SourceHash: identity, SourceDigest: digest, Replace: opts.Replace, Slug: src.Spec.Slug,
+		Title: titleOf(src.Spec.Title, src.Name), CaptionMD: src.Spec.CaptionMD,
+		TakenAt: meta.TakenAt, Technical: meta.Technical, Width: r.Width, Height: r.Height,
+		WebKeyPrefix: plan.WebKeyPrefix, PrintKey: plan.PrintKey,
+		Tags: tags, Series: src.Spec.Series, Products: src.Spec.Products,
+		Featured: src.Spec.Featured, Status: status,
+	}
+	res.Photo, res.Created, err = uc.Client.Publish(ctx, in)
+	if err != nil {
+		return res, fmt.Errorf("publication: %w", err)
+	}
+	res.Replaced = res.Photo.ImageReplaced
+	res.Uploading = uc.Clock.Now().Sub(upStart)
+
+	if ai {
+		waitAI()
+		if res.AIErr == nil && len(res.Suggestions.Tags) > 0 {
+			// Without --review, the suggestions stay pending until a human reviews them (F-28).
+			res.Recorded, err = uc.Client.RecordSuggestions(ctx, res.Photo.ID, res.Suggestions, decided)
+			if err != nil {
+				res.AIErr = fmt.Errorf("recording the suggestions: %w", err)
+			}
+		}
+	}
+
+	switch {
+	case opts.Archive && len(src.Originals) == 0:
+		// An export without a RAW file (scan, phone photo) is published anyway.
+		res.ArchiveErr = ErrNoOriginals
+	case opts.Archive:
+		arStart := uc.Clock.Now()
+		res.ArchiveErr = uc.archive(ctx, portfolio.Slug, meta.TakenAt, src.Originals, &res)
+		res.Archiving = uc.Clock.Now().Sub(arStart)
+	}
+	res.Total = uc.Clock.Now().Sub(start)
+	return res, nil
+}
+
+// archive sends the originals missing from the archive or changed since. A file already archived
+// with the same SHA-256 hash is not sent again: running --archive again costs nothing, and an
+// edited XMP, even of the same size, is archived again.
+func (uc PushPhoto) archive(ctx context.Context, portfolio string, takenAt *time.Time, files []OriginalFile, res *PushResult) error {
+	for _, f := range files {
+		key := ArchiveKey(portfolio, takenAt, f.Name)
+		sum, err := fileSHA256(f)
+		if err != nil {
+			return fmt.Errorf("archive %s: %w", f.Name, err)
+		}
+		have, found, err := uc.Archive.Stat(ctx, key)
+		if err != nil {
+			return fmt.Errorf("archive %s: %w", key, err)
+		}
+		if found && have.Size == f.Size && have.SHA256 == sum {
+			res.AlreadyArchived = append(res.AlreadyArchived, key)
+			continue
+		}
+		body, err := f.Open()
+		if err != nil {
+			return fmt.Errorf("archive %s: %w", f.Name, err)
+		}
+		err = uc.Archive.Put(ctx, key, body, f.Size, sum)
+		body.Close()
+		if err != nil {
+			return fmt.Errorf("archive %s: %w", key, err)
+		}
+		res.Archived = append(res.Archived, key)
+	}
+	return nil
+}
+
+// fileSHA256 computes the hash of an original by streaming it.
+func fileSHA256(f OriginalFile) (string, error) {
+	r, err := f.Open()
+	if err != nil {
+		return "", err
+	}
+	defer r.Close()
+	h := sha256.New()
+	if _, err := io.Copy(h, r); err != nil {
+		return "", err
+	}
+	return hex.EncodeToString(h.Sum(nil)), nil
+}
+
+// ArchiveKey files an original by portfolio and shooting month: “alex/2026/10/P1010234.RW2”, or
+// “alex/undated/…” without EXIF.
+func ArchiveKey(portfolio string, takenAt *time.Time, name string) string {
+	dir := "undated"
+	if takenAt != nil {
+		dir = takenAt.Format("2006/01")
+	}
+	name = archiveSanitize.Replace(path.Base(strings.ReplaceAll(name, "\\", "/")))
+	var b strings.Builder
+	for _, r := range name {
+		if (r >= 'a' && r <= 'z') || (r >= 'A' && r <= 'Z') || (r >= '0' && r <= '9') || r == '.' || r == '_' || r == '-' {
+			b.WriteRune(r)
+		} else {
+			b.WriteRune('_')
+		}
+	}
+	return portfolio + "/" + dir + "/" + strings.TrimLeft(b.String(), ".")
+}
+
+// SourceHashOf gives the identity of a photo (F-24): the identifier of the description file if
+// there is one (it survives a new export), otherwise the SHA-256 hash of the file.
+func SourceHashOf(id string, data []byte) string {
+	if id = strings.TrimSpace(id); id != "" {
+		return "id:" + id
+	}
+	return sourceDigest(data)
+}
+
+// sourceDigest is the SHA-256 hash of a source file, in the form “sha256:…”.
+func sourceDigest(data []byte) string {
+	sum := sha256.Sum256(data)
+	return "sha256:" + hex.EncodeToString(sum[:])
+}
+
+// titleOf: without a title, the file name without its extension (“autumn_lake.jpg” → “autumn
+// lake”).
+func titleOf(title, name string) string {
+	if t := strings.TrimSpace(title); t != "" {
+		return t
+	}
+	base := path.Base(strings.ReplaceAll(name, "\\", "/"))
+	base = strings.TrimSuffix(base, path.Ext(base))
+	return strings.TrimSpace(strings.NewReplacer("_", " ", "-", " ").Replace(base))
+}

@@ -1,0 +1,144 @@
+# Publier depuis votre ordinateur : la commande `graphorama`
+
+[English](../cli.md)
+
+La commande `graphorama` prépare vos photos sur votre ordinateur, les envoie directement au stockage et les publie. Le serveur ne traite aucune image : la photo est en ligne dès la fin de l'envoi, sans redéploiement. Ses messages sont en anglais.
+
+## Installer
+
+```sh
+go install github.com/almageste/graphorama/cmd/graphorama@latest
+```
+
+## Configurer
+
+Créez un jeton d'API sur le serveur, une fois :
+
+```sh
+graphorama-server token create            # affiche le jeton une seule fois : gra_…
+```
+
+Puis renseignez l'adresse de la galerie et le jeton, dans l'environnement ou dans le fichier `~/.config/graphorama/env` (sous macOS : `~/Library/Application Support/graphorama/env`) :
+
+```sh
+GRAPHORAMA_URL=https://photos.example.fr
+GRAPHORAMA_TOKEN=gra_…
+```
+
+Le jeton ne vaut que pour un portfolio. Il circule uniquement en https (http est accepté pour `localhost`). Réservez le fichier à votre compte (`chmod 600 ~/.config/graphorama/env`) : la commande prévient s'il est lisible par d'autres.
+
+## Publier
+
+```sh
+graphorama push P1010234.jpg                 # une photo
+graphorama push darktable_exported/          # toutes les images d'un dossier
+graphorama push --hidden P1010234.jpg        # publiée masquée
+graphorama push --logo logo.png P1010234.jpg # filigrane en image au lieu du texte
+graphorama push --replace P1010234.jpg       # remplace l'image d'une photo existante, voir plus bas
+```
+
+Pour chaque fichier (JPEG, TIFF 8 ou 16 bits, PNG, **en sRGB**), la commande :
+
+1. lit les données de prise de vue (boîtier, objectif, focale, ouverture, vitesse, ISO, date) ;
+2. redresse l'image selon son orientation et produit trois tailles web (480, 1 200 et 2 000 px) avec le filigrane du portfolio ;
+3. produit le fichier d'impression pleine définition, sans filigrane, si la photo est en vente ;
+4. retire **toutes** les métadonnées des fichiers produits : EXIF, coordonnées GPS, XMP ;
+5. envoie les fichiers directement au stockage, puis crée ou met à jour la photo.
+
+Avant de publier, le serveur relit l'en-tête de chaque fichier web, sans traiter l'image : un fichier plus grand que sa taille, ou qui porte encore des métadonnées, empêche la publication. Un original envoyé par erreur dans un emplacement web n'est donc jamais mis en ligne.
+
+Relancer `push` sur la même photo la met à jour, sans doublon : l'identité de la photo est l'empreinte du fichier, ou le champ `id` du fichier de description. Avec un `id`, un nouvel export de la même photo met à jour la même fiche, et la commande l'indique : `(updated, new image)`.
+
+Si l'`id` désigne déjà une photo dont la **date de prise de vue** ou les **proportions** diffèrent (fichier de description copié d'une autre photo, par exemple), rien n'est envoyé et la commande s'arrête sur cette photo, avec un message qui finit ainsi :
+
+```
+    nothing was sent; check the id in the description file, or run again with --replace to replace its image
+```
+
+Corrigez l'`id`, ou relancez avec `--replace` si vous voulez vraiment remplacer l'image (un recadrage en portrait, par exemple).
+
+
+### Profils couleur
+
+Les fichiers publiés sont lus comme du sRGB, l'espace des écrans et des labos en ligne. Une source munie d'un autre profil couleur (Adobe RGB, ProPhoto RGB, Display P3, CMJN) est refusée, car ses couleurs seraient fausses sur le site comme au tirage :
+
+```
+  ✗ P1010234.jpg: unsupported color profile: profile “Adobe RGB (1998)”; export the photo in sRGB
+```
+
+Dans darktable, choisissez « sRGB (web-safe) » comme profil de sortie dans le module d'export. Une source sans profil est supposée en sRGB ; les images en niveaux de gris sont acceptées.
+
+## Décrire une photo
+
+Un fichier YAML facultatif, à côté de l'export, donne le titre, la légende et le classement. Il s'appelle `P1010234.yaml` ou `P1010234.jpg.yaml` :
+
+```yaml
+id: lac-automne-2026          # identité stable, conseillée
+title: Lac d'automne
+caption: Brume du matin sur le **lac**.   # Markdown
+tags: [lac, automne, brume]
+series: [Alpes, Forêts]       # une photo peut figurer dans plusieurs séries
+products: [Tirage A4]         # formats en vente, par leur nom dans le catalogue
+featured: true                # mise en avant sur l'accueil
+hidden: false
+original: ../P1010234.RW2     # facultatif, voir « Archiver les originaux »
+```
+
+Une clé inconnue est une erreur, pour qu'une faute de frappe ne passe pas inaperçue. Sans fichier de description, le titre est tiré du nom du fichier. Les tags et les séries qui n'existent pas encore sont créés.
+
+## Tags suggérés par l'IA
+
+Avec un fournisseur d'IA configuré, `push` demande à un modèle de vision de proposer 3 à 10 tags pour chaque photo. Le modèle reçoit une copie de 1 200 px **sans métadonnées ni filigrane**, jamais l'original ni le fichier d'impression, ainsi que la liste des tags du portfolio : il doit les réutiliser dès qu'ils conviennent.
+
+```sh
+GRAPHORAMA_AI_KEY=…        # clé Scaleway Generative APIs (hébergé en France), modèle Mistral Small 3.2
+# ou un modèle local avec Ollama, sans rien envoyer hors de la machine :
+GRAPHORAMA_AI_URL=http://localhost:11434/v1
+GRAPHORAMA_AI_MODEL=qwen2.5vl
+GRAPHORAMA_AI_TIMEOUT=20s  # au-delà, la photo part sans suggestions
+```
+
+- Par défaut, les suggestions sont enregistrées **en attente** : la photo est publiée avec les seuls tags du fichier de description. Aucun tag proposé par l'IA n'est visible avant votre validation.
+- `graphorama push --review` montre les suggestions avant publication. Répondez par les numéros à garder (`1 3`), `all`, ou Entrée pour aucun, et ajoutez vos propres tags avec `+` (`1 3 +Reflet`). Les suggestions écartées ne seront plus proposées pour cette photo. Une réponse invalide fait reposer la question (trois essais) ; sans réponse possible (pas de terminal, script, trois réponses invalides), rien n'est jugé : les suggestions restent en attente, comme sans `--review`, et la photo est publiée.
+- `graphorama push --no-ai` publie sans demander de suggestions ; `GRAPHORAMA_AI=off` les coupe partout.
+- `graphorama suggest <slug>…` ou `graphorama suggest --all` relance les suggestions sur des photos déjà en ligne, à partir de la taille web de 1 200 px (filigranée, car la source n'est plus disponible).
+- Une panne, une clé refusée ou une réponse trop lente du fournisseur n'empêchent jamais la publication : la commande l'indique et continue.
+
+Pour mesurer la qualité des suggestions sur vos propres photos (20 au plus, vocabulaire dans `vocabulary.txt`, un tag par ligne) :
+
+```sh
+GRAPHORAMA_AI_KEY=… GRAPHORAMA_AI_EVAL_DIR=~/Photos/selection go test -run TestLiveEval -v ./cmd/graphorama
+```
+
+## Archiver les originaux
+
+`--archive` envoie aussi l'original (RAW) et ses fichiers XMP dans une archive froide, rangée par portfolio et par mois de prise de vue (`lou/2026/10/P1010234.RW2`). Un fichier déjà archivé à l'identique (même empreinte SHA-256) n'est pas renvoyé ; un XMP retouché est réarchivé, même si sa taille n'a pas changé. Dans un bucket, l'empreinte est gardée dans la métadonnée `x-amz-meta-sha256` ; un fichier déposé sans elle est renvoyé une fois. L'archive n'est jamais lue par la galerie, et un échec d'archivage n'empêche pas la publication.
+
+Sans `original:` dans le fichier de description, la commande cherche un RAW du même nom (sans le suffixe de duplicata `_01` de darktable) dans le dossier de l'export, puis dans son dossier parent : c'est l'organisation par défaut de darktable (`darktable_exported/`).
+
+L'archive est un dossier (disque externe, NAS) ou un bucket S3 en classe Glacier, avec des identifiants propres à la commande, jamais ceux du serveur :
+
+```sh
+GRAPHORAMA_ARCHIVE_DIR=/media/disque/archive
+# ou bien
+GRAPHORAMA_ARCHIVE_BUCKET=mes-originaux
+GRAPHORAMA_ARCHIVE_ACCESS_KEY_ID=…
+GRAPHORAMA_ARCHIVE_SECRET_ACCESS_KEY=…
+GRAPHORAMA_ARCHIVE_REGION=fr-par                  # par défaut ; point d'accès Scaleway déduit
+GRAPHORAMA_ARCHIVE_ENDPOINT=https://s3.fr-par.scw.cloud
+GRAPHORAMA_ARCHIVE_STORAGE_CLASS=GLACIER          # par défaut
+```
+
+## Gérer les photos en ligne
+
+```sh
+graphorama list                       # slug, état, titre, tags, séries, identifiant
+graphorama hide lac-d-automne         # masque (par slug ou identifiant)
+graphorama show lac-d-automne         # republie
+graphorama delete lac-d-automne       # supprime la photo et ses fichiers, après confirmation
+graphorama delete --yes lac-d-automne # sans confirmation
+```
+
+Une photo liée à des commandes ne peut pas être supprimée : masquez-la.
+
+Masquer retire la photo des pages, des listes et du flux, mais pas ses images : quelqu'un qui a gardé leur adresse peut encore les ouvrir, et les navigateurs les gardent en cache. Ce sont des tailles web filigranées, jamais le fichier d'impression. Pour retirer les images, supprimez la photo.

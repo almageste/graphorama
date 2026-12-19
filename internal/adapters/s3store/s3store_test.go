@@ -5,6 +5,7 @@ import (
 	"fmt"
 	"io"
 	"net/http"
+	"strings"
 	"testing"
 	"time"
 
@@ -44,7 +45,7 @@ func startS3(t *testing.T) (*s3.Client, string) {
 		t.Fatal(err)
 	}
 	client := NewClient(Options{Endpoint: endpoint, Region: "us-east-1", AccessKeyID: access, SecretAccessKey: secret, UsePathStyle: true})
-	for _, b := range []string{"web", "print"} {
+	for _, b := range []string{"web", "print", "archive"} {
 		if _, err := client.CreateBucket(ctx, &s3.CreateBucketInput{Bucket: aws.String(b)}); err != nil {
 			t.Fatal(err)
 		}
@@ -65,6 +66,66 @@ func TestS3(t *testing.T) {
 		contracttest.PrivateFileStore(t, func(*testing.T) app.PrivateFileStore {
 			return NewPrivateStore(client, "print")
 		})
+	})
+
+	t.Run("ArchiveStore contract", func(t *testing.T) {
+		// versitygw (posix) accepts the GLACIER class; so does Scaleway.
+		contracttest.ArchiveStore(t, func(*testing.T) app.ArchiveStore { return NewArchiveStore(client, "archive", "") })
+	})
+	t.Run("the archive sends with the GLACIER class (F-25)", func(t *testing.T) {
+		// versitygw ignores the storage class: check the header sent.
+		rec := &recorder{}
+		spy := s3.New(client.Options(), func(o *s3.Options) { o.HTTPClient = rec })
+		if err := NewArchiveStore(spy, "archive", "").Put(ctx, "alex/2026/10/P1.RW2", strings.NewReader("raw"), 3, "abc123"); err != nil {
+			t.Fatal(err)
+		}
+		if got := rec.header.Get("X-Amz-Storage-Class"); got != "GLACIER" {
+			t.Errorf("storage class sent: %q", got)
+		}
+		if got := rec.header.Get("X-Amz-Meta-Sha256"); got != "abc123" {
+			t.Errorf("hash sent: %q", got)
+		}
+	})
+
+	t.Run("UploadSigner contract", func(t *testing.T) {
+		contracttest.UploadSigner(t, func(*testing.T) app.UploadSigner { return NewPublicStore(client, "web", endpoint+"/web") })
+		contracttest.UploadSigner(t, func(*testing.T) app.UploadSigner { return NewPrivateStore(client, "print") })
+	})
+
+	t.Run("a presigned upload writes the file with its headers (F-23)", func(t *testing.T) {
+		store := NewPublicStore(client, "web", endpoint+"/web")
+		up, err := store.SignedPutURL(ctx, "p1/x/480.jpg", app.PutOptions{ContentType: "image/jpeg", CacheControl: app.WebCacheControl}, time.Minute)
+		if err != nil {
+			t.Fatal(err)
+		}
+		req, _ := http.NewRequestWithContext(ctx, up.Method, up.URL, strings.NewReader("jpeg"))
+		for k, v := range up.Headers {
+			req.Header.Set(k, v)
+		}
+		resp, err := http.DefaultClient.Do(req)
+		if err != nil {
+			t.Fatal(err)
+		}
+		resp.Body.Close()
+		if resp.StatusCode != http.StatusOK {
+			t.Fatalf("presigned PUT: %s", resp.Status)
+		}
+		head, err := client.HeadObject(ctx, &s3.HeadObjectInput{Bucket: aws.String("web"), Key: aws.String("p1/x/480.jpg")})
+		if err != nil || aws.ToString(head.ContentType) != "image/jpeg" || aws.ToString(head.CacheControl) != app.WebCacheControl {
+			t.Errorf("object sent: %+v, %v", head, err)
+		}
+		// A changed header invalidates the signature.
+		req, _ = http.NewRequestWithContext(ctx, up.Method, up.URL, strings.NewReader("<html>"))
+		for k, v := range up.Headers {
+			req.Header.Set(k, v)
+		}
+		req.Header.Set("Content-Type", "text/html")
+		if resp, err := http.DefaultClient.Do(req); err == nil {
+			resp.Body.Close()
+			if resp.StatusCode == http.StatusOK {
+				t.Error("a PUT with another Content-Type is accepted")
+			}
+		}
 	})
 
 	t.Run("the private bucket refuses anonymous reads and accepts the signed URL (S-01)", func(t *testing.T) {
@@ -105,4 +166,12 @@ func TestS3(t *testing.T) {
 			t.Error("a missing bucket passes the probe")
 		}
 	})
+}
+
+// recorder keeps the headers of the last request.
+type recorder struct{ header http.Header }
+
+func (r *recorder) Do(req *http.Request) (*http.Response, error) {
+	r.header = req.Header.Clone()
+	return http.DefaultClient.Do(req)
 }

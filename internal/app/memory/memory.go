@@ -122,6 +122,14 @@ func (s *fileStore) Get(_ context.Context, key string) ([]byte, error) {
 	return slices.Clone(body), nil
 }
 
+func (s *fileStore) GetFirstBytes(ctx context.Context, key string, n int) ([]byte, error) {
+	body, err := s.Get(ctx, key)
+	if err != nil {
+		return nil, err
+	}
+	return body[:min(len(body), max(n, 0))], nil
+}
+
 func (s *fileStore) Exists(_ context.Context, key string) (bool, error) {
 	if err := app.CheckFileKey(key); err != nil {
 		return false, err
@@ -142,7 +150,29 @@ func (s *fileStore) Delete(_ context.Context, key string) error {
 	return nil
 }
 
+// SignedPutURL returns a dummy “memory://” URL: tests then write the file with Put, as the client
+// would.
+func (s *fileStore) signedPut(area, key string, opts app.PutOptions, ttl time.Duration) (app.SignedUpload, error) {
+	if err := app.CheckFileKey(key); err != nil {
+		return app.SignedUpload{}, err
+	}
+	if err := app.CheckSignedURLTTL(ttl); err != nil {
+		return app.SignedUpload{}, err
+	}
+	h := map[string]string{"Content-Type": opts.ContentType}
+	if opts.CacheControl != "" {
+		h["Cache-Control"] = opts.CacheControl
+	}
+	return app.SignedUpload{URL: fmt.Sprintf("memory://%s/%s?upload", area, key), Method: "PUT", Headers: h}, nil
+}
+
 type PublicFileStore struct{ fileStore }
+
+var _ app.UploadSigner = (*PublicFileStore)(nil)
+
+func (s *PublicFileStore) SignedPutURL(_ context.Context, key string, opts app.PutOptions, ttl time.Duration) (app.SignedUpload, error) {
+	return s.signedPut("web", key, opts, ttl)
+}
 
 var _ app.PublicFileStore = (*PublicFileStore)(nil)
 
@@ -154,6 +184,12 @@ func (s *PublicFileStore) PublicURL(key string) (string, error) {
 }
 
 type PrivateFileStore struct{ fileStore }
+
+var _ app.UploadSigner = (*PrivateFileStore)(nil)
+
+func (s *PrivateFileStore) SignedPutURL(_ context.Context, key string, opts app.PutOptions, ttl time.Duration) (app.SignedUpload, error) {
+	return s.signedPut("print", key, opts, ttl)
+}
 
 var _ app.PrivateFileStore = (*PrivateFileStore)(nil)
 

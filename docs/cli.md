@@ -1,0 +1,143 @@
+# Publish from your computer: the `graphorama` command
+
+[Français](fr/cli.md)
+
+The `graphorama` command prepares your photos on your computer, sends them straight to the storage and publishes them. The server processes no image: the photo is online as soon as the upload ends, without redeploying.
+
+## Install
+
+```sh
+go install github.com/almageste/graphorama/cmd/graphorama@latest
+```
+
+## Configure
+
+Create an API token on the server, once:
+
+```sh
+graphorama-server token create            # shows the token only once: gra_…
+```
+
+Then set the address of the gallery and the token, in the environment or in the file `~/.config/graphorama/env` (on macOS: `~/Library/Application Support/graphorama/env`):
+
+```sh
+GRAPHORAMA_URL=https://photos.example.com
+GRAPHORAMA_TOKEN=gra_…
+```
+
+The token is only valid for one portfolio. It only travels over https (http is accepted for `localhost`). Keep the file to your own account (`chmod 600 ~/.config/graphorama/env`): the command warns you if others can read it.
+
+## Publish
+
+```sh
+graphorama push P1010234.jpg                 # one photo
+graphorama push darktable_exported/          # every image of a folder
+graphorama push --hidden P1010234.jpg        # published as hidden
+graphorama push --logo logo.png P1010234.jpg # image watermark instead of the text
+graphorama push --replace P1010234.jpg       # replaces the image of an existing photo, see below
+```
+
+For each file (JPEG, 8 or 16-bit TIFF, PNG, **in sRGB**), the command:
+
+1. reads the shooting data (camera, lens, focal length, aperture, shutter speed, ISO, date);
+2. rotates the image according to its orientation and produces three web sizes (480, 1,200 and 2,000 px) with the watermark of the portfolio;
+3. produces the full-definition print file, without a watermark, if the photo is for sale;
+4. removes **all** metadata from the files it produces: EXIF, GPS coordinates, XMP;
+5. sends the files straight to the storage, then creates or updates the photo.
+
+Before publishing, the server reads the header of each web file again, without processing the image: a file larger than its size, or that still carries metadata, prevents the publication. An original sent by mistake to a web location therefore never goes online.
+
+Running `push` again on the same photo updates it, without a duplicate: the identity of the photo is the digest of the file, or the `id` field of the description file. With an `id`, a new export of the same photo updates the same page, and the command says so: `(updated, new image)`.
+
+If the `id` already designates a photo with a different **shooting date** or different **proportions** (a description file copied from another photo, for example), nothing is sent and the command stops on that photo, with a message that ends with:
+
+```
+    nothing was sent; check the id in the description file, or run again with --replace to replace its image
+```
+
+Fix the `id`, or run again with `--replace` if you really want to replace the image (a portrait crop, for example).
+
+### Color profiles
+
+Published files are read as sRGB, the color space of screens and online labs. A source with another color profile (Adobe RGB, ProPhoto RGB, Display P3, CMYK) is refused, because its colors would be wrong on the site as well as in print:
+
+```
+  ✗ P1010234.jpg: unsupported color profile: profile “Adobe RGB (1998)”; export the photo in sRGB
+```
+
+In darktable, choose "sRGB (web-safe)" as the output profile in the export module. A source without a profile is assumed to be in sRGB; grayscale images are accepted.
+
+## Describe a photo
+
+An optional YAML file, next to the export, gives the title, the caption and the classification. It is called `P1010234.yaml` or `P1010234.jpg.yaml`:
+
+```yaml
+id: autumn-lake-2026          # stable identity, recommended
+title: Autumn lake
+caption: Morning mist over the **lake**.   # Markdown
+tags: [lake, autumn, mist]
+series: [Alps, Forests]       # a photo can belong to several series
+products: [A4 print]          # formats for sale, by their name in the catalog
+featured: true                # featured on the home page
+hidden: false
+original: ../P1010234.RW2     # optional, see "Archive the originals"
+```
+
+An unknown key is an error, so that a typo does not go unnoticed. Without a description file, the title comes from the file name. Tags and series that do not exist yet are created.
+
+## Tags suggested by AI
+
+With an AI provider configured, `push` asks a vision model to suggest 3 to 10 tags for each photo. The model receives a 1,200 px copy **without metadata or watermark**, never the original nor the print file, along with the list of tags of the portfolio: it must reuse them whenever they fit.
+
+```sh
+GRAPHORAMA_AI_KEY=…        # Scaleway Generative APIs key (hosted in France), Mistral Small 3.2 model
+# or a local model with Ollama, without sending anything off the machine:
+GRAPHORAMA_AI_URL=http://localhost:11434/v1
+GRAPHORAMA_AI_MODEL=qwen2.5vl
+GRAPHORAMA_AI_TIMEOUT=20s  # beyond this, the photo goes without suggestions
+```
+
+- By default, suggestions are saved as **pending**: the photo is published with only the tags of the description file. No tag suggested by AI is visible before you approve it.
+- `graphorama push --review` shows the suggestions before publication. Answer with the numbers to keep (`1 3`), `all`, or Enter for none, and add your own tags with `+` (`1 3 +Reflection`). Discarded suggestions will not be offered again for this photo. An invalid answer asks the question again (three attempts); when no answer is possible (no terminal, script, three invalid answers), nothing is decided: the suggestions stay pending, as without `--review`, and the photo is published.
+- `graphorama push --no-ai` publishes without asking for suggestions; `GRAPHORAMA_AI=off` turns them off everywhere.
+- `graphorama suggest <slug>…` or `graphorama suggest --all` runs the suggestions again on photos already online, from the 1,200 px web size (watermarked, since the source is no longer available).
+- An outage, a refused key or a slow answer from the provider never prevents the publication: the command reports it and carries on.
+
+To measure the quality of the suggestions on your own photos (20 at most, vocabulary in `vocabulary.txt`, one tag per line):
+
+```sh
+GRAPHORAMA_AI_KEY=… GRAPHORAMA_AI_EVAL_DIR=~/Photos/selection go test -run TestLiveEval -v ./cmd/graphorama
+```
+
+## Archive the originals
+
+`--archive` also sends the original (RAW) and its XMP files to a cold archive, sorted by portfolio and by shooting month (`lou/2026/10/P1010234.RW2`). A file already archived as is (same SHA-256 digest) is not sent again; an edited XMP is archived again, even if its size has not changed. In a bucket, the digest is kept in the `x-amz-meta-sha256` metadata; a file put there without it is sent again once. The gallery never reads the archive, and an archiving failure does not prevent the publication.
+
+Without `original:` in the description file, the command looks for a RAW of the same name (without the `_01` duplicate suffix of darktable) in the folder of the export, then in its parent folder: this is the default layout of darktable (`darktable_exported/`).
+
+The archive is a folder (external disk, NAS) or an S3 bucket in the Glacier class, with credentials of the command's own, never those of the server:
+
+```sh
+GRAPHORAMA_ARCHIVE_DIR=/media/disk/archive
+# or
+GRAPHORAMA_ARCHIVE_BUCKET=my-originals
+GRAPHORAMA_ARCHIVE_ACCESS_KEY_ID=…
+GRAPHORAMA_ARCHIVE_SECRET_ACCESS_KEY=…
+GRAPHORAMA_ARCHIVE_REGION=fr-par                  # default; Scaleway endpoint derived from it
+GRAPHORAMA_ARCHIVE_ENDPOINT=https://s3.fr-par.scw.cloud
+GRAPHORAMA_ARCHIVE_STORAGE_CLASS=GLACIER          # default
+```
+
+## Manage the photos online
+
+```sh
+graphorama list                     # slug, state, title, tags, series, identifier
+graphorama hide autumn-lake         # hides (by slug or identifier)
+graphorama show autumn-lake         # publishes again
+graphorama delete autumn-lake       # deletes the photo and its files, after confirmation
+graphorama delete --yes autumn-lake # without confirmation
+```
+
+A photo tied to orders cannot be deleted: hide it.
+
+Hiding removes the photo from the pages, the lists and the feed, but not its images: someone who kept their address can still open them, and browsers keep them in their cache. These are watermarked web sizes, never the print file. To remove the images, delete the photo.

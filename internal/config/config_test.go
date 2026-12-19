@@ -1,6 +1,7 @@
 package config
 
 import (
+	"os"
 	"strings"
 	"testing"
 )
@@ -72,6 +73,49 @@ func TestErrorsAreCollected(t *testing.T) {
 		if !strings.Contains(err.Error(), want) {
 			t.Errorf("the message should mention %s: %v", want, err)
 		}
+	}
+}
+
+// The secret of compose.yaml is public: it only serves a local gallery (S-07).
+func TestDevSigningSecretOnlyLocally(t *testing.T) {
+	for _, c := range []struct {
+		base, secret string
+		ok           bool
+	}{
+		{"", DevSigningSecret, true},
+		{"http://localhost:8080", DevSigningSecret, true},
+		{"http://127.0.0.1:3000", DevSigningSecret, true},
+		{"http://[::1]:3000", DevSigningSecret, true},
+		{"http://galerie.localhost", DevSigningSecret, true},
+		{"https://photos.example.com", DevSigningSecret, false},
+		{"http://192.168.1.20:8080", DevSigningSecret, false},
+		{"http://localhost.example.com", DevSigningSecret, false},
+		{"https://photos.example.com", "mon-secret-a-changer-change-me-0123456789", false},
+		{"https://photos.example.com", secret, true},
+	} {
+		vars := minimal()
+		vars["FILE_SIGNING_SECRET"] = c.secret
+		if c.base != "" {
+			vars["PUBLIC_BASE_URL"] = c.base
+		}
+		_, err := Load(env(vars))
+		if c.ok && err != nil {
+			t.Errorf("%s with %q: wrongly refused: %v", c.base, c.secret, err)
+		}
+		if !c.ok && (err == nil || !strings.Contains(err.Error(), "FILE_SIGNING_SECRET")) {
+			t.Errorf("%s with %q: accepted (%v)", c.base, c.secret, err)
+		}
+	}
+}
+
+// DevSigningSecret must remain the default value of compose.yaml.
+func TestDevSigningSecretMatchesCompose(t *testing.T) {
+	b, err := os.ReadFile("../../compose.yaml")
+	if err != nil {
+		t.Fatal(err)
+	}
+	if !strings.Contains(string(b), "FILE_SIGNING_SECRET:-"+DevSigningSecret+"}") {
+		t.Error("compose.yaml no longer uses DevSigningSecret: update both together")
 	}
 }
 

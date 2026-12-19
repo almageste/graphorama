@@ -1,0 +1,93 @@
+package main
+
+import (
+	"context"
+	"errors"
+	"flag"
+	"fmt"
+	"os"
+	"strings"
+	"text/tabwriter"
+
+	"github.com/almageste/graphorama/internal/adapters/postgres"
+	"github.com/almageste/graphorama/internal/adapters/system"
+	"github.com/almageste/graphorama/internal/app"
+	"github.com/almageste/graphorama/internal/config"
+	"github.com/almageste/graphorama/internal/domain"
+)
+
+// runToken manages the CLI API tokens (S-04) until the web admin does (J3). It only reads
+// DATABASE_URL: the storage configuration is not needed.
+func runToken(ctx context.Context, lookup config.Lookup, args []string) error {
+	if len(args) == 0 {
+		return errors.New("subcommand expected: token create | list | revoke")
+	}
+	cmd := args[0]
+	fs := flag.NewFlagSet("token "+cmd, flag.ContinueOnError)
+	slug := fs.String("portfolio", "", "portfolio slug (default: the first portfolio of the instance)")
+	if err := fs.Parse(args[1:]); err != nil {
+		return err
+	}
+	dsn, _ := lookup("DATABASE_URL")
+	if strings.TrimSpace(dsn) == "" {
+		return errors.New("DATABASE_URL is required")
+	}
+	pool, err := postgres.Connect(ctx, dsn)
+	if err != nil {
+		return err
+	}
+	defer pool.Close()
+	if _, err := postgres.Migrate(ctx, pool); err != nil {
+		return err
+	}
+	portfolios := postgres.PortfolioRepository{Pool: pool}
+	var p domain.Portfolio
+	if *slug != "" {
+		p, err = portfolios.FindBySlug(ctx, *slug)
+	} else {
+		p, err = portfolios.First(ctx)
+	}
+	if err != nil {
+		return fmt.Errorf("portfolio: %w (start the server once first)", err)
+	}
+	tokens := postgres.APITokenRepository{Pool: pool}
+	clock := system.Clock{}
+
+	switch cmd {
+	case "create":
+		label := strings.Join(fs.Args(), " ")
+		t, secret, err := app.CreateAPIToken{Tokens: tokens, IDs: system.UUIDGenerator{}, Clock: clock}.Execute(ctx, p.ID, label)
+		if err != nil {
+			return err
+		}
+		fmt.Fprintf(os.Stderr, "Token “%s” created for portfolio %s (id %s).\n", t.Label, p.Slug, t.ID)
+		fmt.Fprintln(os.Stderr, "Copy it now: it will never be shown again. CLI variable: GRAPHORAMA_TOKEN")
+		fmt.Println(secret)
+	case "list":
+		list, err := tokens.List(ctx, p.ID)
+		if err != nil {
+			return err
+		}
+		w := tabwriter.NewWriter(os.Stdout, 0, 4, 2, ' ', 0)
+		fmt.Fprintln(w, "ID\tLABEL\tCREATED ON\tSTATUS")
+		for _, t := range list {
+			state := "active"
+			if !t.IsActive() {
+				state = "revoked on " + t.RevokedAt.Format("2006-01-02")
+			}
+			fmt.Fprintf(w, "%s\t%s\t%s\t%s\n", t.ID, t.Label, t.CreatedAt.Format("2006-01-02 15:04"), state)
+		}
+		return w.Flush()
+	case "revoke":
+		if fs.NArg() != 1 {
+			return errors.New("usage : token revoke <id>")
+		}
+		if err := (app.RevokeAPIToken{Tokens: tokens, Clock: clock}).Execute(ctx, p.ID, domain.APITokenID(fs.Arg(0))); err != nil {
+			return err
+		}
+		fmt.Fprintln(os.Stderr, "Token revoked.")
+	default:
+		return fmt.Errorf("unknown subcommand %q: create | list | revoke", cmd)
+	}
+	return nil
+}

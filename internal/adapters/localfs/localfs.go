@@ -10,6 +10,7 @@ import (
 	"encoding/base64"
 	"errors"
 	"fmt"
+	"io"
 	"io/fs"
 	"net/url"
 	"os"
@@ -64,6 +65,21 @@ func (s store) Get(_ context.Context, key string) ([]byte, error) {
 	return body, err
 }
 
+func (s store) GetFirstBytes(_ context.Context, key string, n int) ([]byte, error) {
+	if err := app.CheckFileKey(key); err != nil {
+		return nil, err
+	}
+	f, err := s.root.Open(key)
+	if errors.Is(err, fs.ErrNotExist) {
+		return nil, fmt.Errorf("%s: %w", key, app.ErrFileNotFound)
+	}
+	if err != nil {
+		return nil, err
+	}
+	defer f.Close()
+	return io.ReadAll(io.LimitReader(f, int64(max(n, 0))))
+}
+
 func (s store) Exists(_ context.Context, key string) (bool, error) {
 	if err := app.CheckFileKey(key); err != nil {
 		return false, err
@@ -95,6 +111,7 @@ func (s store) Close() error { return s.root.Close() }
 type PublicStore struct {
 	store
 	baseURL string
+	uploads *uploads
 }
 
 var _ app.PublicFileStore = PublicStore{}
@@ -117,6 +134,7 @@ type PrivateStore struct {
 	signedBaseURL string
 	secret        []byte
 	clock         app.Clock
+	uploads       *uploads
 }
 
 var _ app.PrivateFileStore = PrivateStore{}

@@ -62,6 +62,16 @@ func isNotFound(err error) bool {
 	return errors.As(err, &respErr) && respErr.HTTPStatusCode() == http.StatusNotFound
 }
 
+// isInvalidRange recognizes the 416 reply of a partial read of an empty object.
+func isInvalidRange(err error) bool {
+	var apiErr smithy.APIError
+	if errors.As(err, &apiErr) && apiErr.ErrorCode() == "InvalidRange" {
+		return true
+	}
+	var respErr interface{ HTTPStatusCode() int }
+	return errors.As(err, &respErr) && respErr.HTTPStatusCode() == http.StatusRequestedRangeNotSatisfiable
+}
+
 type store struct {
 	client *s3.Client
 	bucket string
@@ -99,6 +109,28 @@ func (s store) Get(ctx context.Context, key string) ([]byte, error) {
 	return io.ReadAll(out.Body)
 }
 
+// GetFirstBytes reads the start of an object with a partial request (Range header).
+func (s store) GetFirstBytes(ctx context.Context, key string, n int) ([]byte, error) {
+	if err := app.CheckFileKey(key); err != nil {
+		return nil, err
+	}
+	if n <= 0 {
+		return []byte{}, nil
+	}
+	out, err := s.client.GetObject(ctx, &s3.GetObjectInput{Bucket: aws.String(s.bucket), Key: aws.String(key),
+		Range: aws.String(fmt.Sprintf("bytes=0-%d", n-1))})
+	switch {
+	case isNotFound(err):
+		return nil, fmt.Errorf("%s: %w", key, app.ErrFileNotFound)
+	case isInvalidRange(err): // empty object: no byte to read
+		return []byte{}, nil
+	case err != nil:
+		return nil, err
+	}
+	defer out.Body.Close()
+	return io.ReadAll(io.LimitReader(out.Body, int64(n)))
+}
+
 func (s store) Exists(ctx context.Context, key string) (bool, error) {
 	if err := app.CheckFileKey(key); err != nil {
 		return false, err
@@ -123,12 +155,13 @@ func (s store) Delete(ctx context.Context, key string) error {
 type PublicStore struct {
 	store
 	publicBaseURL string
+	presign       *s3.PresignClient
 }
 
 var _ app.PublicFileStore = PublicStore{}
 
 func NewPublicStore(client *s3.Client, bucket, publicBaseURL string) PublicStore {
-	return PublicStore{store: store{client: client, bucket: bucket}, publicBaseURL: strings.TrimSuffix(publicBaseURL, "/")}
+	return PublicStore{store: store{client: client, bucket: bucket}, publicBaseURL: strings.TrimSuffix(publicBaseURL, "/"), presign: s3.NewPresignClient(client)}
 }
 
 func (s PublicStore) PublicURL(key string) (string, error) {
@@ -179,3 +212,42 @@ func (p HealthProbe) Check(ctx context.Context) error {
 	_, err := p.Client.HeadBucket(ctx, &s3.HeadBucketInput{Bucket: aws.String(p.Bucket)})
 	return err
 }
+
+// signedPut presigns a PUT: the client sends the file directly to the bucket, with the signed
+// headers returned (Content-Type, Cache-Control). The file does not go through the server.
+func (s store) signedPut(ctx context.Context, presign *s3.PresignClient, key string, opts app.PutOptions, ttl time.Duration) (app.SignedUpload, error) {
+	if err := app.CheckFileKey(key); err != nil {
+		return app.SignedUpload{}, err
+	}
+	if err := app.CheckSignedURLTTL(ttl); err != nil {
+		return app.SignedUpload{}, err
+	}
+	in := &s3.PutObjectInput{Bucket: aws.String(s.bucket), Key: aws.String(key), ContentType: aws.String(opts.ContentType)}
+	if opts.CacheControl != "" {
+		in.CacheControl = aws.String(opts.CacheControl)
+	}
+	req, err := presign.PresignPutObject(ctx, in, s3.WithPresignExpires(ttl))
+	if err != nil {
+		return app.SignedUpload{}, err
+	}
+	headers := map[string]string{}
+	for name, values := range req.SignedHeader {
+		if !strings.EqualFold(name, "Host") && len(values) > 0 {
+			headers[http.CanonicalHeaderKey(name)] = values[0]
+		}
+	}
+	return app.SignedUpload{URL: req.URL, Method: req.Method, Headers: headers}, nil
+}
+
+func (s PublicStore) SignedPutURL(ctx context.Context, key string, opts app.PutOptions, ttl time.Duration) (app.SignedUpload, error) {
+	return s.signedPut(ctx, s.presign, key, opts, ttl)
+}
+
+func (s PrivateStore) SignedPutURL(ctx context.Context, key string, opts app.PutOptions, ttl time.Duration) (app.SignedUpload, error) {
+	return s.signedPut(ctx, s.presign, key, opts, ttl)
+}
+
+var (
+	_ app.UploadSigner = PublicStore{}
+	_ app.UploadSigner = PrivateStore{}
+)

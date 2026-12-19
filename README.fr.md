@@ -22,6 +22,8 @@
 - un thème par défaut sobre et accessible, en grille ou en mosaïque, avec une fiche photo plein écran et le mode sombre ;
 - une apparence modifiable sans toucher au code : couleurs, polices et espacements sont des variables CSS, à surcharger dans un dossier de thème ;
 - des pages « À propos » et « Contact », des aperçus de partage pour les réseaux sociaux, un flux Atom et un sitemap ;
+- une commande `graphorama` pour publier depuis votre ordinateur : tailles web, filigrane, suppression des métadonnées et des coordonnées GPS, publication immédiate, archivage des originaux ([mode d'emploi](docs/fr/cli.md)) ;
+- des tags suggérés par IA à l'envoi (un service en ligne, ou un modèle local avec Ollama), qui reprennent votre vocabulaire et ne sont publiés qu'après votre validation ;
 - une photo peut figurer dans plusieurs séries ;
 - 20 photos de démonstration pour essayer sans rien publier ;
 - un serveur qui démarre avec une base PostgreSQL et un stockage sur disque ou compatible S3 ;
@@ -57,12 +59,14 @@ Le code suit une architecture hexagonale : le domaine ne dépend de rien, chaque
 
 ```
 cmd/server/            serveur : lit la configuration et branche les adaptateurs
+cmd/graphorama/        commande de publication depuis l'ordinateur du photographe
 internal/domain/       entités et règles métier
 internal/app/          cas d'usage et ports (interfaces)
 internal/adapters/     postgres, s3store, localfs, system…
 internal/web/          routes HTTP
 internal/config/       lecture et validation de la configuration
 internal/demo/         photos de démonstration
+docs/                  documentation, en français et en anglais
 themes/default/        gabarits, jetons CSS, styles et traductions du thème par défaut
 ```
 

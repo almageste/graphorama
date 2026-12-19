@@ -22,6 +22,8 @@
 - a plain, accessible default theme, as a grid or a mosaic, with a full-screen photo page and dark mode;
 - a look you can change without touching the code: colors, fonts and spacing are CSS variables, to override in a theme folder;
 - "About" and "Contact" pages, sharing previews for social networks, an Atom feed and a sitemap;
+- a `graphorama` command to publish from your computer: web sizes, watermark, removal of metadata and GPS coordinates, immediate publication, archiving of the originals ([manual](docs/cli.md));
+- tags suggested by AI during the upload (an online service, or a local model with Ollama), which reuse your vocabulary and are only published once you approve them;
 - a photo can belong to several series;
 - 20 demo photos to try it without publishing anything;
 - a server that starts with a PostgreSQL database and storage on disk or S3-compatible;
@@ -57,12 +59,14 @@ The code follows a hexagonal architecture: the domain depends on nothing, and ea
 
 ```
 cmd/server/            server: reads the configuration and plugs in the adapters
+cmd/graphorama/        publishing command for the photographer's computer
 internal/domain/       entities and business rules
 internal/app/          use cases and ports (interfaces)
 internal/adapters/     postgres, s3store, localfs, system…
 internal/web/          HTTP routes
 internal/config/       reads and validates the configuration
 internal/demo/         demo photos
+docs/                  documentation, in English and in French
 themes/default/        templates, CSS tokens, styles and translations of the default theme
 ```
 

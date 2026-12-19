@@ -11,6 +11,7 @@ import (
 
 	"github.com/almageste/graphorama/internal/app"
 	"github.com/almageste/graphorama/internal/contracttest"
+	"github.com/almageste/graphorama/internal/domain"
 )
 
 // Integration tests on a real PostgreSQL started by testcontainers-go, with the migrations of the
@@ -65,6 +66,26 @@ func TestPostgres(t *testing.T) {
 				Portfolios: PortfolioRepository{Pool: pool}, Photos: PhotoRepository{Pool: pool},
 				Series: SeriesRepository{Pool: pool}, Tags: TagRepository{Pool: pool}, Products: ProductRepository{Pool: pool},
 			}
+		})
+	})
+
+	t.Run("TagSuggestionRepository contract", func(t *testing.T) {
+		contracttest.TagSuggestions(t, func(t *testing.T) (contracttest.GalleryRepos, app.TagSuggestionRepository) {
+			reset(t)
+			return contracttest.GalleryRepos{
+				Portfolios: PortfolioRepository{Pool: pool}, Photos: PhotoRepository{Pool: pool},
+				Series: SeriesRepository{Pool: pool}, Tags: TagRepository{Pool: pool}, Products: ProductRepository{Pool: pool},
+			}, TagSuggestionRepository{Pool: pool}
+		})
+	})
+
+	t.Run("APITokenRepository contract", func(t *testing.T) {
+		contracttest.APITokens(t, func(t *testing.T) (app.APITokenRepository, domain.PortfolioID, domain.PortfolioID) {
+			reset(t)
+			var a, b domain.PortfolioID
+			_ = pool.QueryRow(ctx, "INSERT INTO portfolios (slug, name) VALUES ('a', 'A') RETURNING id").Scan(&a)
+			_ = pool.QueryRow(ctx, "INSERT INTO portfolios (slug, name) VALUES ('b', 'B') RETURNING id").Scan(&b)
+			return APITokenRepository{Pool: pool}, a, b
 		})
 	})
 

@@ -62,4 +62,7 @@ func TestTextFieldsRefuseControls(t *testing.T) {
 	if _, err := NewTag("t1", "pf", bad); !errors.Is(err, ErrInvalidText) {
 		t.Errorf("tag: %v", err)
 	}
+	if _, err := NewTagSuggestion(TagSuggestion{Label: bad, Confidence: 0.5, Provider: "p", Model: "m"}); !errors.Is(err, ErrInvalidSuggestion) {
+		t.Errorf("suggestion: %v", err)
+	}
 }

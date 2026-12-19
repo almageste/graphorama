@@ -1,0 +1,89 @@
+package app
+
+import (
+	"context"
+	"errors"
+	"fmt"
+	"slices"
+	"time"
+
+	"github.com/almageste/graphorama/internal/domain"
+)
+
+// UploadTTL is the lifetime of the upload URLs: enough to send a photo over a slow connection,
+// without exceeding the limit of signed URLs (S-01).
+const UploadTTL = 15 * time.Minute
+
+// Cache-Control of the web files: their key changes with their content (P-02).
+const WebCacheControl = "public, max-age=31536000, immutable"
+
+// UploadRequest describes the files a client wants to send for a photo.
+type UploadRequest struct {
+	// Widths are the web widths produced, among domain.WebWidths.
+	Widths []int
+	// Print requests a URL for the print file (photo for sale).
+	Print bool
+	// Image, if given, is compared with the photo of the same identity before anything is sent: an
+	// identifier reused for another photo is refused (ErrImageChanged), unless Replace is set.
+	Image   *ImageIdentity
+	Replace bool
+}
+
+// UploadPlan gives the keys to use and the direct upload URLs.
+type UploadPlan struct {
+	WebKeyPrefix string
+	Web          map[int]SignedUpload
+	PrintKey     string
+	Print        *SignedUpload
+}
+
+var ErrInvalidUpload = fmt.Errorf("invalid upload")
+
+// PresignUpload prepares the direct upload of a photo's files to storage (F-23). The keys are
+// chosen by the server, under the prefix of the portfolio: a client cannot write anywhere else.
+// Each upload has its own prefix (versioned names, P-02).
+type PresignUpload struct {
+	Web   PublicUploadTarget
+	Print PrivateUploadTarget
+	IDs   IDGenerator
+	// Photos allows checking UploadRequest.Image; without it, only PublishPhoto checks.
+	Photos PhotoRepository
+}
+
+func (uc PresignUpload) Execute(ctx context.Context, pid domain.PortfolioID, req UploadRequest) (UploadPlan, error) {
+	if len(req.Widths) == 0 {
+		return UploadPlan{}, fmt.Errorf("no width requested: %w", ErrInvalidUpload)
+	}
+	if req.Image != nil && !req.Replace && uc.Photos != nil {
+		old, err := uc.Photos.FindBySourceHash(ctx, pid, req.Image.SourceHash)
+		switch {
+		case err == nil:
+			if _, err := checkSameImage(old, *req.Image); err != nil {
+				return UploadPlan{}, err
+			}
+		case !errors.Is(err, ErrPhotoNotFound):
+			return UploadPlan{}, err
+		}
+	}
+	plan := UploadPlan{WebKeyPrefix: fmt.Sprintf("%s/%s", pid, uc.IDs.NewID()), Web: map[int]SignedUpload{}}
+	for _, w := range req.Widths {
+		if !slices.Contains(domain.WebWidths, w) {
+			return UploadPlan{}, fmt.Errorf("width %d (expected %v): %w", w, domain.WebWidths, ErrInvalidUpload)
+		}
+		u, err := uc.Web.SignedPutURL(ctx, domain.WebKey(plan.WebKeyPrefix, w),
+			PutOptions{ContentType: "image/jpeg", CacheControl: WebCacheControl}, UploadTTL)
+		if err != nil {
+			return UploadPlan{}, err
+		}
+		plan.Web[w] = u
+	}
+	if req.Print {
+		plan.PrintKey = fmt.Sprintf("%s/%s/print.jpg", pid, uc.IDs.NewID())
+		u, err := uc.Print.SignedPutURL(ctx, plan.PrintKey, PutOptions{ContentType: "image/jpeg"}, UploadTTL)
+		if err != nil {
+			return UploadPlan{}, err
+		}
+		plan.Print = &u
+	}
+	return plan, nil
+}

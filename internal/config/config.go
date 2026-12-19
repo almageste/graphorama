@@ -5,6 +5,7 @@ package config
 import (
 	"errors"
 	"fmt"
+	"net/netip"
 	"net/url"
 	"regexp"
 	"strconv"
@@ -23,6 +24,11 @@ const (
 
 // MinSigningSecretLength is the minimum length of FILE_SIGNING_SECRET.
 const MinSigningSecretLength = 32
+
+// DevSigningSecret is the development secret of compose.yaml. Known to everyone, it would allow
+// forging uploads to the storage: it is only accepted for a gallery served to the local machine
+// (S-07).
+const DevSigningSecret = "dev-only-secret-change-me-0123456789abcdef"
 
 type Config struct {
 	Host          string
@@ -150,6 +156,8 @@ func Load(lookup Lookup) (Config, error) {
 		c.Local = Local{Dir: orDefault(get("LOCAL_STORAGE_DIR"), "./data"), SigningSecret: get("FILE_SIGNING_SECRET")}
 		if len(c.Local.SigningSecret) < MinSigningSecretLength {
 			fail("FILE_SIGNING_SECRET must be at least %d characters long with local storage (generate it with: openssl rand -hex 32)", MinSigningSecretLength)
+		} else if isPlaceholderSecret(c.Local.SigningSecret) && !isLocalURL(c.PublicBaseURL) {
+			fail("FILE_SIGNING_SECRET is an example value, known to everyone: it is only for local use (PUBLIC_BASE_URL on localhost). Generate a secret with: openssl rand -hex 32")
 		}
 		var stray []string
 		for _, name := range s3Vars {
@@ -212,6 +220,26 @@ func Load(lookup Lookup) (Config, error) {
 		return Config{}, fmt.Errorf("invalid configuration:\n%w", err)
 	}
 	return c, nil
+}
+
+// isPlaceholderSecret recognizes the secret of compose.yaml and any “change me” value.
+func isPlaceholderSecret(s string) bool {
+	return s == DevSigningSecret || strings.Contains(strings.ToLower(s), "change-me")
+}
+
+// isLocalURL reports whether the URL points to the local machine: localhost, *.localhost or a
+// loopback address (127.0.0.0/8, ::1).
+func isLocalURL(raw string) bool {
+	u, err := url.Parse(raw)
+	if err != nil {
+		return false
+	}
+	host := strings.ToLower(u.Hostname())
+	if host == "localhost" || strings.HasSuffix(host, ".localhost") {
+		return true
+	}
+	addr, err := netip.ParseAddr(host)
+	return err == nil && addr.IsLoopback()
 }
 
 func orDefault(v, def string) string {

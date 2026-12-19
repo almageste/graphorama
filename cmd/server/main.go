@@ -31,6 +31,15 @@ import (
 
 func main() {
 	healthcheck := flag.Bool("healthcheck", false, "query /healthz on the local server and exit with 0 if it answers 200 (for the Docker HEALTHCHECK)")
+	flag.Usage = func() {
+		fmt.Fprintln(flag.CommandLine.Output(), `Usage:
+  graphorama-server                 start the server
+  graphorama-server -healthcheck    check the local server (Docker HEALTHCHECK)
+  graphorama-server token create [-portfolio <slug>] <label>
+                                    create an API token for the CLI (shown only once)
+  graphorama-server token list [-portfolio <slug>]
+  graphorama-server token revoke [-portfolio <slug>] <id>`)
+	}
 	flag.Parse()
 	if *healthcheck {
 		os.Exit(runHealthcheck())
@@ -40,6 +49,13 @@ func main() {
 	ctx, stop := signal.NotifyContext(context.Background(), os.Interrupt, syscall.SIGTERM)
 	defer stop()
 	lookup, err := config.WithDotEnv(os.LookupEnv, ".env")
+	if err == nil && flag.Arg(0) == "token" {
+		if err = runToken(ctx, lookup, flag.Args()[1:]); err != nil {
+			fmt.Fprintln(os.Stderr, "error:", err)
+			os.Exit(1)
+		}
+		return
+	}
 	if err == nil {
 		err = run(ctx, logger, lookup)
 	}
@@ -102,8 +118,9 @@ func run(ctx context.Context, logger *slog.Logger, lookup config.Lookup) error {
 	siteURL := cfg.PublicBaseURL + cfg.BasePath
 
 	// Storage: local disk (the minimum) or S3. The PrivateFileStore port will serve orders (J4).
-	var publicFiles app.PublicFileStore
-	var privateFiles app.PrivateFileStore
+	// The two locations have distinct types: swapping them does not compile (S-01).
+	var publicFiles app.PublicUploadTarget
+	var privateFiles app.PrivateUploadTarget
 	switch cfg.Storage {
 	case config.StorageLocal:
 		pub, err := localfs.NewPublicStore(filepath.Join(cfg.Local.Dir, "web"), siteURL+"/media")
@@ -111,13 +128,20 @@ func run(ctx context.Context, logger *slog.Logger, lookup config.Lookup) error {
 			return err
 		}
 		defer pub.Close()
+		if pub, err = pub.EnableUploads(siteURL+"/uploads", cfg.Local.SigningSecret, clock); err != nil {
+			return err
+		}
 		priv, err := localfs.NewPrivateStore(filepath.Join(cfg.Local.Dir, "print"), siteURL+"/files", cfg.Local.SigningSecret, clock)
 		if err != nil {
 			return err
 		}
 		defer priv.Close()
+		if priv, err = priv.EnableUploads(siteURL + "/uploads"); err != nil {
+			return err
+		}
 		publicFiles, privateFiles = pub, priv
 		webOpts.PublicFiles, webOpts.PrivateFiles = pub, priv
+		webOpts.Uploads = map[string]web.UploadReceiver{"web": pub, "print": priv}
 	case config.StorageS3:
 		client := s3store.NewClient(s3store.Options{
 			Endpoint: cfg.S3.Endpoint, Region: cfg.S3.Region,
@@ -131,8 +155,22 @@ func run(ctx context.Context, logger *slog.Logger, lookup config.Lookup) error {
 			s3store.HealthProbe{ProbeName: "storage-print", Client: client, Bucket: cfg.S3.BucketPrint},
 		)
 	}
-	_ = privateFiles
 	webOpts.Images = publicFiles
+	products := postgres.ProductRepository{Pool: pool}
+	tokens := postgres.APITokenRepository{Pool: pool}
+	suggestions := postgres.TagSuggestionRepository{Pool: pool}
+	webOpts.API = &web.API{
+		Authenticate: app.AuthenticateAPIToken{Tokens: tokens},
+		Presign:      app.PresignUpload{Web: publicFiles, Print: privateFiles, IDs: ids, Photos: gallery.Photos},
+		Publish:      app.PublishPhoto{Gallery: gallery, Products: products, WebFiles: publicFiles, PrintFiles: privateFiles, IDs: ids, Clock: clock},
+		List:         app.ListPhotos{Gallery: gallery},
+		Find:         app.FindPhoto{Gallery: gallery},
+		Update:       app.UpdatePhoto{Gallery: gallery, IDs: ids, Clock: clock},
+		Delete:       app.DeletePhoto{Photos: gallery.Photos, WebFiles: publicFiles, PrintFiles: privateFiles},
+		Vocabulary:   app.ListVocabulary{Tags: gallery.Tags},
+		Suggestions:  app.RecordSuggestions{Gallery: gallery, Suggestions: suggestions, IDs: ids, Clock: clock},
+		ListSuggest:  app.ListSuggestions{Suggestions: suggestions},
+	}
 	webOpts.Health = app.CheckHealth{Probes: probes}
 
 	p, created, err := app.EnsureDefaultPortfolio{Portfolios: portfolios, IDs: ids, Clock: clock}.
@@ -146,7 +184,7 @@ func run(ctx context.Context, logger *slog.Logger, lookup config.Lookup) error {
 	if cfg.DemoContent {
 		deps := demo.Deps{
 			Portfolios: portfolios, Photos: gallery.Photos, Series: gallery.Series, Tags: gallery.Tags,
-			Products: postgres.ProductRepository{Pool: pool}, Files: publicFiles, IDs: ids, Clock: clock,
+			Products: products, Files: publicFiles, IDs: ids, Clock: clock,
 		}
 		count := 0
 		if cfg.DemoDir != "" {
