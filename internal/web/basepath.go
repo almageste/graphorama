@@ -57,3 +57,11 @@ func (s *server) redirect(w http.ResponseWriter, r *http.Request, target string,
 	}
 	http.Redirect(w, r, target, code)
 }
+
+// cookiePath is the Path attribute of a cookie valid for appPath (“/”: the whole gallery).
+func (s *server) cookiePath(appPath string) string {
+	if s.opts.BasePath == "" {
+		return appPath
+	}
+	return strings.TrimSuffix(s.path(appPath), "/")
+}

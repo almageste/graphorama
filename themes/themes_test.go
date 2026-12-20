@@ -1,6 +1,7 @@
 package themes
 
 import (
+	"encoding/json"
 	"io/fs"
 	"os"
 	"path/filepath"
@@ -61,5 +62,49 @@ func TestOverlay(t *testing.T) {
 	}
 	if _, err := Overlay(filepath.Join(dir, "absent"), Default()); err == nil {
 		t.Error("missing folder accepted")
+	}
+}
+
+// The default values of theme.json are those of tokens.css, for the default theme as for the
+// example theme of the documentation.
+func TestThemeDescriptorsMatchTokens(t *testing.T) {
+	extra, err := Dir(filepath.Join("..", "docs", "examples", "themes"), Default())
+	if err != nil || extra["sepia"] == nil {
+		t.Fatalf("example themes: %v", err)
+	}
+	all := map[string]fs.FS{"default": Default(), "sepia": extra["sepia"]}
+	for name, theme := range all {
+		raw, err := fs.ReadFile(theme, "theme.json")
+		if err != nil {
+			t.Fatal(err)
+		}
+		css, _ := fs.ReadFile(theme, "static/tokens.css")
+		var d struct {
+			Colors []struct{ Token, Default string }
+		}
+		if err := json.Unmarshal(raw, &d); err != nil {
+			t.Fatal(err)
+		}
+		for _, c := range d.Colors {
+			m := regexp.MustCompile(regexp.QuoteMeta(c.Token) + `:\s*(#[0-9a-fA-F]{6})`).FindSubmatch(css)
+			if m == nil || !strings.EqualFold(string(m[1]), c.Default) {
+				t.Errorf("%s: %s is %s in tokens.css, %s in theme.json", name, c.Token, m, c.Default)
+			}
+		}
+	}
+}
+
+func TestDirRejectsBadNames(t *testing.T) {
+	dir := t.TempDir()
+	if err := os.Mkdir(filepath.Join(dir, "My Theme"), 0o755); err != nil {
+		t.Fatal(err)
+	}
+	if _, err := Dir(dir, Default()); err == nil {
+		t.Error("invalid name accepted")
+	}
+	dir = t.TempDir()
+	_ = os.Mkdir(filepath.Join(dir, "default"), 0o755)
+	if _, err := Dir(dir, Default()); err == nil {
+		t.Error("“default” accepted")
 	}
 }

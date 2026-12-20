@@ -1,0 +1,13 @@
+{{define "content"}}
+<p class="admin-crumbs"><a class="admin-link" href="{{base}}/admin/photos">{{t "Photos"}}</a> / <a class="admin-link" href="{{base}}/admin/photos/{{.Body.ID}}">{{.Body.Title}}</a></p>
+<h1 class="admin-title">{{t "Delete “%s”?" .Body.Title}}</h1>
+<section class="admin-card">
+{{if .Body.Image}}<img class="admin-delete__thumb" src="{{.Body.Image}}" alt="" width="{{.Body.Width}}" height="{{.Body.Height}}">{{end}}
+<p class="admin-help">{{if .Body.ForSale}}{{t "The photo disappears from the site, along with its web sizes and its print file."}}{{else}}{{t "The photo disappears from the site, along with its web sizes."}}{{end}} {{t "This cannot be undone: to take it off the site without losing it, hide it instead."}}</p>
+<form method="post" action="{{base}}/admin/photos/{{.Body.ID}}/delete" class="admin-actions">
+<input type="hidden" name="csrf" value="{{.CSRF}}">
+<button class="btn btn--danger" type="submit">{{t "Delete permanently"}}</button>
+<a class="admin-link" href="{{base}}/admin/photos/{{.Body.ID}}">{{t "Cancel"}}</a>
+</form>
+</section>
+{{end}}

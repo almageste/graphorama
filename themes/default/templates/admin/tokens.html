@@ -1,0 +1,43 @@
+{{define "content"}}
+<h1 class="admin-title">{{t "Access tokens"}}</h1>
+<p class="admin-help">{{t "A token lets the graphorama command publish from your computer. Create one per computer: if one is lost, you can revoke it alone."}}</p>
+{{if .Body.NewSecret}}
+<section class="admin-card admin-secret" aria-labelledby="secret-title">
+<h2 class="admin-subtitle" id="secret-title">{{t "Token “%s” created" .Body.NewLabel}}</h2>
+<p><strong>{{t "Copy it now: it will never be shown again."}}</strong> {{t "Paste these two lines into the file %s on that computer:" "~/.config/graphorama/env"}}</p>
+<label class="visually-hidden" for="secret">{{t "Configuration of the graphorama command"}}</label>
+<textarea id="secret" class="admin-secret__value" rows="2" readonly spellcheck="false">GRAPHORAMA_URL={{.Body.SiteURL}}
+GRAPHORAMA_TOKEN={{.Body.NewSecret}}</textarea>
+</section>
+{{end}}
+<form class="admin-form" method="post" action="{{base}}/admin/tokens">
+<input type="hidden" name="csrf" value="{{.CSRF}}">
+<h2 class="admin-subtitle">{{t "New token"}}</h2>
+<div class="admin-row">
+<div><label for="label">{{t "Name"}} <span class="admin-muted">{{t "(the computer that will use it)"}}</span></label>
+<input id="label" name="label" required maxlength="80" value="{{.Body.Label}}" placeholder="{{t "Studio laptop"}}"></div>
+<div><label for="validity">{{t "Validity"}}</label>
+<select id="validity" name="validity">{{range .Body.Validities}}<option value="{{.Value}}"{{if .Selected}} selected{{end}}>{{.Label}}</option>{{end}}</select></div>
+</div>
+<button class="btn" type="submit">{{t "Create the token"}}</button>
+</form>
+{{if .Body.Tokens}}
+<div class="admin-table-wrap">
+<table class="admin-table">
+<thead><tr><th scope="col">{{t "Name"}}</th><th scope="col">{{t "Created on"}}</th><th scope="col">{{t "Expires on"}}</th><th scope="col">{{t "Last used"}}</th><th scope="col">{{t "State"}}</th><th scope="col"><span class="visually-hidden">{{t "Action"}}</span></th></tr></thead>
+<tbody>{{range .Body.Tokens}}
+<tr>
+<td>{{.Label}}</td>
+<td class="admin-muted admin-nowrap">{{.Created}}</td>
+<td class="admin-muted admin-nowrap">{{.Expires}}</td>
+<td class="admin-muted admin-nowrap">{{.LastUsed}}</td>
+<td><span class="chip chip--{{.Chip}}">{{.State}}</span></td>
+<td>{{if .Usable}}<form method="post" action="{{base}}/admin/tokens/{{.ID}}/revoke"><input type="hidden" name="csrf" value="{{$.CSRF}}"><button class="btn btn--small btn--secondary btn--danger-text" type="submit">{{t "Revoke"}}<span class="visually-hidden"> “{{.Label}}”</span></button></form>{{end}}</td>
+</tr>{{end}}
+</tbody>
+</table>
+</div>
+{{else}}
+<p class="admin-help">{{t "No tokens yet."}}</p>
+{{end}}
+{{end}}

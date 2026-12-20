@@ -54,6 +54,15 @@ func describeTags(s app.Suggestions) string {
 	return strings.Join(parts, ", ")
 }
 
+// alreadyJudged reports the suggestions the server did not keep: a tag already reviewed for the
+// photo is not suggested again (F-37). The list shows what the model suggested.
+func alreadyJudged(s app.Suggestions, recorded int) string {
+	if n := len(s.Tags) - recorded; n > 0 && recorded >= 0 {
+		return fmt.Sprintf(" (%d already reviewed for this photo, left out)", n)
+	}
+	return ""
+}
+
 // review shows the suggestions and reads the answer (F-28): numbers to keep, “all”, nothing to
 // refuse them all, and “+Label” to add a tag.
 func (e env) review(s app.Suggestions, current []string) ([]string, error) {
@@ -175,7 +184,7 @@ func runSuggest(ctx context.Context, args []string, e env) error {
 			fmt.Fprintf(e.stdout, "  ✗ %s: %v\n", r.Photo.Slug, r.Err)
 			return
 		}
-		fmt.Fprintf(e.stdout, "  ✓ %s: %d pending: %s\n", r.Photo.Slug, r.Recorded, describeTags(r.Suggestions))
+		fmt.Fprintf(e.stdout, "  ✓ %s: %d pending: %s%s\n", r.Photo.Slug, r.Recorded, describeTags(r.Suggestions), alreadyJudged(r.Suggestions, r.Recorded))
 	})
 	if err != nil {
 		return err

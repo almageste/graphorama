@@ -26,7 +26,7 @@ var _ app.PhotoRepository = PhotoRepository{}
 
 const photoColumns = `p.id, p.portfolio_id, p.source_hash, p.source_digest, p.slug, p.title, p.caption_md, p.taken_at, p.taken_at_offset,
 	p.camera, p.lens, p.focal_mm, p.aperture, p.shutter, p.iso, p.width, p.height,
-	p.web_key_prefix, p.print_key, p.status, p.featured, p.position, p.created_at, p.updated_at,
+	p.web_key_prefix, p.print_key, p.status, p.featured, p.position, p.created_at, p.updated_at, p.revision, p.push_revision,
 	ARRAY(SELECT ps.series_id::text FROM photo_series ps JOIN series s ON s.id = ps.series_id
 		WHERE ps.portfolio_id = p.portfolio_id AND ps.photo_id = p.id ORDER BY s.position, s.title, s.id),
 	ARRAY(SELECT ps.position FROM photo_series ps JOIN series s ON s.id = ps.series_id
@@ -41,7 +41,7 @@ func scanPhoto(row pgx.Row) (domain.Photo, error) {
 	var seriesPositions []int32
 	err := row.Scan(&p.ID, &p.PortfolioID, &p.SourceHash, &digest, &p.Slug, &p.Title, &caption, &p.TakenAt, &takenOffset,
 		&camera, &lens, &focal, &aperture, &shutter, &iso, &p.Width, &p.Height,
-		&p.WebKeyPrefix, &printKey, &p.Status, &p.Featured, &p.Position, &p.CreatedAt, &p.UpdatedAt,
+		&p.WebKeyPrefix, &printKey, &p.Status, &p.Featured, &p.Position, &p.CreatedAt, &p.UpdatedAt, &p.Revision, &p.PushRevision,
 		&seriesIDs, &seriesPositions)
 	if err != nil {
 		return domain.Photo{}, err
@@ -125,19 +125,20 @@ func (r PhotoRepository) Save(ctx context.Context, p domain.Photo) error {
 		tag, err := tx.Exec(ctx, `
 			INSERT INTO photos (id, portfolio_id, source_hash, slug, title, caption_md, taken_at,
 				camera, lens, focal_mm, aperture, shutter, iso, width, height,
-				web_key_prefix, print_key, status, featured, position, created_at, updated_at, taken_at_offset, source_digest)
-			VALUES ($1, $2, $3, $4, $5, $6, $7, $8, $9, $10, $11, $12, $13, $14, $15, $16, $17, $18, $19, $20, $21, $22, $23, $24)
+				web_key_prefix, print_key, status, featured, position, created_at, updated_at, taken_at_offset, source_digest, revision, push_revision)
+			VALUES ($1, $2, $3, $4, $5, $6, $7, $8, $9, $10, $11, $12, $13, $14, $15, $16, $17, $18, $19, $20, $21, $22, $23, $24, $25, $26)
 			ON CONFLICT (id) DO UPDATE SET
 				source_hash = EXCLUDED.source_hash, slug = EXCLUDED.slug, title = EXCLUDED.title,
 				caption_md = EXCLUDED.caption_md, taken_at = EXCLUDED.taken_at, taken_at_offset = EXCLUDED.taken_at_offset, source_digest = EXCLUDED.source_digest, camera = EXCLUDED.camera,
 				lens = EXCLUDED.lens, focal_mm = EXCLUDED.focal_mm, aperture = EXCLUDED.aperture,
 				shutter = EXCLUDED.shutter, iso = EXCLUDED.iso, width = EXCLUDED.width, height = EXCLUDED.height,
 				web_key_prefix = EXCLUDED.web_key_prefix, print_key = EXCLUDED.print_key, status = EXCLUDED.status,
-				featured = EXCLUDED.featured, position = EXCLUDED.position, updated_at = EXCLUDED.updated_at
+				featured = EXCLUDED.featured, position = EXCLUDED.position, updated_at = EXCLUDED.updated_at,
+				revision = EXCLUDED.revision, push_revision = EXCLUDED.push_revision
 			WHERE photos.portfolio_id = EXCLUDED.portfolio_id`,
 			p.ID, p.PortfolioID, p.SourceHash, p.Slug, p.Title, nullIfZero(p.CaptionMD), p.TakenAt,
 			nullIfZero(t.Camera), nullIfZero(t.Lens), nullIfZero(t.FocalMM), nullIfZero(t.Aperture), nullIfZero(t.Shutter), nullIfZero(t.ISO),
-			p.Width, p.Height, p.WebKeyPrefix, nullIfZero(p.PrintKey), p.Status, p.Featured, p.Position, p.CreatedAt, p.UpdatedAt, takenOffset(p.TakenAt), nullIfZero(p.SourceDigest))
+			p.Width, p.Height, p.WebKeyPrefix, nullIfZero(p.PrintKey), p.Status, p.Featured, p.Position, p.CreatedAt, p.UpdatedAt, takenOffset(p.TakenAt), nullIfZero(p.SourceDigest), p.Revision, p.PushRevision)
 		constraint, unique := uniqueConstraint(err)
 		switch {
 		case unique && (constraint == "photos_web_key_prefix_key" || constraint == "photos_print_key_key"):
@@ -324,6 +325,26 @@ func (r PhotoRepository) ActiveProductsOf(ctx context.Context, pid domain.Portfo
 	return out, rows.Err()
 }
 
+func (r PhotoRepository) ProductIDsOf(ctx context.Context, pid domain.PortfolioID, photo domain.PhotoID) ([]domain.ProductID, error) {
+	if !isUUID(string(photo)) {
+		return nil, nil
+	}
+	rows, err := r.Pool.Query(ctx, `SELECT product_id FROM photo_products WHERE portfolio_id = $1 AND photo_id = $2 ORDER BY product_id`, pid, photo)
+	if err != nil {
+		return nil, err
+	}
+	defer rows.Close()
+	var out []domain.ProductID
+	for rows.Next() {
+		var id domain.ProductID
+		if err := rows.Scan(&id); err != nil {
+			return nil, err
+		}
+		out = append(out, id)
+	}
+	return out, rows.Err()
+}
+
 // ---- Series ----
 
 type SeriesRepository struct{ Pool *pgxpool.Pool }
@@ -490,6 +511,57 @@ func (r ProductRepository) List(ctx context.Context, pid domain.PortfolioID) ([]
 		out = append(out, p)
 	}
 	return out, rows.Err()
+}
+
+func (r ProductRepository) FindByID(ctx context.Context, pid domain.PortfolioID, id domain.ProductID) (domain.Product, error) {
+	if !isUUID(string(id)) {
+		return domain.Product{}, app.ErrProductNotFound
+	}
+	var p domain.Product
+	err := r.Pool.QueryRow(ctx, `
+		SELECT id, portfolio_id, kind, label, provider, coalesce(provider_ref, ''), price_cents, currency, active
+		FROM products WHERE portfolio_id = $1 AND id = $2`, pid, id).
+		Scan(&p.ID, &p.PortfolioID, &p.Kind, &p.Label, &p.Provider, &p.ProviderRef, &p.PriceCents, &p.Currency, &p.Active)
+	if errors.Is(err, pgx.ErrNoRows) {
+		return domain.Product{}, app.ErrProductNotFound
+	}
+	return p, err
+}
+
+func (r ProductRepository) PhotoCounts(ctx context.Context, pid domain.PortfolioID) (map[domain.ProductID]int, error) {
+	rows, err := r.Pool.Query(ctx, `SELECT product_id, count(*) FROM photo_products WHERE portfolio_id = $1 GROUP BY product_id`, pid)
+	if err != nil {
+		return nil, err
+	}
+	defer rows.Close()
+	out := map[domain.ProductID]int{}
+	for rows.Next() {
+		var id domain.ProductID
+		var n int
+		if err := rows.Scan(&id, &n); err != nil {
+			return nil, err
+		}
+		out[id] = n
+	}
+	return out, rows.Err()
+}
+
+// Delete relies on the foreign key of the orders (ON DELETE RESTRICT): an ordered product cannot
+// disappear.
+func (r ProductRepository) Delete(ctx context.Context, pid domain.PortfolioID, id domain.ProductID) error {
+	if !isUUID(string(id)) {
+		return app.ErrProductNotFound
+	}
+	ct, err := r.Pool.Exec(ctx, `DELETE FROM products WHERE portfolio_id = $1 AND id = $2`, pid, id)
+	switch {
+	case isForeignKeyViolation(err):
+		return app.ErrProductHasOrders
+	case err != nil:
+		return err
+	case ct.RowsAffected() == 0:
+		return app.ErrProductNotFound
+	}
+	return nil
 }
 
 // ---- Photo administration ----

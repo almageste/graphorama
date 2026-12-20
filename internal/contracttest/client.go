@@ -150,6 +150,39 @@ func GalleryClient(t *testing.T, newClient func(t *testing.T) app.GalleryClient)
 		}
 	})
 
+	t.Run("asks for confirmation before replacing a change made elsewhere (F-31)", func(t *testing.T) {
+		c := newClient(t)
+		in := upload(t, c, "sha256:cc", false)
+		in.Status = domain.PhotoPublished
+		ph, _, err := c.Publish(ctx, in)
+		if err != nil {
+			t.Fatal(err)
+		}
+		if changes, err := c.Conflicts(ctx, in); err != nil || len(changes) != 0 {
+			t.Fatalf("no change elsewhere: %v, %v", changes, err)
+		}
+		if _, err := c.SetStatus(ctx, ph.ID, domain.PhotoHidden); err != nil {
+			t.Fatal(err)
+		}
+		want := app.FieldChange{Field: app.FieldVisibility, Current: "hidden", New: "published"}
+		if changes, err := c.Conflicts(ctx, in); err != nil || len(changes) != 1 || changes[0] != want {
+			t.Fatalf("Conflicts: %v, %v", changes, err)
+		}
+		_, _, err = c.Publish(ctx, in)
+		oe, ok := errors.AsType[*app.OverwriteError](err)
+		if !ok || !errors.Is(err, app.ErrWouldOverwrite) || len(oe.Changes) != 1 || oe.Changes[0] != want || oe.Photo != "Lac d'automne" {
+			t.Fatalf("publication without confirmation: %v", err)
+		}
+		in.Overwrite = true
+		if again, _, err := c.Publish(ctx, in); err != nil || again.Status != domain.PhotoPublished {
+			t.Fatalf("confirmed publication: %+v, %v", again, err)
+		}
+		in.Overwrite = false
+		if changes, err := c.Conflicts(ctx, in); err != nil || len(changes) != 0 {
+			t.Errorf("after a confirmed push: %v, %v", changes, err)
+		}
+	})
+
 	t.Run("refuses a publication whose files have not been uploaded", func(t *testing.T) {
 		c := newClient(t)
 		plan, err := c.Presign(ctx, app.UploadRequest{Widths: domain.WebWidths})

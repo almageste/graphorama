@@ -1,0 +1,38 @@
+{{define "content"}}
+<div class="admin-head">
+<h1 class="admin-title">{{t "Suggestions"}}</h1>
+<p class="admin-head__aside">{{if .Body.Total}}{{tn "%d tag suggested by AI, pending|%d tags suggested by AI, pending" .Body.Total}}{{else}}{{t "Nothing pending"}}{{end}}</p>
+</div>
+<p class="admin-help">{{t "A suggested tag appears on the site only once accepted. A rejected suggestion is no longer offered for the photo. A new tag can be renamed before it is accepted; type the name of an existing tag to merge it."}}</p>
+{{if .Body.Groups}}
+<form class="admin-card admin-inline admin-sugg__all" method="post" action="{{base}}/admin/suggestions/threshold">
+<input type="hidden" name="csrf" value="{{.CSRF}}">
+<label for="threshold">{{t "Accept all suggestions at"}}</label>
+<input id="threshold" name="threshold" type="number" min="0" max="100" step="1" value="{{.Body.Threshold}}" class="admin-inline__num"> <span>{{t "% confidence or more"}}</span>
+<button class="btn btn--small" type="submit">{{t "Accept"}}</button>
+</form>
+{{range .Body.Groups}}
+<section class="admin-card admin-sugg" id="photo-{{.PhotoID}}">
+<div class="admin-sugg__head">
+{{if .Thumb}}<img src="{{.Thumb}}" alt="" width="96" height="72" loading="lazy">{{end}}
+<h2 class="admin-subtitle"><a class="admin-link" href="{{base}}/admin/photos/{{.PhotoID}}">{{.Title}}</a> <span class="chip chip--{{.Status}}">{{.StatusLabel}}</span></h2>
+</div>
+{{template "suggestion-group" .}}
+</section>
+{{end}}
+{{else}}
+<p class="admin-help">{{t "No pending suggestions. They come from the command line:"}} <code>graphorama push</code>, <code>graphorama suggest</code>.</p>
+{{end}}
+{{if .Body.Stats}}
+<section class="admin-card">
+<h2 class="admin-subtitle">{{t "How useful the AI is"}}</h2>
+<div class="admin-table-wrap">
+<table class="admin-table">
+<thead><tr><th scope="col">{{t "Provider"}}</th><th scope="col">{{t "Model"}}</th><th scope="col">{{t "Accepted"}}</th><th scope="col">{{t "Rejected"}}</th><th scope="col">{{t "Pending"}}</th><th scope="col">{{t "Acceptance rate"}}</th></tr></thead>
+<tbody>{{range .Body.Stats}}<tr><td>{{.Provider}}</td><td class="admin-muted">{{.Model}}</td><td>{{.Accepted}}</td><td>{{.Rejected}}</td><td>{{.Pending}}</td><td><strong>{{.Rate}}</strong></td></tr>{{end}}</tbody>
+</table>
+</div>
+</section>
+{{end}}
+<datalist id="vocabulary">{{range .Body.Vocabulary}}<option value="{{.}}">{{end}}</datalist>
+{{end}}

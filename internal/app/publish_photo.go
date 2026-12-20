@@ -41,6 +41,9 @@ type PhotoInput struct {
 	// Replace allows replacing the image of an existing photo with one that seems to be another
 	// photo (other shot, other proportions).
 	Replace bool
+	// Overwrite confirms replacing values changed elsewhere (in the admin) since the last push
+	// (F-31); without it, the push is refused with the list of changes.
+	Overwrite bool
 }
 
 type PublishResult struct {
@@ -139,6 +142,14 @@ func (uc PublishPhoto) Execute(ctx context.Context, pid domain.PortfolioID, in P
 	if len(products) > 0 && p.PrintKey == "" {
 		return PublishResult{}, ErrPrintFileRequired
 	}
+	if !created {
+		if err := uc.checkOverwrite(ctx, pid, old, old.PushRevision, in.Overwrite, pushFields(in, products), uc.Products); err != nil {
+			return PublishResult{}, err
+		}
+	}
+	// The push sets the reference revision of the next push (F-31).
+	p.Revision = old.Revision + 1
+	p.PushRevision = p.Revision
 	if p.Series, err = uc.memberships(ctx, pid, old, in.Series); err != nil {
 		return PublishResult{}, err
 	}
@@ -162,6 +173,41 @@ func (uc PublishPhoto) Execute(ctx context.Context, pid domain.PortfolioID, in P
 		uc.removeReplaced(ctx, old, p)
 	}
 	return PublishResult{Photo: p, Created: created, Replaced: replaced}, nil
+}
+
+// pushFields: what a CLI push writes to an existing photo.
+func pushFields(in PhotoInput, products []domain.ProductID) photoFields {
+	f := photoFields{Title: &in.Title, CaptionMD: &in.CaptionMD, Tags: &in.Tags, Series: &in.Series, Products: &products}
+	if in.Featured != nil {
+		f.Featured = in.Featured
+	}
+	if in.Status != "" {
+		f.Status = &in.Status
+	}
+	return f
+}
+
+// Conflicts tells, before any file is sent, whether publishing in would replace values changed
+// elsewhere since the last push (F-31). Empty for a new photo or without a conflict.
+func (uc PublishPhoto) Conflicts(ctx context.Context, pid domain.PortfolioID, in PhotoInput) ([]FieldChange, error) {
+	old, err := uc.Photos.FindBySourceHash(ctx, pid, strings.TrimSpace(in.SourceHash))
+	if errors.Is(err, ErrPhotoNotFound) {
+		return nil, nil
+	}
+	if err != nil {
+		return nil, err
+	}
+	products, err := uc.products(ctx, pid, in.Products)
+	if err != nil {
+		return nil, err
+	}
+	var oe *OverwriteError
+	if err := uc.checkOverwrite(ctx, pid, old, old.PushRevision, false, pushFields(in, products), uc.Products); errors.As(err, &oe) {
+		return oe.Changes, nil
+	} else if err != nil {
+		return nil, err
+	}
+	return nil, nil
 }
 
 // checkOwnKey checks that a key designates a file of the portfolio (prefix “<portfolio>/”).
@@ -324,6 +370,9 @@ func (uc PublishPhoto) ensureSeries(ctx context.Context, pid domain.PortfolioID,
 
 // tags resolves the requested tags by their slug, and creates the missing ones.
 func (uc PublishPhoto) tags(ctx context.Context, pid domain.PortfolioID, labels []string) ([]domain.TagID, error) {
+	if n := len(slugsOf(labels)); n > domain.MaxPhotoTags {
+		return nil, fmt.Errorf("%d tags, at most %d: %w", n, domain.MaxPhotoTags, domain.ErrTextTooLong)
+	}
 	return EnsureTags(ctx, uc.Tags, uc.IDs, pid, labels)
 }
 

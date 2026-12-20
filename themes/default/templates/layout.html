@@ -25,6 +25,7 @@
 <link rel="preload" href="{{.Static}}/fonts/instrument-sans.woff2" as="font" type="font/woff2" crossorigin>
 <link rel="stylesheet" href="{{.Static}}/tokens.css">
 <link rel="stylesheet" href="{{.Static}}/style.css">
+{{with .Portfolio}}{{with .StyleURL}}<link rel="stylesheet" href="{{.}}">{{end}}{{end}}
 <script src="{{.Static}}/gallery.js" defer></script>
 </head>
 <body class="{{.BodyClass}}">

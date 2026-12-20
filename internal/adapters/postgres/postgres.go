@@ -19,6 +19,10 @@ import (
 //go:embed migrations/*.sql
 var migrationFiles embed.FS
 
+// Pool is the connection pool, named here so that the composition root can pass it around without
+// importing pgx (architecture rule).
+type Pool = pgxpool.Pool
+
 // Connect opens a connection pool and checks that the database replies.
 func Connect(ctx context.Context, url string) (*pgxpool.Pool, error) {
 	pool, err := pgxpool.New(ctx, url)

@@ -74,7 +74,7 @@ func server(t *testing.T) (string, string) {
 		Images: pub, PublicFiles: pub, PrivateFiles: priv, Markdown: markdown.New(), PublicBaseURL: srv.URL,
 		Uploads: map[string]web.UploadReceiver{"web": pub, "print": priv},
 		API: &web.API{
-			Authenticate: app.AuthenticateAPIToken{Tokens: tokens},
+			Authenticate: app.AuthenticateAPIToken{Tokens: tokens, Clock: clock},
 			Presign:      app.PresignUpload{Web: pub, Print: priv, IDs: ids, Photos: gallery.Photos},
 			Publish:      app.PublishPhoto{Gallery: gallery, Products: g.Products, WebFiles: pub, PrintFiles: priv, IDs: ids, Clock: clock},
 			List:         app.ListPhotos{Gallery: gallery},

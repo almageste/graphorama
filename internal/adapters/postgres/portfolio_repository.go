@@ -59,6 +59,34 @@ func (r PortfolioRepository) SaveSettings(ctx context.Context, id domain.Portfol
 	return nil
 }
 
+// SaveIdentity checks, with a lock held, that no other portfolio uses these hostnames, like Create.
+func (r PortfolioRepository) SaveIdentity(ctx context.Context, id domain.PortfolioID, name string, hostnames []string) error {
+	if hostnames == nil {
+		hostnames = []string{}
+	}
+	return pgx.BeginFunc(ctx, r.Pool, func(tx pgx.Tx) error {
+		if _, err := tx.Exec(ctx, "LOCK TABLE portfolios IN SHARE ROW EXCLUSIVE MODE"); err != nil {
+			return err
+		}
+		var taken bool
+		err := tx.QueryRow(ctx, "SELECT EXISTS (SELECT 1 FROM portfolios WHERE id <> $1 AND hostnames && $2)", id, hostnames).Scan(&taken)
+		if err != nil {
+			return err
+		}
+		if taken {
+			return fmt.Errorf("hostname already used: %w", app.ErrDuplicatePortfolio)
+		}
+		tag, err := tx.Exec(ctx, "UPDATE portfolios SET name = $2, hostnames = $3 WHERE id = $1", id, name, hostnames)
+		if err != nil {
+			return err
+		}
+		if tag.RowsAffected() == 0 {
+			return app.ErrPortfolioNotFound
+		}
+		return nil
+	})
+}
+
 func (r PortfolioRepository) FindByID(ctx context.Context, id domain.PortfolioID) (domain.Portfolio, error) {
 	return r.findOne(ctx, "WHERE id = $1", id)
 }

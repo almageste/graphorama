@@ -1,0 +1,40 @@
+{{define "content"}}
+<div class="admin-head">
+<h1 class="admin-title">{{t "Series"}}</h1>
+<p class="admin-head__aside">{{t "The order below is the one used by the “Series” menu of the site."}}</p>
+</div>
+{{if .Body.Series}}
+<div class="admin-table-wrap">
+<table class="admin-table">
+<thead><tr><th scope="col"><span class="visually-hidden">{{t "Cover"}}</span></th><th scope="col">{{t "Title"}}</th><th scope="col">{{t "Photos"}}</th><th scope="col">{{t "Sort order"}}</th></tr></thead>
+<tbody>{{range .Body.Series}}
+<tr id="series-{{.ID}}">
+<td class="admin-table__thumb">{{if .Thumb}}<img src="{{.Thumb}}" alt="" width="72" height="54" loading="lazy">{{end}}</td>
+<td><a class="admin-table__title" href="{{base}}/admin/series/{{.ID}}">{{.Title}}</a><br><span class="admin-muted">/series/{{.Slug}}</span></td>
+<td>{{t "%d online" .Published}}{{if ne .Count .Published}} <span class="admin-muted">{{t "out of %d" .Count}}</span>{{end}}</td>
+<td><form class="admin-order" method="post" action="{{base}}/admin/series/{{.ID}}/move">
+<input type="hidden" name="csrf" value="{{$.CSRF}}">
+<button class="btn btn--small btn--secondary" name="direction" value="up" aria-label="{{t "Move “%s” up" .Title}}"{{if .First}} disabled{{end}}>↑</button>
+<button class="btn btn--small btn--secondary" name="direction" value="down" aria-label="{{t "Move “%s” down" .Title}}"{{if .Last}} disabled{{end}}>↓</button>
+</form></td>
+</tr>{{end}}
+</tbody>
+</table>
+</div>
+{{else}}
+<p class="admin-help">{{t "No series yet."}}</p>
+{{end}}
+<section class="admin-card">
+<h2 class="admin-subtitle">{{t "New series"}}</h2>
+<form class="admin-form admin-form--wide" method="post" action="{{base}}/admin/series">
+<input type="hidden" name="csrf" value="{{.CSRF}}">
+<label for="title">{{t "Title"}}</label>
+<input id="title" name="title" required maxlength="200" value="{{.Body.Form.Title}}">
+<label for="slug">{{t "Address"}} <span class="admin-muted">{{t "(optional; taken from the title)"}}</span></label>
+<input id="slug" name="slug" maxlength="80" value="{{.Body.Form.Slug}}" autocomplete="off">
+<label for="description">{{t "Introduction"}} <span class="admin-muted">{{t "(Markdown, optional)"}}</span></label>
+<textarea id="description" name="description" rows="3">{{.Body.Form.DescriptionMD}}</textarea>
+<div class="admin-actions"><button class="btn" type="submit">{{t "Create the series"}}</button></div>
+</form>
+</section>
+{{end}}

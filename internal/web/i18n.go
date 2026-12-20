@@ -130,6 +130,15 @@ func (t *translator) Date(d time.Time) string {
 	return d.Format("2 January 2006")
 }
 
+// Time writes a day and time in the time zone of the administration.
+func (t *translator) Time(d time.Time) string {
+	d = d.In(adminZone)
+	if t.locale == domain.LocaleFrench {
+		return fmt.Sprintf("%s, %d h %02d", t.Date(d), d.Hour(), d.Minute())
+	}
+	return t.Date(d) + ", " + d.Format("15:04")
+}
+
 // Price writes an amount: "€1,250" and "€45.50", « 1 250 € » and « 45,50 € » (with
 // no-break spaces).
 func (t *translator) Price(cents int, currency string) string {

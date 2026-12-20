@@ -2,6 +2,7 @@ package app
 
 import (
 	"context"
+	"errors"
 	"fmt"
 	"strings"
 
@@ -13,6 +14,9 @@ type AdminPhoto struct {
 	Photo  domain.Photo
 	Tags   []domain.Tag
 	Series []domain.Series
+	// Products: products offered (F-33); set for a single photo (FindPhoto, UpdatePhoto), not in
+	// lists.
+	Products []domain.ProductID
 }
 
 // ListPhotos lists every photo of the portfolio for the admin API (F-26).
@@ -66,8 +70,15 @@ func (uc FindPhoto) Execute(ctx context.Context, pid domain.PortfolioID, ref str
 			return AdminPhoto{}, err
 		}
 	}
-	list, err := uc.describe(ctx, pid, []domain.Photo{p})
+	return uc.describeOne(ctx, pid, p)
+}
+
+func (g Gallery) describeOne(ctx context.Context, pid domain.PortfolioID, p domain.Photo) (AdminPhoto, error) {
+	list, err := g.describe(ctx, pid, []domain.Photo{p})
 	if err != nil {
+		return AdminPhoto{}, err
+	}
+	if list[0].Products, err = g.Photos.ProductIDsOf(ctx, pid, p.ID); err != nil {
 		return AdminPhoto{}, err
 	}
 	return list[0], nil
@@ -79,8 +90,17 @@ type PhotoPatch struct {
 	CaptionMD *string
 	Status    *domain.PhotoStatus
 	Featured  *bool
-	Tags      *[]string
-	Series    *[]string
+	// Position is the rank of the photo outside series (manual order of the general lists, F-31).
+	Position *int
+	Tags     *[]string
+	Series   *[]string
+	// Products: products offered (F-33); a photo without a print file has none.
+	Products *[]domain.ProductID
+	// IfRevision is the revision read before the change (admin form): if the photo changed since,
+	// the change is refused with the list of the values it would replace, unless Overwrite confirms
+	// it (F-31). nil: no check (API).
+	IfRevision *int
+	Overwrite  bool
 }
 
 // UpdatePhoto changes a photo (F-26: hide; part of F-31, for the CLI).
@@ -88,6 +108,8 @@ type UpdatePhoto struct {
 	Gallery
 	IDs   IDGenerator
 	Clock Clock
+	// Products: catalog, to check the products of a PhotoPatch (F-33).
+	Products ProductRepository
 }
 
 func (uc UpdatePhoto) Execute(ctx context.Context, pid domain.PortfolioID, id domain.PhotoID, patch PhotoPatch) (AdminPhoto, error) {
@@ -95,6 +117,14 @@ func (uc UpdatePhoto) Execute(ctx context.Context, pid domain.PortfolioID, id do
 	if err != nil {
 		return AdminPhoto{}, err
 	}
+	if patch.IfRevision != nil {
+		f := photoFields{Title: patch.Title, CaptionMD: patch.CaptionMD, Status: patch.Status, Featured: patch.Featured,
+			Position: patch.Position, Tags: patch.Tags, Series: patch.Series, Products: patch.Products}
+		if err := uc.checkOverwrite(ctx, pid, p, *patch.IfRevision, patch.Overwrite, f, uc.Products); err != nil {
+			return AdminPhoto{}, err
+		}
+	}
+	p.Revision++
 	if patch.Title != nil {
 		p.Title = *patch.Title
 	}
@@ -112,6 +142,12 @@ func (uc UpdatePhoto) Execute(ctx context.Context, pid domain.PortfolioID, id do
 	if patch.Featured != nil {
 		p.Featured = *patch.Featured
 	}
+	if patch.Position != nil {
+		if *patch.Position < 0 || *patch.Position > MaxPosition {
+			return AdminPhoto{}, fmt.Errorf("rank %d: %w", *patch.Position, ErrInvalidPosition)
+		}
+		p.Position = *patch.Position
+	}
 	pub := PublishPhoto{Gallery: uc.Gallery, IDs: uc.IDs, Clock: uc.Clock}
 	if patch.Series != nil {
 		if p.Series, err = pub.memberships(ctx, pid, p, *patch.Series); err != nil {
@@ -122,6 +158,19 @@ func (uc UpdatePhoto) Execute(ctx context.Context, pid domain.PortfolioID, id do
 	if patch.Tags != nil {
 		if tags, err = pub.tags(ctx, pid, *patch.Tags); err != nil {
 			return AdminPhoto{}, err
+		}
+	}
+	if patch.Products != nil && len(*patch.Products) > 0 {
+		if p.PrintKey == "" {
+			return AdminPhoto{}, ErrPrintFileRequired
+		}
+		if uc.Products == nil {
+			return AdminPhoto{}, ErrProductNotFound
+		}
+		for _, id := range *patch.Products {
+			if _, err := uc.Products.FindByID(ctx, pid, id); err != nil {
+				return AdminPhoto{}, err
+			}
 		}
 	}
 	if p, err = domain.NewPhoto(p); err != nil {
@@ -136,11 +185,25 @@ func (uc UpdatePhoto) Execute(ctx context.Context, pid domain.PortfolioID, id do
 			return AdminPhoto{}, err
 		}
 	}
-	list, err := uc.describe(ctx, pid, []domain.Photo{p})
-	if err != nil {
-		return AdminPhoto{}, err
+	if patch.Products != nil {
+		if err := uc.Photos.SetProducts(ctx, pid, p.ID, *patch.Products); err != nil {
+			return AdminPhoto{}, err
+		}
 	}
-	return list[0], nil
+	return uc.describeOne(ctx, pid, p)
+}
+
+// MaxPosition bounds a rank entered by hand.
+const MaxPosition = 1_000_000
+
+// ErrInvalidPosition: negative or oversized rank.
+var ErrInvalidPosition = errors.New("invalid rank (whole number from 0 to 1,000,000)")
+
+// ListAllSeries returns every series of the portfolio, published or not, by position then title.
+type ListAllSeries struct{ Series SeriesRepository }
+
+func (uc ListAllSeries) Execute(ctx context.Context, pid domain.PortfolioID) ([]domain.Series, error) {
+	return uc.Series.List(ctx, pid)
 }
 
 // DeletePhoto deletes a photo and its files from both locations (F-26). The photo first disappears

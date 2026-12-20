@@ -48,6 +48,7 @@ func (s *server) registerAPI(mux *http.ServeMux) {
 		mux.HandleFunc("POST /api/uploads/presign", s.withAPIToken(s.apiPresign))
 		mux.HandleFunc("GET /api/photos", s.withAPIToken(s.apiListPhotos))
 		mux.HandleFunc("POST /api/photos", s.withAPIToken(s.apiPublishPhoto))
+		mux.HandleFunc("POST /api/photos/conflicts", s.withAPIToken(s.apiPhotoConflicts))
 		mux.HandleFunc("GET /api/photos/{ref}", s.withAPIToken(s.apiGetPhoto))
 		mux.HandleFunc("PATCH /api/photos/{ref}", s.withAPIToken(s.apiUpdatePhoto))
 		mux.HandleFunc("DELETE /api/photos/{ref}", s.withAPIToken(s.apiDeletePhoto))
@@ -104,6 +105,11 @@ func writeAPIError(w http.ResponseWriter, status int, msg string) {
 
 // apiError translates a business error into an HTTP status; the others are internal errors.
 func (s *server) apiError(w http.ResponseWriter, r *http.Request, err error) {
+	// F-31: the list of replaced fields comes with the refusal, so that the CLI shows it.
+	if oe, ok := errors.AsType[*app.OverwriteError](err); ok {
+		writeJSON(w, http.StatusConflict, map[string]any{"error": err.Error(), "photo": oe.Photo, "revision": oe.Revision, "changes": oe.Changes})
+		return
+	}
 	var status int
 	switch {
 	case errors.Is(err, app.ErrPhotoNotFound):
@@ -116,7 +122,7 @@ func (s *server) apiError(w http.ResponseWriter, r *http.Request, err error) {
 		errors.Is(err, app.ErrSeriesNotFound), errors.Is(err, app.ErrTagNotFound), errors.Is(err, domain.ErrInvalidSlug),
 		errors.Is(err, domain.ErrEmptyTitle), errors.Is(err, domain.ErrInvalidSize), errors.Is(err, domain.ErrDuplicateSeries),
 		errors.Is(err, app.ErrInvalidFileKey), errors.Is(err, domain.ErrInvalidSuggestion), errors.Is(err, domain.ErrInvalidWebFile),
-		errors.Is(err, domain.ErrInvalidText):
+		errors.Is(err, domain.ErrInvalidText), errors.Is(err, domain.ErrTextTooLong):
 		status = http.StatusUnprocessableEntity
 	default:
 		s.opts.Logger.ErrorContext(r.Context(), "internal API error", "method", r.Method, "path", r.URL.Path, "err", err)
@@ -260,6 +266,35 @@ type apiPhotoInput struct {
 	Status       string       `json:"status"`
 	SourceDigest string       `json:"source_digest"`
 	Replace      bool         `json:"replace"`
+	Overwrite    bool         `json:"overwrite"`
+}
+
+func (in apiPhotoInput) app() app.PhotoInput {
+	return app.PhotoInput{
+		SourceHash: in.SourceHash, Slug: in.Slug, Title: in.Title, CaptionMD: in.CaptionMD, TakenAt: in.TakenAt,
+		Technical: domain.TechnicalData(in.Technical), Width: in.Width, Height: in.Height,
+		WebKeyPrefix: in.WebKeyPrefix, PrintKey: in.PrintKey, Tags: in.Tags, Series: in.Series, Products: in.Products,
+		Featured: in.Featured, Status: domain.PhotoStatus(in.Status), SourceDigest: in.SourceDigest, Replace: in.Replace,
+		Overwrite: in.Overwrite,
+	}
+}
+
+// apiPhotoConflicts says, before the files are sent, whether publishing this description would
+// replace values changed in the admin since the last push (F-31).
+func (s *server) apiPhotoConflicts(w http.ResponseWriter, r *http.Request, p domain.Portfolio) {
+	var in apiPhotoInput
+	if !decodeJSON(w, r, &in) {
+		return
+	}
+	changes, err := s.opts.API.Publish.Conflicts(r.Context(), p.ID, in.app())
+	if err != nil {
+		s.apiError(w, r, err)
+		return
+	}
+	if changes == nil {
+		changes = []app.FieldChange{}
+	}
+	writeJSON(w, http.StatusOK, map[string]any{"changes": changes})
 }
 
 func (s *server) apiPublishPhoto(w http.ResponseWriter, r *http.Request, p domain.Portfolio) {
@@ -267,12 +302,7 @@ func (s *server) apiPublishPhoto(w http.ResponseWriter, r *http.Request, p domai
 	if !decodeJSON(w, r, &in) {
 		return
 	}
-	res, err := s.opts.API.Publish.Execute(r.Context(), p.ID, app.PhotoInput{
-		SourceHash: in.SourceHash, Slug: in.Slug, Title: in.Title, CaptionMD: in.CaptionMD, TakenAt: in.TakenAt,
-		Technical: domain.TechnicalData(in.Technical), Width: in.Width, Height: in.Height,
-		WebKeyPrefix: in.WebKeyPrefix, PrintKey: in.PrintKey, Tags: in.Tags, Series: in.Series, Products: in.Products,
-		Featured: in.Featured, Status: domain.PhotoStatus(in.Status), SourceDigest: in.SourceDigest, Replace: in.Replace,
-	})
+	res, err := s.opts.API.Publish.Execute(r.Context(), p.ID, in.app())
 	if err != nil {
 		s.apiError(w, r, err)
 		return

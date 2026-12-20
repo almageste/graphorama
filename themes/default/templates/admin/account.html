@@ -1,0 +1,18 @@
+{{define "content"}}
+<h1 class="admin-title">{{t "My account"}}</h1>
+<section class="admin-card">
+<h2 class="admin-subtitle">{{t "Change password"}}</h2>
+<p class="admin-help">{{t "Signed in as %s. The new password must be at least %d characters long; a sentence of several words works well. Your other sessions will be closed." .Body.Email .Body.MinChars}}</p>
+<form class="admin-form" method="post" action="{{base}}/admin/account/password">
+<input type="hidden" name="csrf" value="{{.CSRF}}">
+<input type="email" name="email" autocomplete="username" value="{{.Body.Email}}" hidden>
+<label for="current">{{t "Current password"}}</label>
+<input id="current" name="current" type="password" autocomplete="current-password" required>
+<label for="new">{{t "New password"}}</label>
+<input id="new" name="new" type="password" autocomplete="new-password" minlength="{{.Body.MinChars}}" required>
+<label for="confirm">{{t "New password, again"}}</label>
+<input id="confirm" name="confirm" type="password" autocomplete="new-password" minlength="{{.Body.MinChars}}" required>
+<button class="btn" type="submit">{{t "Change the password"}}</button>
+</form>
+</section>
+{{end}}

@@ -152,6 +152,16 @@ func (uc RecordSuggestions) Execute(ctx context.Context, pid domain.PortfolioID,
 	for _, t := range onPhoto[p.ID] {
 		has[t.ID] = true
 	}
+	// F-37: two labels with the same slug (“nuit”, “Nuit”) are the same suggestion; a suggestion
+	// already reviewed for the photo is no longer offered.
+	previous, err := uc.Suggestions.ListByPhoto(ctx, pid, p.ID)
+	if err != nil {
+		return nil, err
+	}
+	known := map[string]domain.TagSuggestion{}
+	for _, s := range previous {
+		known[domain.Slugify(s.Label)] = s
+	}
 	now := uc.Clock.Now()
 	var out []domain.TagSuggestion
 	seen := map[string]bool{}
@@ -175,6 +185,12 @@ func (uc RecordSuggestions) Execute(ctx context.Context, pid domain.PortfolioID,
 			continue
 		}
 		seen[slug] = true
+		if prev, ok := known[slug]; ok {
+			if prev.Status != domain.SuggestionPending {
+				continue
+			}
+			sug.Label = prev.Label // same database row: update
+		}
 		if sug.Status != domain.SuggestionPending {
 			sug.DecidedAt = &now
 		}

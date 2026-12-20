@@ -48,6 +48,11 @@ type Photo struct {
 	Position  int
 	CreatedAt time.Time
 	UpdatedAt time.Time
+	// Revision increases each time the photo is changed, by the CLI or the admin. PushRevision is
+	// the revision left by the last CLI push: if they differ, the photo was changed elsewhere
+	// since, and a new push asks for confirmation (F-31).
+	Revision     int
+	PushRevision int
 }
 
 // SeriesMembership places a photo in a series, at a given rank (manual order, F-02).
@@ -101,14 +106,34 @@ const (
 	OrderCancelled OrderStatus = "cancelled"
 )
 
+// Order is a paid order (J4: payment webhook), tracked from the admin (F-35).
 type Order struct {
 	ID          OrderID
 	PortfolioID PortfolioID
+	// Number is the number of the order within the portfolio (1, 2…), given when it is recorded.
+	Number      int
 	PhotoID     PhotoID
 	ProductID   ProductID
 	Quantity    int
 	AmountCents int
 	Currency    string
 	Status      OrderStatus
-	CreatedAt   time.Time
+	// PaymentProvider and PaymentRef identify the payment (S-06: one order per payment).
+	PaymentProvider, PaymentRef string
+	CustomerName, CustomerEmail string
+	Shipping                    Address
+	PrintProviderRef            string
+	CreatedAt                   time.Time
+	SentToLabAt, ShippedAt      *time.Time
+	CancelledAt                 *time.Time
+}
+
+// Address is a delivery address.
+type Address struct {
+	Name       string `json:"name,omitempty"`
+	Line1      string `json:"line1,omitempty"`
+	Line2      string `json:"line2,omitempty"`
+	PostalCode string `json:"postal_code,omitempty"`
+	City       string `json:"city,omitempty"`
+	Country    string `json:"country,omitempty"`
 }

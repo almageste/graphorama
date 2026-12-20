@@ -16,6 +16,35 @@ import (
 	"github.com/almageste/graphorama/internal/domain"
 )
 
+// openPortfolio opens the database (migrations applied) and returns the portfolio with the given
+// slug, or the first one of the instance. Administration commands only read DATABASE_URL.
+func openPortfolio(ctx context.Context, lookup config.Lookup, slug string) (*postgres.Pool, domain.Portfolio, error) {
+	dsn, _ := lookup("DATABASE_URL")
+	if strings.TrimSpace(dsn) == "" {
+		return nil, domain.Portfolio{}, errors.New("DATABASE_URL is required")
+	}
+	pool, err := postgres.Connect(ctx, dsn)
+	if err != nil {
+		return nil, domain.Portfolio{}, err
+	}
+	if _, err := postgres.Migrate(ctx, pool); err != nil {
+		pool.Close()
+		return nil, domain.Portfolio{}, err
+	}
+	portfolios := postgres.PortfolioRepository{Pool: pool}
+	var p domain.Portfolio
+	if slug != "" {
+		p, err = portfolios.FindBySlug(ctx, slug)
+	} else {
+		p, err = portfolios.First(ctx)
+	}
+	if err != nil {
+		pool.Close()
+		return nil, domain.Portfolio{}, fmt.Errorf("portfolio: %w (start the server once first)", err)
+	}
+	return pool, p, nil
+}
+
 // runToken manages the CLI API tokens (S-04) until the web admin does (J3). It only reads
 // DATABASE_URL: the storage configuration is not needed.
 func runToken(ctx context.Context, lookup config.Lookup, args []string) error {
@@ -28,28 +57,11 @@ func runToken(ctx context.Context, lookup config.Lookup, args []string) error {
 	if err := fs.Parse(args[1:]); err != nil {
 		return err
 	}
-	dsn, _ := lookup("DATABASE_URL")
-	if strings.TrimSpace(dsn) == "" {
-		return errors.New("DATABASE_URL is required")
-	}
-	pool, err := postgres.Connect(ctx, dsn)
+	pool, p, err := openPortfolio(ctx, lookup, *slug)
 	if err != nil {
 		return err
 	}
 	defer pool.Close()
-	if _, err := postgres.Migrate(ctx, pool); err != nil {
-		return err
-	}
-	portfolios := postgres.PortfolioRepository{Pool: pool}
-	var p domain.Portfolio
-	if *slug != "" {
-		p, err = portfolios.FindBySlug(ctx, *slug)
-	} else {
-		p, err = portfolios.First(ctx)
-	}
-	if err != nil {
-		return fmt.Errorf("portfolio: %w (start the server once first)", err)
-	}
 	tokens := postgres.APITokenRepository{Pool: pool}
 	clock := system.Clock{}
 

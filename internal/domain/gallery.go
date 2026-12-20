@@ -7,6 +7,7 @@ import (
 	"strconv"
 	"strings"
 	"time"
+	"unicode/utf8"
 )
 
 // WebWidths are the widths of the web files produced for each photo (F-06, F-22).
@@ -31,9 +32,21 @@ var (
 )
 
 // NewPhoto validates a photo: slug, title, dimensions and web file prefix. Bounds of the texts of a
+// photo (J3 QA, B4).
+const (
+	MaxPhotoTitle   = 200
+	MaxPhotoCaption = 10_000
+	// MaxPhotoTags bounds the number of tags of a photo.
+	MaxPhotoTags = 50
+)
+
 func NewPhoto(p Photo) (Photo, error) {
 	p.Title = strings.TrimSpace(p.Title)
 	switch {
+	case utf8.RuneCountInString(p.Title) > MaxPhotoTitle:
+		return Photo{}, fmt.Errorf("title: at most %d characters: %w", MaxPhotoTitle, ErrTextTooLong)
+	case utf8.RuneCountInString(p.CaptionMD) > MaxPhotoCaption:
+		return Photo{}, fmt.Errorf("caption: at most %d characters: %w", MaxPhotoCaption, ErrTextTooLong)
 	case !IsValidSlug(p.Slug):
 		return Photo{}, fmt.Errorf("photo “%s”: %w", p.Slug, ErrInvalidSlug)
 	case p.Title == "":
@@ -142,6 +155,9 @@ func NewTag(id TagID, portfolio PortfolioID, label string) (Tag, error) {
 	label = strings.TrimSpace(label)
 	if err := CheckText(label, false); err != nil {
 		return Tag{}, fmt.Errorf("tag %q: %w", label, err)
+	}
+	if utf8.RuneCountInString(label) > MaxTagLabel {
+		return Tag{}, fmt.Errorf("tag “%s”: at most %d characters: %w", label, MaxTagLabel, ErrTextTooLong)
 	}
 	slug := Slugify(label)
 	if !IsValidSlug(slug) {

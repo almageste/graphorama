@@ -1,0 +1,46 @@
+{{define "content"}}
+<h1 class="admin-title">{{t "Settings"}}</h1>
+<form class="admin-form admin-form--wide admin-settings" method="post" action="{{base}}/admin/settings">
+<input type="hidden" name="csrf" value="{{.CSRF}}">
+<fieldset class="admin-fieldset">
+<legend>{{t "Site"}}</legend>
+<label for="name">{{t "Site name"}}</label>
+<input id="name" name="name" required maxlength="120" value="{{.Body.Name}}">
+<label for="tagline">{{t "Tagline"}} <span class="admin-muted">{{t "(optional, below the name on the home page)"}}</span></label>
+<input id="tagline" name="tagline" maxlength="200" value="{{.Body.Tagline}}">
+<label for="locale">{{t "Language"}}</label>
+<select id="locale" name="locale">{{range .Body.Locales}}<option value="{{.Value}}" lang="{{.Value}}"{{if .Selected}} selected{{end}}>{{.Label}}</option>{{end}}</select>
+<p class="admin-help">{{t "Language of the gallery, the administration and the emails. Your own texts (titles, captions, pages) are not translated."}}</p>
+<label for="hostnames">{{t "Domain names"}} <span class="admin-muted">{{t "(one per line)"}}</span></label>
+<textarea id="hostnames" name="hostnames" rows="3" spellcheck="false" autocapitalize="off" aria-describedby="hostnames-help">{{.Body.Hostnames}}</textarea>
+<p class="admin-help" id="hostnames-help">{{t "The first name is the main address, used in shared links and in the sitemap (currently %s). Point the domain to the server first. You are signed in through %s." .Body.MainURL .Body.CurrentHost}}</p>
+</fieldset>
+<fieldset class="admin-fieldset">
+<legend>{{t "Pages"}}</legend>
+<label for="about_md">{{t "About"}} <span class="admin-muted">{{t "(Markdown)"}}</span></label>
+<textarea id="about_md" name="about_md" rows="8" maxlength="20000">{{.Body.AboutMD}}</textarea>
+<label for="contact_md">{{t "Contact"}} <span class="admin-muted">{{t "(Markdown)"}}</span></label>
+<textarea id="contact_md" name="contact_md" rows="5" maxlength="20000">{{.Body.ContactMD}}</textarea>
+<p class="admin-help">{{t "Headings with #, **bold**, *italic*, lists with -, links [text](https://…). An empty page is removed from the menu."}}</p>
+</fieldset>
+<fieldset class="admin-fieldset">
+<legend>{{t "Watermark"}}</legend>
+<label for="watermark_text">{{t "Text"}}</label>
+<input id="watermark_text" name="watermark_text" maxlength="80" value="{{.Body.WatermarkText}}" placeholder="{{.Body.WatermarkDefault}}">
+<div class="admin-row">
+<div><label for="watermark_position">{{t "Position"}}</label>
+<select id="watermark_position" name="watermark_position">{{range .Body.Positions}}<option value="{{.Value}}"{{if .Selected}} selected{{end}}>{{.Label}}</option>{{end}}</select></div>
+<div><label for="watermark_opacity">{{t "Opacity"}} <span class="admin-muted">{{t "(%)"}}</span></label>
+<input id="watermark_opacity" name="watermark_opacity" type="number" min="5" max="100" step="5" required value="{{.Body.Opacity}}"></div>
+</div>
+<p class="admin-help">{{t "Applied to photos published from now on with the graphorama command; photos already online keep their watermark. For a logo, use the --logo option of the command."}}</p>
+</fieldset>
+<fieldset class="admin-fieldset">
+<legend>{{t "Notifications"}}</legend>
+<label for="notify_email">{{t "Address for new orders"}} <span class="admin-muted">{{t "(optional)"}}</span></label>
+<input id="notify_email" name="notify_email" type="email" maxlength="254" autocomplete="email" value="{{.Body.NotifyEmail}}">
+<p class="admin-help">{{t "Notifications will be sent once online sales are open."}}</p>
+</fieldset>
+<div class="admin-actions"><button class="btn" type="submit">{{t "Save"}}</button></div>
+</form>
+{{end}}

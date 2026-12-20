@@ -2,6 +2,11 @@ package postgres
 
 import (
 	"context"
+	"errors"
+	"fmt"
+	"io/fs"
+	"regexp"
+	"strings"
 	"testing"
 
 	"github.com/jackc/pgx/v5"
@@ -86,6 +91,60 @@ func TestPostgres(t *testing.T) {
 			_ = pool.QueryRow(ctx, "INSERT INTO portfolios (slug, name) VALUES ('a', 'A') RETURNING id").Scan(&a)
 			_ = pool.QueryRow(ctx, "INSERT INTO portfolios (slug, name) VALUES ('b', 'B') RETURNING id").Scan(&b)
 			return APITokenRepository{Pool: pool}, a, b
+		})
+	})
+
+	t.Run("series and tags contract (F-32)", func(t *testing.T) {
+		contracttest.Taxonomy(t, func(t *testing.T) contracttest.GalleryRepos {
+			reset(t)
+			return contracttest.GalleryRepos{Portfolios: PortfolioRepository{Pool: pool}, Photos: PhotoRepository{Pool: pool},
+				Series: SeriesRepository{Pool: pool}, Tags: TagRepository{Pool: pool}, Products: ProductRepository{Pool: pool}}
+		})
+	})
+
+	t.Run("catalog contract (F-33)", func(t *testing.T) {
+		contracttest.Catalog(t, func(t *testing.T) contracttest.GalleryRepos {
+			reset(t)
+			return contracttest.GalleryRepos{Portfolios: PortfolioRepository{Pool: pool}, Photos: PhotoRepository{Pool: pool},
+				Series: SeriesRepository{Pool: pool}, Tags: TagRepository{Pool: pool}, Products: ProductRepository{Pool: pool}}
+		})
+	})
+
+	t.Run("orders contract (F-35)", func(t *testing.T) {
+		contracttest.Orders(t, func(t *testing.T) (contracttest.GalleryRepos, app.OrderRepository) {
+			reset(t)
+			return contracttest.GalleryRepos{Portfolios: PortfolioRepository{Pool: pool}, Photos: PhotoRepository{Pool: pool},
+				Series: SeriesRepository{Pool: pool}, Tags: TagRepository{Pool: pool}, Products: ProductRepository{Pool: pool}}, OrderRepository{Pool: pool}
+		})
+	})
+
+	t.Run("an ordered product cannot be deleted (F-33)", func(t *testing.T) {
+		reset(t)
+		ctx := context.Background()
+		var pid, photo, product string
+		err := pool.QueryRow(ctx, `WITH p AS (INSERT INTO portfolios (slug, name) VALUES ('cmd', 'P') RETURNING id),
+			ph AS (INSERT INTO photos (portfolio_id, source_hash, slug, title, width, height, web_key_prefix, status)
+				SELECT id, 'h', 'x', 'X', 10, 10, 'k', 'published' FROM p RETURNING id, portfolio_id),
+			pr AS (INSERT INTO products (portfolio_id, kind, label, price_cents) SELECT id, 'print', 'A3', 6500 FROM p RETURNING id)
+			SELECT ph.portfolio_id, ph.id, pr.id FROM ph, pr`).Scan(&pid, &photo, &product)
+		if err != nil {
+			t.Fatal(err)
+		}
+		if _, err := pool.Exec(ctx, `INSERT INTO orders (portfolio_id, number, photo_id, product_id, amount_cents, currency, payment_provider,
+			payment_ref, customer_name, customer_email, shipping_address) VALUES ($1, 1, $2, $3, 6500, 'EUR', 'stripe', 'cs_1', 'A', 'a@b.fr', '{}')`,
+			pid, photo, product); err != nil {
+			t.Fatal(err)
+		}
+		if err := (ProductRepository{Pool: pool}).Delete(ctx, domain.PortfolioID(pid), domain.ProductID(product)); !errors.Is(err, app.ErrProductHasOrders) {
+			t.Errorf("deletion of an ordered product: %v", err)
+		}
+	})
+
+	t.Run("accounts and sessions contract", func(t *testing.T) {
+		contracttest.Accounts(t, func(t *testing.T) contracttest.AccountRepos {
+			reset(t)
+			return contracttest.AccountRepos{Portfolios: PortfolioRepository{Pool: pool}, Users: UserRepository{Pool: pool},
+				Sessions: AdminSessionRepository{Pool: pool}, Throttle: LoginThrottle{Pool: pool}}
 		})
 	})
 
@@ -217,5 +276,86 @@ func TestMigrationPhotoSeries(t *testing.T) {
 	_ = conn.QueryRow(ctx, `SELECT count(*) FROM photo_series`).Scan(&count)
 	if slug != "in-the-series" || position != 7 || count != 1 {
 		t.Errorf("migrated membership: %s, rank %d, %d row(s)", slug, position, count)
+	}
+}
+
+// Migration 0007 numbers the orders already there, by portfolio and by date.
+func TestMigrationOrderNumbers(t *testing.T) {
+	pool := startPostgres(t)
+	ctx := context.Background()
+	conn, err := pool.Acquire(ctx)
+	if err != nil {
+		t.Fatal(err)
+	}
+	defer conn.Release()
+	exec := func(sql string, args ...any) {
+		t.Helper()
+		if _, err := conn.Exec(ctx, sql, args...); err != nil {
+			t.Fatal(err)
+		}
+	}
+	exec("CREATE SCHEMA avant_0007")
+	exec("SET search_path TO avant_0007")
+	defer conn.Exec(context.WithoutCancel(ctx), "SET search_path TO public") //nolint:errcheck
+	names, err := migrationFiles.ReadDir("migrations")
+	if err != nil {
+		t.Fatal(err)
+	}
+	for _, n := range names {
+		if n.Name() >= "0007" {
+			break
+		}
+		b, _ := migrationFiles.ReadFile("migrations/" + n.Name())
+		exec(string(b))
+	}
+	exec(`INSERT INTO portfolios (id, slug, name) VALUES ('00000000-0000-4000-8000-000000000001', 'p', 'P'), ('00000000-0000-4000-8000-000000000002', 'q', 'Q')`)
+	exec(`INSERT INTO photos (id, portfolio_id, source_hash, slug, title, width, height, web_key_prefix) VALUES
+		('00000000-0000-4000-8000-000000000011', '00000000-0000-4000-8000-000000000001', 'a', 'a', 'A', 10, 10, 'w/a'),
+		('00000000-0000-4000-8000-000000000012', '00000000-0000-4000-8000-000000000002', 'b', 'b', 'B', 10, 10, 'w/b')`)
+	exec(`INSERT INTO products (id, portfolio_id, kind, label, price_cents) VALUES
+		('00000000-0000-4000-8000-000000000021', '00000000-0000-4000-8000-000000000001', 'print', 'A3', 1),
+		('00000000-0000-4000-8000-000000000022', '00000000-0000-4000-8000-000000000002', 'print', 'A3', 1)`)
+	for i, c := range []struct{ p, ph, pr, at string }{
+		{"1", "11", "21", "2026-12-02"}, {"1", "11", "21", "2026-12-01"}, {"2", "12", "22", "2026-12-03"},
+	} {
+		exec(`INSERT INTO orders (portfolio_id, photo_id, product_id, amount_cents, currency, payment_provider, payment_ref,
+			customer_name, customer_email, shipping_address, created_at)
+			VALUES ('00000000-0000-4000-8000-00000000000`+c.p+`', '00000000-0000-4000-8000-0000000000`+c.ph+`',
+			'00000000-0000-4000-8000-0000000000`+c.pr+`', 1, 'EUR', 'stripe', $1, 'A', 'a@b.fr', '{}', $2)`, fmt.Sprint("cs_", i), c.at)
+	}
+	b, _ := migrationFiles.ReadFile("migrations/0007_order_tracking.sql")
+	exec(string(b))
+	rows, err := conn.Query(ctx, `SELECT portfolio_id::text, number, created_at::date::text FROM orders ORDER BY portfolio_id, number`)
+	if err != nil {
+		t.Fatal(err)
+	}
+	var got []string
+	for rows.Next() {
+		var p, d string
+		var n int
+		_ = rows.Scan(&p, &n, &d)
+		got = append(got, fmt.Sprintf("%s:%d:%s", p[len(p)-1:], n, d))
+	}
+	if want := "1:1:2026-12-01 1:2:2026-12-02 2:1:2026-12-03"; strings.Join(got, " ") != want {
+		t.Errorf("numbers: %v, want %s", got, want)
+	}
+}
+
+// Serverless databases (Scaleway) refuse temporary tables: a migration that needs one would only
+// fail when deploying.
+func TestMigrationsWithoutTemporaryTables(t *testing.T) {
+	names, err := fs.Glob(migrationFiles, "migrations/*.sql")
+	if err != nil || len(names) == 0 {
+		t.Fatalf("%d migrations, %v", len(names), err)
+	}
+	temporary := regexp.MustCompile(`(?i)create\s+(temp|temporary)\b`)
+	for _, name := range names {
+		b, err := migrationFiles.ReadFile(name)
+		if err != nil {
+			t.Fatal(err)
+		}
+		if temporary.Match(b) {
+			t.Errorf("%s creates a temporary table", name)
+		}
 	}
 }

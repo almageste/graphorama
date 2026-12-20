@@ -1,0 +1,59 @@
+{{define "content"}}
+<p class="admin-crumbs"><a class="admin-link" href="{{base}}/admin/photos">{{t "Photos"}}</a> / {{.Body.Title}}</p>
+<div class="admin-head">
+<h1 class="admin-title">{{.Body.Title}}</h1>
+{{if eq .Body.Status "published"}}<a class="admin-link admin-head__aside" href="{{.Body.PublicURL}}" target="_blank" rel="noopener">{{t "View on the site"}} ↗</a>{{end}}
+</div>
+<div class="admin-split">
+<figure class="admin-photo">
+{{if .Body.Image}}<img src="{{.Body.Image}}" alt="" width="{{.Body.Width}}" height="{{.Body.Height}}">{{end}}
+<figcaption class="admin-muted">{{.Body.Width}} × {{.Body.Height}} px{{with .Body.TakenAt}} · {{t "taken on %s" .}}{{end}}{{with .Body.Technical}}<br>{{.}}{{end}}{{if .Body.ForSale}}<br>{{t "Private print file available"}}{{end}}</figcaption>
+</figure>
+<form class="admin-form admin-form--wide" method="post" action="{{base}}/admin/photos/{{.Body.ID}}">
+<input type="hidden" name="csrf" value="{{.CSRF}}">
+<input type="hidden" name="revision" value="{{.Body.Revision}}">
+{{with .Body.Overwrite}}<div class="admin-overwrite" role="alert">
+<p><strong>{{t "Current values that would be replaced:"}}</strong></p>
+<dl class="admin-changes">{{range .}}<dt>{{.Field}}</dt><dd><span class="admin-changes__old">{{or .Current (t "(empty)")}}</span> → <span class="admin-changes__new">{{or .New (t "(empty)")}}</span></dd>{{end}}</dl>
+</div>{{end}}
+<label for="title">{{t "Title"}}</label>
+<input id="title" name="title" required maxlength="200" value="{{.Body.Title}}">
+<label for="caption">{{t "Caption"}} <span class="admin-muted">{{t "(Markdown)"}}</span></label>
+<textarea id="caption" name="caption" rows="5">{{.Body.CaptionMD}}</textarea>
+<label for="tags">{{t "Tags"}} <span class="admin-muted">{{t "(separated by commas; a new tag is created)"}}</span></label>
+<input id="tags" name="tags" value="{{.Body.Tags}}" autocomplete="off">{{with .Body.Suggestions}}
+<a class="admin-link admin-sugg__jump" href="#suggestions">{{tn "%d pending suggestion|%d pending suggestions" (len .Suggestions)}} ↓</a>{{end}}
+<fieldset class="admin-fieldset">
+<legend>{{t "Series"}}</legend>
+{{range .Body.Series}}<label class="admin-check"><input type="checkbox" name="series" value="{{.Slug}}"{{if .Checked}} checked{{end}}> {{.Title}}</label>{{else}}<p class="admin-muted">{{t "No series yet."}}</p>{{end}}
+</fieldset>
+<fieldset class="admin-fieldset">
+<legend>{{t "Visibility"}}</legend>
+{{range .Body.StatusList}}<label class="admin-check"><input type="radio" name="status" value="{{.Key}}"{{if .Active}} checked{{end}}> {{.Label}}</label>{{end}}
+<label class="admin-check"><input type="checkbox" name="featured" value="1"{{if .Body.Featured}} checked{{end}}> {{t "Feature on the home page"}}</label>
+</fieldset>
+{{if .Body.Products}}<fieldset class="admin-fieldset">
+<legend>{{t "Products on offer"}}</legend>
+<input type="hidden" name="products_shown" value="1">
+{{if .Body.ForSale}}{{range .Body.Products}}<label class="admin-check"><input type="checkbox" name="products" value="{{.ID}}"{{if .Checked}} checked{{end}}> {{.Label}} <span class="admin-muted">· {{.Price}}{{if not .Active}} · {{t "withdrawn from sale"}}{{end}}</span></label>{{end}}
+{{else}}<p class="admin-muted">{{t "No print file for this photo. To put it on sale, publish it again with products from the command line:"}} <code>graphorama push</code></p>
+{{range .Body.Products}}{{if .Checked}}<input type="hidden" name="products" value="{{.ID}}">{{end}}{{end}}{{end}}
+</fieldset>{{end}}
+<label for="position">{{t "Rank"}} <span class="admin-muted">{{t "(manual order outside series; lower = higher up)"}}</span></label>
+<input id="position" name="position" type="number" min="0" max="1000000" step="1" value="{{.Body.Position}}">
+<div class="admin-actions">
+<button class="btn" type="submit">{{if .Body.Overwrite}}{{t "Replace and save"}}{{else}}{{t "Save"}}{{end}}</button>{{if .Body.Overwrite}}
+<a class="admin-link" href="{{base}}/admin/photos/{{.Body.ID}}">{{t "Discard my changes"}}</a>{{end}}
+<a class="admin-link admin-link--danger" href="{{base}}/admin/photos/{{.Body.ID}}/delete">{{t "Delete the photo"}}</a>
+</div>
+</form>
+</div>
+{{with .Body.Suggestions}}
+<section class="admin-card admin-sugg" id="suggestions">
+<h2 class="admin-subtitle">{{t "Tags suggested by AI, pending"}}</h2>
+<p class="admin-help">{{t "Not visible on the site until they are accepted."}}</p>
+{{template "suggestion-group" .}}
+</section>
+<datalist id="vocabulary">{{range $.Body.Vocabulary}}<option value="{{.}}">{{end}}</datalist>
+{{end}}
+{{end}}

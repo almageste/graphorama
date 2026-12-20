@@ -137,7 +137,7 @@ func startGallery(t *testing.T) galleryServer {
 		Images: pub, PublicFiles: pub, PrivateFiles: priv, Markdown: markdown.New(), PublicBaseURL: srv.URL,
 		Uploads: map[string]web.UploadReceiver{"web": pub, "print": priv},
 		API: &web.API{
-			Authenticate: app.AuthenticateAPIToken{Tokens: tokens},
+			Authenticate: app.AuthenticateAPIToken{Tokens: tokens, Clock: clock},
 			Presign:      app.PresignUpload{Web: pub, Print: priv, IDs: ids, Photos: gallery.Photos},
 			Publish:      app.PublishPhoto{Gallery: gallery, Products: g.Products, WebFiles: pub, PrintFiles: priv, IDs: ids, Clock: clock},
 			List:         app.ListPhotos{Gallery: gallery},
@@ -405,5 +405,69 @@ func TestWarnsAboutSharedConfigFile(t *testing.T) {
 	warnIfShared(&out, filepath.Join(t.TempDir(), "absent"))
 	if out.Len() != 0 {
 		t.Errorf("needless warning: %q", out.String())
+	}
+}
+
+// F-31: a push does not replace what was changed in the admin since the last push without saying
+// so. The changes are listed before the files are sent; y confirms, and without a terminal
+// --overwrite is needed.
+func TestPushOverwriteConfirmation(t *testing.T) {
+	s := startGallery(t)
+	dir := t.TempDir()
+	lac := filepath.Join(dir, "lac.jpg")
+	if err := os.WriteFile(lac, plainJPEG(t, 1500, 1000, 100), 0o644); err != nil {
+		t.Fatal(err)
+	}
+	if err := os.WriteFile(filepath.Join(dir, "lac.yaml"), []byte("id: lac\ntitle: Lac gelé\ntags: [Eau]\n"), 0o644); err != nil {
+		t.Fatal(err)
+	}
+	if out, err := cli(t, s, nil, "", "push", "--no-ai", lac); err != nil {
+		t.Fatalf("%v\n%s", err, out)
+	}
+	// Two pushes in a row: no question.
+	if out, err := cli(t, s, nil, "", "push", "--no-ai", lac); err != nil || strings.Contains(out, "⚠") {
+		t.Fatalf("second push: %v\n%s", err, out)
+	}
+	// The admin corrects the title.
+	ctx := context.Background()
+	p, err := s.gallery.Photos.FindBySourceHash(ctx, "p1", "id:lac")
+	if err != nil {
+		t.Fatal(err)
+	}
+	title, rev := "Lac de Gaube", p.Revision
+	update := app.UpdatePhoto{Gallery: app.Gallery{Photos: s.gallery.Photos, Series: s.gallery.Series, Tags: s.gallery.Tags},
+		IDs: &memory.IDGenerator{}, Clock: system.Clock{}}
+	if _, err := update.Execute(ctx, "p1", p.ID, app.PhotoPatch{Title: &title, IfRevision: &rev}); err != nil {
+		t.Fatal(err)
+	}
+	files := countFiles(t, s.webDir)
+	titleOf := func() string {
+		p, _ := s.gallery.Photos.FindBySourceHash(ctx, "p1", "id:lac")
+		return p.Title
+	}
+
+	for _, c := range []struct{ name, stdin, want string }{
+		{"without terminal", "", "--overwrite"},
+		{"refused", "n\n", "changes made in the admin are kept"},
+	} {
+		out, err := cli(t, s, nil, c.stdin, "push", "--no-ai", lac)
+		if err == nil || !strings.Contains(out, "Title: “Lac de Gaube” → “Lac gelé”") || !strings.Contains(out, c.want) {
+			t.Errorf("%s: %v\n%s", c.name, err, out)
+		}
+		if titleOf() != "Lac de Gaube" || countFiles(t, s.webDir) != files {
+			t.Errorf("%s: title %q, files sent despite the refusal", c.name, titleOf())
+		}
+	}
+	if out, err := cli(t, s, nil, "y\n", "push", "--no-ai", lac); err != nil || titleOf() != "Lac gelé" {
+		t.Errorf("confirmation: %v\n%s", err, out)
+	}
+	// Another edit in the admin, then --overwrite without a question.
+	p, _ = s.gallery.Photos.FindBySourceHash(ctx, "p1", "id:lac")
+	rev = p.Revision
+	if _, err := update.Execute(ctx, "p1", p.ID, app.PhotoPatch{Title: &title, IfRevision: &rev}); err != nil {
+		t.Fatal(err)
+	}
+	if out, err := cli(t, s, nil, "", "push", "--no-ai", "--overwrite", lac); err != nil || strings.Contains(out, "⚠") || titleOf() != "Lac gelé" {
+		t.Errorf("--overwrite: %v\n%s", err, out)
 	}
 }

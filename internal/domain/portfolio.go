@@ -40,7 +40,7 @@ const (
 	PhotoFullscreen PhotoLayout = "fullscreen"
 )
 
-// PortfolioSettings groups the texts and the appearance of a portfolio (F-08, F-61, F-62).
+// PortfolioSettings groups the texts and the appearance of a portfolio (F-08, F-34, F-61, F-62).
 type PortfolioSettings struct {
 	Tagline       string        `json:"tagline,omitempty"`
 	AboutMD       string        `json:"about_md,omitempty"`
@@ -48,7 +48,16 @@ type PortfolioSettings struct {
 	GalleryLayout GalleryLayout `json:"gallery_layout,omitempty"`
 	PhotoLayout   PhotoLayout   `json:"photo_layout,omitempty"`
 	Watermark     Watermark     `json:"watermark,omitzero"`
-	// Locale is the language of the interface: gallery and administration (F-55).
+	// Theme is the name of the chosen theme (folder themes/<name>); empty: default theme (F-62).
+	Theme string `json:"theme,omitempty"`
+	// Tokens overrides design tokens of the theme: CSS variable name → value (“#rrggbb” color or
+	// font key declared by the theme) (F-62).
+	Tokens map[string]string `json:"tokens,omitempty"`
+	// CustomCSS is the custom CSS, already sanitized (S-10), served after the theme.
+	CustomCSS string `json:"custom_css,omitempty"`
+	// NotifyEmail receives the new order notifications (F-34).
+	NotifyEmail string `json:"notify_email,omitempty"`
+	// Locale is the language of the interface: gallery, administration and emails (F-55).
 	Locale Locale `json:"locale,omitempty"`
 }
 

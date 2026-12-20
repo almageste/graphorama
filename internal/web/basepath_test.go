@@ -123,3 +123,46 @@ func TestBasePathOutsidePrefix(t *testing.T) {
 		}
 	}
 }
+
+func TestBasePathAdmin(t *testing.T) {
+	f := newAdminFixture(t, atBase)
+	f.seedPhotos(t)
+	b := f.browser(t, "alpha.test")
+	if rec := b.do("GET", testBase+"/admin/photos", nil); rec.Code != http.StatusSeeOther || rec.Header().Get("Location") != testBase+"/admin/login" {
+		t.Fatalf("access without a session: %d %q", rec.Code, rec.Header().Get("Location"))
+	}
+	if rec := b.do("POST", testBase+"/admin/login", url.Values{"email": {"alex@example.com"}, "password": {f.admin.Password}}); rec.Code != http.StatusSeeOther || rec.Header().Get("Location") != testBase+"/admin/login/code" {
+		t.Fatalf("password: %d %q", rec.Code, rec.Header().Get("Location"))
+	}
+	rec := b.do("POST", testBase+"/admin/login/code", url.Values{"code": {f.code(t)}})
+	if rec.Code != http.StatusSeeOther || rec.Header().Get("Location") != testBase+"/admin" || b.cookie == nil || b.cookie.Path != testBase {
+		t.Fatalf("code: %d %q %+v", rec.Code, rec.Header().Get("Location"), b.cookie)
+	}
+	seen := crawl(t, func(p string) *httptest.ResponseRecorder {
+		// Only follow the admin: the public site has its own test.
+		if !strings.HasPrefix(p, testBase+"/admin") || strings.HasPrefix(p, testBase+"/admin/logout") {
+			return httptest.NewRecorder()
+		}
+		return b.do("GET", p, nil)
+	}, testBase+"/admin")
+	for _, want := range []string{testBase + "/admin/photos", testBase + "/admin/series", testBase + "/admin/tags", testBase + "/admin/settings", testBase + "/admin/tokens"} {
+		if !seen[want] {
+			t.Errorf("%s was not reached (%d pages seen)", want, len(seen))
+		}
+	}
+	// Main address shown in the settings: that of the gallery, subfolder included.
+	if body := b.do("GET", testBase+"/admin/settings", nil).Body.String(); !strings.Contains(body, "actuellement http://alpha.test/gallery)") {
+		t.Errorf("missing main address:\n%s", body)
+	}
+}
+
+func TestBasePathSessionCookieName(t *testing.T) {
+	for _, tc := range []struct {
+		base, want string
+	}{{"", "__Host-graphorama_admin"}, {testBase, "__Secure-graphorama_admin"}} {
+		s := &server{opts: Options{HTTPS: true, BasePath: tc.base}}
+		if got := s.sessionCookie(); got != tc.want {
+			t.Errorf("base %q: %q, want %q", tc.base, got, tc.want)
+		}
+	}
+}

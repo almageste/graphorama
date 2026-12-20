@@ -42,12 +42,13 @@ func TestOverrides(t *testing.T) {
 	vars["MIGRATE_ON_START"] = "false"
 	vars["DEMO_CONTENT"] = "true"
 	vars["DEMO_DIR"] = "/demo"
+	vars["BEHIND_PROXY"] = "true"
 	vars["DEFAULT_PORTFOLIO_HOSTNAMES"] = " photos.example.com , ,www.example.com"
 	c, err := Load(env(vars))
 	if err != nil {
 		t.Fatal(err)
 	}
-	if c.Port != 8080 || c.PublicBaseURL != "https://photos.example.com" || c.MigrateOnStart || !c.DemoContent || c.DemoDir != "/demo" {
+	if c.Port != 8080 || c.PublicBaseURL != "https://photos.example.com" || c.MigrateOnStart || !c.DemoContent || c.DemoDir != "/demo" || !c.BehindProxy {
 		t.Errorf("overrides ignored: %+v", c)
 	}
 	if got := strings.Join(c.DefaultPortfolio.Hostnames, "|"); got != "photos.example.com|www.example.com" {
@@ -65,11 +66,11 @@ func TestEmptyValueMeansUnset(t *testing.T) {
 }
 
 func TestErrorsAreCollected(t *testing.T) {
-	_, err := Load(env(map[string]string{"PORT": "abc", "FILE_SIGNING_SECRET": "court"}))
+	_, err := Load(env(map[string]string{"PORT": "abc", "FILE_SIGNING_SECRET": "court", "BEHIND_PROXY": "maybe"}))
 	if err == nil {
 		t.Fatal("error expected")
 	}
-	for _, want := range []string{"DATABASE_URL", "PORT", "FILE_SIGNING_SECRET"} {
+	for _, want := range []string{"DATABASE_URL", "PORT", "FILE_SIGNING_SECRET", "BEHIND_PROXY"} {
 		if !strings.Contains(err.Error(), want) {
 			t.Errorf("the message should mention %s: %v", want, err)
 		}

@@ -115,6 +115,11 @@ func (c *GalleryClient) Publish(ctx context.Context, in app.PhotoInput) (app.Rem
 	return rp, res.Created, nil
 }
 
+func (c *GalleryClient) Conflicts(ctx context.Context, in app.PhotoInput) ([]app.FieldChange, error) {
+	return app.PublishPhoto{Gallery: c.gallery(), Products: c.Gallery.Products, IDs: c.IDs, Clock: c.Clock}.
+		Conflicts(ctx, c.Portfolio_.ID, in)
+}
+
 func (c *GalleryClient) ListPhotos(ctx context.Context) ([]app.RemotePhoto, error) {
 	list, err := app.ListPhotos{Gallery: c.gallery()}.Execute(ctx, c.Portfolio_.ID)
 	if err != nil {

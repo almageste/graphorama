@@ -1,0 +1,18 @@
+{{define "content"}}
+<p class="admin-crumbs"><a class="admin-link" href="{{base}}/admin/products">{{t "Products"}}</a> / {{.Body.Label}}</p>
+<h1 class="admin-title">{{.Body.Label}}</h1>
+<p class="admin-help">{{tn "Offered on %d photo.|Offered on %d photos." .Body.Photos}} {{t "A price change applies to the site right away."}}</p>
+<form class="admin-form admin-form--wide" method="post" action="{{base}}/admin/products/{{.Body.ID}}">
+<input type="hidden" name="csrf" value="{{.CSRF}}">
+{{template "product-fields" .Body}}
+<div class="admin-actions"><button class="btn" type="submit">{{t "Save"}}</button></div>
+</form>
+<section class="admin-card admin-card--danger">
+<h2 class="admin-subtitle">{{t "Delete"}}</h2>
+<p class="admin-help">{{t "The product disappears from the catalog and from every photo. A product that has been ordered cannot be deleted: withdraw it from sale."}}</p>
+<form method="post" action="{{base}}/admin/products/{{.Body.ID}}/delete">
+<input type="hidden" name="csrf" value="{{.CSRF}}">
+<button class="btn btn--small btn--secondary btn--danger-text" type="submit">{{t "Delete “%s”" .Body.Label}}</button>
+</form>
+</section>
+{{end}}

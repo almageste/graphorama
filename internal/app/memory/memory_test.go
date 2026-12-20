@@ -30,6 +30,15 @@ func TestContracts(t *testing.T) {
 			return memory.NewAPITokenRepository(), "a", "b"
 		})
 	})
+	t.Run("Accounts", func(t *testing.T) {
+		contracttest.Accounts(t, func(*testing.T) contracttest.AccountRepos {
+			sessions := memory.NewAdminSessionRepository()
+			users := memory.NewUserRepository()
+			users.Sessions = sessions
+			return contracttest.AccountRepos{Portfolios: &memory.PortfolioRepository{}, Users: users, Sessions: sessions, Throttle: memory.NewLoginThrottle()}
+		})
+	})
+	t.Run("PasswordHasher", func(t *testing.T) { contracttest.PasswordHasher(t, memory.PasswordHasher{}) })
 }
 
 func TestGalleryContract(t *testing.T) {
@@ -80,5 +89,26 @@ func TestTagSuggesterContract(t *testing.T) {
 			}
 		}
 		return f
+	})
+}
+
+func TestTaxonomyContract(t *testing.T) {
+	contracttest.Taxonomy(t, func(*testing.T) contracttest.GalleryRepos {
+		g := memory.NewGallery()
+		return contracttest.GalleryRepos{Portfolios: &memory.PortfolioRepository{}, Photos: g.Photos, Series: g.Series, Tags: g.Tags, Products: g.Products}
+	})
+}
+
+func TestCatalogContract(t *testing.T) {
+	contracttest.Catalog(t, func(*testing.T) contracttest.GalleryRepos {
+		g := memory.NewGallery()
+		return contracttest.GalleryRepos{Portfolios: &memory.PortfolioRepository{}, Photos: g.Photos, Series: g.Series, Tags: g.Tags, Products: g.Products}
+	})
+}
+
+func TestOrdersContract(t *testing.T) {
+	contracttest.Orders(t, func(*testing.T) (contracttest.GalleryRepos, app.OrderRepository) {
+		g := memory.NewGallery()
+		return contracttest.GalleryRepos{Portfolios: &memory.PortfolioRepository{}, Photos: g.Photos, Series: g.Series, Tags: g.Tags, Products: g.Products}, g.Orders
 	})
 }

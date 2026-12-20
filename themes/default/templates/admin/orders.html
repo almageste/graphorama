@@ -1,0 +1,29 @@
+{{define "content"}}
+<div class="admin-head">
+<h1 class="admin-title">{{t "Orders"}}</h1>
+<p class="admin-head__aside">{{with .Body.ToProcess}}{{tn "%d order to send to the lab|%d orders to send to the lab" .}}{{else}}{{t "Nothing to send to the lab"}}{{end}}</p>
+</div>
+<nav class="admin-tabs" aria-label="{{t "Filter by status"}}">{{range .Body.Filters}}
+<a class="admin-tab{{if .Active}} is-active{{end}}" href="{{base}}/admin/orders{{with .Key}}?status={{.}}{{end}}"{{if .Active}} aria-current="page"{{end}}>{{.Label}} <span class="admin-tab__count">{{.Count}}</span></a>{{end}}
+</nav>
+{{if .Body.Orders}}
+<div class="admin-table-wrap">
+<table class="admin-table">
+<thead><tr><th scope="col">{{t "No."}}</th><th scope="col">{{t "Photo"}}</th><th scope="col">{{t "Product"}}</th><th scope="col">{{t "Customer"}}</th><th scope="col" class="admin-num">{{t "Amount"}}</th><th scope="col">{{t "Date"}}</th><th scope="col">{{t "Status"}}</th></tr></thead>
+<tbody>{{range .Body.Orders}}
+<tr>
+<td class="admin-num"><a class="admin-table__title" href="{{base}}/admin/orders/{{.ID}}">{{.Ref}}</a></td>
+<td><span class="admin-order__photo">{{if .Thumb}}<img src="{{.Thumb}}" alt="" width="56" height="40" loading="lazy">{{end}}{{.PhotoTitle}}</span></td>
+<td>{{.Product}}{{if gt .Quantity 1}} × {{.Quantity}}{{end}}</td>
+<td>{{.Customer}}</td>
+<td class="admin-num">{{.Amount}}</td>
+<td class="admin-muted admin-nowrap">{{.Date}}</td>
+<td><span class="chip chip--{{.Chip}}">{{.StatusLabel}}</span></td>
+</tr>{{end}}
+</tbody>
+</table>
+</div>
+{{else}}
+<p class="admin-help">{{t "No orders here. Orders paid online will arrive once sales are open."}}</p>
+{{end}}
+{{end}}

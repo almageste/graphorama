@@ -23,6 +23,12 @@ type Deps struct {
 	Files      app.PublicFileStore
 	IDs        app.IDGenerator
 	Clock      app.Clock
+	// PrintFiles, if set, receives a dummy print file for each photo for sale: the admin can then
+	// change its products (F-33).
+	PrintFiles app.PrivateFileStore
+	// Orders, if set, receives a few made-up orders to show order tracking (F-35) before sales
+	// open.
+	Orders app.OrderRepository
 }
 
 // PhotoCount is the number of demo photos.
@@ -214,12 +220,15 @@ func seedContent(ctx context.Context, d Deps, p domain.Portfolio, c content) (bo
 	}
 
 	var productIDs []domain.ProductID
+	var prices []int
+	var forSale []domain.PhotoID
 	for _, pr := range c.products {
 		prod := domain.Product{ID: domain.ProductID(d.IDs.NewID()), PortfolioID: p.ID, Kind: pr.kind, Label: pr.label, Provider: "manual", PriceCents: pr.price, Currency: "EUR", Active: true}
 		if err := d.Products.Save(ctx, prod); err != nil {
 			return false, err
 		}
 		productIDs = append(productIDs, prod.ID)
+		prices = append(prices, prod.PriceCents)
 	}
 
 	tagIDs := map[string]domain.TagID{}
@@ -243,12 +252,21 @@ func seedContent(ctx context.Context, d Deps, p domain.Portfolio, c content) (bo
 		if photo, err = domain.NewPhoto(photo); err != nil {
 			return false, fmt.Errorf("photo %s: %w", s.slug, err)
 		}
+		var largest []byte
 		for _, w := range photo.WebSizes() {
 			body, err := s.render(w, photo.HeightFor(w))
 			if err != nil {
 				return false, fmt.Errorf("photo %s: %w", s.slug, err)
 			}
 			if err := d.Files.Put(ctx, domain.WebKey(prefix, w), body, app.PutOptions{ContentType: "image/jpeg", CacheControl: "public, max-age=31536000, immutable"}); err != nil {
+				return false, err
+			}
+			largest = body
+		}
+		if s.forSale && d.PrintFiles != nil && len(productIDs) > 0 {
+			// Demo: the largest web size stands in for the print file.
+			photo.PrintKey = fmt.Sprintf("%s/%s/print.jpg", p.ID, id)
+			if err := d.PrintFiles.Put(ctx, photo.PrintKey, largest, app.PutOptions{ContentType: "image/jpeg"}); err != nil {
 				return false, err
 			}
 		}
@@ -277,7 +295,59 @@ func seedContent(ctx context.Context, d Deps, p domain.Portfolio, c content) (bo
 			if err := d.Photos.SetProducts(ctx, p.ID, id, productIDs); err != nil {
 				return false, err
 			}
+			forSale = append(forSale, id)
+		}
+	}
+	if d.Orders != nil {
+		if err := d.seedOrders(ctx, p, forSale, productIDs, prices); err != nil {
+			return false, err
 		}
 	}
 	return true, nil
+}
+
+// demoOrders are made-up orders: customer, status, age in days.
+var demoOrders = []struct {
+	name, city, postal string
+	status             domain.OrderStatus
+	daysAgo            int
+}{
+	{"Lou P.", "Nantes", "44000", domain.OrderCancelled, 30},
+	{"Sami K.", "Lyon", "69003", domain.OrderShipped, 25},
+	{"Association Cap Nord", "Brest", "29200", domain.OrderShipped, 17},
+	{"Jules M.", "Lille", "59000", domain.OrderSentToLab, 10},
+	{"Camille R.", "Rennes", "35000", domain.OrderPaid, 7},
+}
+
+func (d Deps) seedOrders(ctx context.Context, p domain.Portfolio, photos []domain.PhotoID, products []domain.ProductID, prices []int) error {
+	if len(photos) == 0 || len(products) == 0 {
+		return nil
+	}
+	now := d.Clock.Now().UTC()
+	for i, c := range demoOrders {
+		created := now.Add(-time.Duration(c.daysAgo) * 24 * time.Hour)
+		o := domain.Order{ID: domain.OrderID(d.IDs.NewID()), PortfolioID: p.ID, PhotoID: photos[i%len(photos)], ProductID: products[i%len(products)],
+			Quantity: 1 + i%2, Currency: "EUR", Status: domain.OrderPaid, PaymentProvider: "demo", PaymentRef: fmt.Sprintf("demo-%s-%d", p.ID, i),
+			CustomerName: c.name, CustomerEmail: "client@example.com", CreatedAt: created,
+			Shipping: domain.Address{Name: c.name, Line1: "1 Example Street", PostalCode: c.postal, City: c.city, Country: "France"}}
+		o.AmountCents = prices[i%len(prices)] * o.Quantity
+		var err error
+		switch c.status {
+		case domain.OrderSentToLab:
+			o, err = o.MoveTo(domain.OrderSentToLab, created.Add(20*time.Hour))
+		case domain.OrderShipped:
+			if o, err = o.MoveTo(domain.OrderSentToLab, created.Add(20*time.Hour)); err == nil {
+				o, err = o.MoveTo(domain.OrderShipped, created.Add(5*24*time.Hour))
+			}
+		case domain.OrderCancelled:
+			o, err = o.MoveTo(domain.OrderCancelled, created.Add(2*time.Hour))
+		}
+		if err != nil {
+			return err
+		}
+		if _, err := d.Orders.Create(ctx, o); err != nil {
+			return fmt.Errorf("demo order: %w", err)
+		}
+	}
+	return nil
 }

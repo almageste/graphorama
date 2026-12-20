@@ -66,7 +66,18 @@ type PushOptions struct {
 	// Replace allows replacing the image of an existing photo (same id) with one that seems to be
 	// another photo: other shooting date or other proportions (F-24).
 	Replace bool
+	// Overwrite replaces, without asking, the values changed in the admin since the last push
+	// (F-31). Otherwise ConfirmOverwrite, if given, shows these changes and asks for confirmation;
+	// without it, the push is refused.
+	Overwrite        bool
+	ConfirmOverwrite ConfirmFunc
 }
+
+// ConfirmFunc presents the values a push would replace and returns the decision.
+type ConfirmFunc func(photo string, changes []FieldChange) (bool, error)
+
+// ErrOverwriteDeclined: the user refused to replace the changes made elsewhere.
+var ErrOverwriteDeclined = errors.New("push cancelled: the changes made in the admin are kept")
 
 // ReviewFunc presents the suggestions to the user; current are the tags already planned.
 type ReviewFunc func(s Suggestions, current []string) (accepted []string, err error)
@@ -225,6 +236,38 @@ func (uc PushPhoto) Execute(ctx context.Context, portfolio RemotePortfolio, src 
 	// refused without sending anything (F-24).
 	digest := sourceDigest(src.Data)
 	identity := SourceHashOf(src.Spec.ID, src.Data)
+	status := domain.PhotoStatus("")
+	if src.Spec.Hidden {
+		status = domain.PhotoHidden
+	}
+	in := PhotoInput{
+		SourceHash: identity, SourceDigest: digest, Replace: opts.Replace, Overwrite: opts.Overwrite, Slug: src.Spec.Slug,
+		Title: titleOf(src.Spec.Title, src.Name), CaptionMD: src.Spec.CaptionMD,
+		TakenAt: meta.TakenAt, Technical: meta.Technical, Width: r.Width, Height: r.Height,
+		Tags: tags, Series: src.Spec.Series, Products: src.Spec.Products,
+		Featured: src.Spec.Featured, Status: status,
+	}
+	// What was changed in the admin since the last push is only replaced after confirmation, before
+	// sending any file (F-31).
+	if !in.Overwrite {
+		changes, err := uc.Client.Conflicts(ctx, in)
+		if err != nil {
+			return res, fmt.Errorf("check before sending: %w", err)
+		}
+		if len(changes) > 0 {
+			if opts.ConfirmOverwrite == nil {
+				return res, &OverwriteError{Photo: in.Title, Changes: changes}
+			}
+			ok, err := opts.ConfirmOverwrite(in.Title, changes)
+			if err != nil {
+				return res, err
+			}
+			if !ok {
+				return res, ErrOverwriteDeclined
+			}
+			in.Overwrite = true
+		}
+	}
 	plan, err := uc.Client.Presign(ctx, UploadRequest{Widths: widths, Print: forSale, Replace: opts.Replace,
 		Image: &ImageIdentity{SourceHash: identity, Digest: digest, TakenAt: meta.TakenAt, Width: r.Width, Height: r.Height}})
 	if err != nil {
@@ -261,18 +304,7 @@ func (uc PushPhoto) Execute(ctx context.Context, portfolio RemotePortfolio, src 
 		return res, fmt.Errorf("sending the files: %w", err)
 	}
 
-	status := domain.PhotoStatus("")
-	if src.Spec.Hidden {
-		status = domain.PhotoHidden
-	}
-	in := PhotoInput{
-		SourceHash: identity, SourceDigest: digest, Replace: opts.Replace, Slug: src.Spec.Slug,
-		Title: titleOf(src.Spec.Title, src.Name), CaptionMD: src.Spec.CaptionMD,
-		TakenAt: meta.TakenAt, Technical: meta.Technical, Width: r.Width, Height: r.Height,
-		WebKeyPrefix: plan.WebKeyPrefix, PrintKey: plan.PrintKey,
-		Tags: tags, Series: src.Spec.Series, Products: src.Spec.Products,
-		Featured: src.Spec.Featured, Status: status,
-	}
+	in.WebKeyPrefix, in.PrintKey = plan.WebKeyPrefix, plan.PrintKey
 	res.Photo, res.Created, err = uc.Client.Publish(ctx, in)
 	if err != nil {
 		return res, fmt.Errorf("publication: %w", err)

@@ -6,7 +6,7 @@ import (
 )
 
 func TestCheckText(t *testing.T) {
-	for _, s := range []string{"", "Lac d'automne", "Été à Annecy — 2026", "日本の湖", "שלום", "مرحبا"} {
+	for _, s := range []string{"", "Lac d'automne", "Été à Annecy — 2026", "日本の湖", "שלום", "مرحبا", "👩\u200d🔬", "می\u200cخواهم"} {
 		if err := CheckText(s, false); err != nil {
 			t.Errorf("%q refused: %v", s, err)
 		}
@@ -23,6 +23,9 @@ func TestCheckText(t *testing.T) {
 		"bidirectional isolate": "\u2066Lac\u2069",
 		"invalid UTF-8":         "Lac\xff",
 		"line break in a title": "Lac\nd'automne",
+		"zero-width space":      "a\u200bb",
+		"left-to-right mark":    "a\u200fb",
+		"byte order mark":       "\ufeffLac",
 	} {
 		if err := CheckText(s, false); !errors.Is(err, ErrInvalidText) {
 			t.Errorf("%s: %v, want ErrInvalidText", name, err)

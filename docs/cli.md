@@ -35,6 +35,7 @@ graphorama push darktable_exported/          # every image of a folder
 graphorama push --hidden P1010234.jpg        # published as hidden
 graphorama push --logo logo.png P1010234.jpg # image watermark instead of the text
 graphorama push --replace P1010234.jpg       # replaces the image of an existing photo, see below
+graphorama push --overwrite P1010234.jpg     # replaces changes made in the admin without asking
 ```
 
 For each file (JPEG, 8 or 16-bit TIFF, PNG, **in sRGB**), the command:
@@ -56,6 +57,19 @@ If the `id` already designates a photo with a different **shooting date** or dif
 ```
 
 Fix the `id`, or run again with `--replace` if you really want to replace the image (a portrait crop, for example).
+
+### Changes made in the admin
+
+The CLI and the admin change the same photo, and neither has priority. If the photo was changed in the admin since your last push, and the new push would replace those changes (title, caption, tags, series, products, featured, visibility), the command lists them before sending any file and asks for confirmation:
+
+```
+  ⚠ “Frozen lake” was changed in the admin since the last push. This push would replace:
+    Title: “Lake Gaube” → “Frozen lake”
+    Tags: “Water, Mountain” → “Water, Winter”
+  Replace these values? [y/N]
+```
+
+Answer `y` to replace, or copy these values into the description file and run again. Without a terminal (script, scheduled task), nothing is replaced: run again with `--overwrite`. A push that changes nothing of what was changed in the admin goes through without a question. In the admin, the warning is the same if a CLI push took place while the page was open.
 
 ### Color profiles
 

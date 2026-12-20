@@ -134,7 +134,7 @@ func TestAPITokens(t *testing.T) {
 	if err != nil || tk.Label != "CLI" || tk.Hash == secret || !domain.LooksLikeAPIToken(secret) {
 		t.Fatalf("%+v %q %v", tk, secret, err)
 	}
-	auth := app.AuthenticateAPIToken{Tokens: tokens}
+	auth := app.AuthenticateAPIToken{Tokens: tokens, Clock: clock}
 	if pid, err := auth.Execute(ctx, secret); err != nil || pid != "p1" {
 		t.Errorf("authentication: %s %v", pid, err)
 	}

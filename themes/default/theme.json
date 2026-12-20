@@ -1,0 +1,21 @@
+{
+  "name": "Light gallery",
+  "colors": [
+    {"token": "--color-accent", "label": "Accent (active dot, recommended print)", "default": "#d7372b"},
+    {"token": "--color-background", "label": "Background (paper)", "default": "#fafaf7"},
+    {"token": "--color-text", "label": "Text (ink)", "default": "#16161a"}
+  ],
+  "contrast": [["--color-text", "--color-background"]],
+  "fonts": [
+    {"token": "--font-headings", "label": "Heading font", "default": "instrument-serif"},
+    {"token": "--font-body", "label": "Body font", "default": "instrument-sans"}
+  ],
+  "font_choices": [
+    {"key": "instrument-serif", "label": "Instrument Serif (thin serif)", "stack": "\"Instrument Serif\", Georgia, \"Times New Roman\", serif"},
+    {"key": "instrument-sans", "label": "Instrument Sans (sans serif)", "stack": "\"Instrument Sans\", system-ui, -apple-system, \"Segoe UI\", Roboto, sans-serif"},
+    {"key": "georgia", "label": "Georgia (classic serif)", "stack": "Georgia, \"Times New Roman\", serif"},
+    {"key": "system", "label": "System font", "stack": "system-ui, -apple-system, \"Segoe UI\", Roboto, sans-serif"},
+    {"key": "humanist", "label": "Humanist (Gill Sans, Seravek)", "stack": "\"Gill Sans\", \"Gill Sans MT\", Seravek, \"Trebuchet MS\", sans-serif"},
+    {"key": "monospace", "label": "Monospace (typewriter)", "stack": "ui-monospace, \"SF Mono\", Menlo, Consolas, monospace"}
+  ]
+}

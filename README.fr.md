@@ -18,13 +18,14 @@
 ## Ce que fait Graphorama
 
 - une galerie publique : accueil, séries, fiche photo avec les données de prise de vue et les formats en vente, filtre par tags cumulables, navigation au clavier ;
-- une galerie en français ou en anglais, au choix de chaque portfolio ;
+- une galerie et une administration en français ou en anglais, au choix de chaque portfolio ;
 - un thème par défaut sobre et accessible, en grille ou en mosaïque, avec une fiche photo plein écran et le mode sombre ;
 - une apparence modifiable sans toucher au code : couleurs, polices et espacements sont des variables CSS, à surcharger dans un dossier de thème ;
 - des pages « À propos » et « Contact », des aperçus de partage pour les réseaux sociaux, un flux Atom et un sitemap ;
 - une commande `graphorama` pour publier depuis votre ordinateur : tailles web, filigrane, suppression des métadonnées et des coordonnées GPS, publication immédiate, archivage des originaux ([mode d'emploi](docs/fr/cli.md)) ;
 - des tags suggérés par IA à l'envoi (un service en ligne, ou un modèle local avec Ollama), qui reprennent votre vocabulaire et ne sont publiés qu'après votre validation ;
 - une photo peut figurer dans plusieurs séries ;
+- une administration dans le navigateur, protégée par mot de passe et code à usage unique ([comptes et sécurité](docs/fr/admin.md)) : photos, tags, séries, formats et prix, commandes, réglages, apparence (couleurs, polices, CSS), validation des tags suggérés ;
 - 20 photos de démonstration pour essayer sans rien publier ;
 - un serveur qui démarre avec une base PostgreSQL et un stockage sur disque ou compatible S3 ;
 - une galerie à la racine d'un domaine ou dans un sous-dossier d'un site existant (`https://exemple.fr/galerie`) ;

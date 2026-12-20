@@ -56,6 +56,30 @@ func APITokens(t *testing.T, newRepo func(t *testing.T) (app.APITokenRepository,
 		}
 	})
 
+	t.Run("keeps the expiry and the last use", func(t *testing.T) {
+		repo, a, _ := newRepo(t)
+		exp := at.Add(90 * 24 * time.Hour)
+		tk := token("4", a, "h4", at)
+		tk.ExpiresAt = &exp
+		if err := repo.Create(ctx, tk); err != nil {
+			t.Fatal(err)
+		}
+		got, _ := repo.FindByHash(ctx, "h4")
+		if got.ExpiresAt == nil || !got.ExpiresAt.Equal(exp) || got.LastUsedAt != nil {
+			t.Fatalf("token created: %+v", got)
+		}
+		if err := repo.Touch(ctx, tk.ID, at.Add(time.Minute)); err != nil {
+			t.Fatal(err)
+		}
+		if err := repo.Touch(ctx, "30000000-0000-4000-8000-0000000000ff", at); err != nil {
+			t.Errorf("unknown token: %v", err)
+		}
+		got, _ = repo.FindByHash(ctx, "h4")
+		if got.LastUsedAt == nil || !got.LastUsedAt.Equal(at.Add(time.Minute)) || got.IsExpiredAt(exp.Add(-time.Second)) || !got.IsExpiredAt(exp) {
+			t.Errorf("after use: %+v", got)
+		}
+	})
+
 	t.Run("refuses a duplicate hash", func(t *testing.T) {
 		repo, a, _ := newRepo(t)
 		_ = repo.Create(ctx, token("1", a, "same", at))

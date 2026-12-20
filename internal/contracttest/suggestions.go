@@ -22,7 +22,7 @@ func TagSuggestions(t *testing.T, newRepos func(t *testing.T) (GalleryRepos, app
 		photo = domain.PhotoID("20000000-0000-4000-8000-000000000001")
 		lac   = domain.TagID("30000000-0000-4000-8000-000000000001")
 	)
-	setup := func(t *testing.T) app.TagSuggestionRepository {
+	setupAll := func(t *testing.T) (GalleryRepos, app.TagSuggestionRepository) {
 		t.Helper()
 		g, repo := newRepos(t)
 		for i, pid := range []domain.PortfolioID{a, b} {
@@ -39,6 +39,11 @@ func TagSuggestions(t *testing.T, newRepos func(t *testing.T) (GalleryRepos, app
 		if err := g.Tags.Save(ctx, tg); err != nil {
 			t.Fatal(err)
 		}
+		return g, repo
+	}
+	setup := func(t *testing.T) app.TagSuggestionRepository {
+		t.Helper()
+		_, repo := setupAll(t)
 		return repo
 	}
 	n := 0
@@ -99,6 +104,98 @@ func TagSuggestions(t *testing.T, newRepos func(t *testing.T) (GalleryRepos, app
 		unknown.PhotoID = "20000000-0000-4000-8000-000000000099"
 		if _, err := repo.Record(ctx, a, []domain.TagSuggestion{unknown}); !errors.Is(err, app.ErrPhotoNotFound) {
 			t.Errorf("unknown photo: %v", err)
+		}
+	})
+
+	t.Run("queue, review and statistics (F-36, F-37)", func(t *testing.T) {
+		repo := setup(t)
+		saved, err := repo.Record(ctx, a, []domain.TagSuggestion{sug("Brume", 0.6, domain.SuggestionPending),
+			sug("Nuit", 0.9, domain.SuggestionPending), sug("Ciel", 0.3, domain.SuggestionRejected)})
+		if err != nil || len(saved) != 3 {
+			t.Fatal(saved, err)
+		}
+		pending, err := repo.ListPending(ctx, a)
+		if err != nil || len(pending) != 2 || pending[0].Label != "Nuit" || pending[1].Label != "Brume" {
+			t.Fatalf("pending: %+v, %v", pending, err)
+		}
+		if other, _ := repo.ListPending(ctx, b); len(other) != 0 {
+			t.Errorf("queue visible from another portfolio: %+v", other)
+		}
+		got, err := repo.FindByID(ctx, a, pending[0].ID)
+		if err != nil || got.Label != "Nuit" {
+			t.Errorf("FindByID: %+v, %v", got, err)
+		}
+		if _, err := repo.FindByID(ctx, b, pending[0].ID); !errors.Is(err, app.ErrSuggestionNotFound) {
+			t.Errorf("FindByID from another portfolio: %v", err)
+		}
+		if _, err := repo.FindByID(ctx, a, "not-a-uuid"); !errors.Is(err, app.ErrSuggestionNotFound) {
+			t.Errorf("FindByID invalid identifier: %v", err)
+		}
+		decided := at.Add(time.Hour)
+		if err := repo.Decide(ctx, b, pending[0].ID, domain.SuggestionAccepted, "", decided); !errors.Is(err, app.ErrSuggestionNotFound) {
+			t.Errorf("Decide from another portfolio: %v", err)
+		}
+		if err := repo.Decide(ctx, a, pending[0].ID, domain.SuggestionAccepted, lac, decided); err != nil {
+			t.Fatal(err)
+		}
+		if err := repo.Decide(ctx, a, pending[0].ID, domain.SuggestionRejected, "", decided); !errors.Is(err, app.ErrSuggestionNotFound) {
+			t.Errorf("second decision: %v", err)
+		}
+		if err := repo.Decide(ctx, a, pending[1].ID, domain.SuggestionPending, "", decided); err == nil {
+			t.Error("back to pending accepted")
+		}
+		if err := repo.Decide(ctx, a, pending[1].ID, domain.SuggestionRejected, "", decided); err != nil {
+			t.Fatal(err)
+		}
+		got, _ = repo.FindByID(ctx, a, pending[0].ID)
+		if got.Status != domain.SuggestionAccepted || got.ExistingTagID != lac || got.DecidedAt == nil || !got.DecidedAt.Equal(decided) {
+			t.Errorf("after acceptance: %+v", got)
+		}
+		if left, _ := repo.ListPending(ctx, a); len(left) != 0 {
+			t.Errorf("queue not empty: %+v", left)
+		}
+		// A rejected suggestion is no longer offered.
+		if again, _ := repo.Record(ctx, a, []domain.TagSuggestion{sug("Brume", 0.99, domain.SuggestionPending)}); len(again) != 0 {
+			t.Errorf("rejected one offered again: %+v", again)
+		}
+		other := sug("Lac", 0.5, domain.SuggestionPending)
+		other.Provider, other.Model = "ollama", "llava"
+		if _, err := repo.Record(ctx, a, []domain.TagSuggestion{other}); err != nil {
+			t.Fatal(err)
+		}
+		stats, err := repo.Stats(ctx, a)
+		want := []app.SuggestionStats{{Provider: "ollama", Model: "llava", Pending: 1}, {Provider: "scaleway", Model: "m1", Accepted: 1, Rejected: 2}}
+		if err != nil || fmt.Sprint(stats) != fmt.Sprint(want) {
+			t.Errorf("statistics: %+v, %v", stats, err)
+		}
+		if s, _ := repo.Stats(ctx, b); len(s) != 0 {
+			t.Errorf("statistics of another portfolio: %+v", s)
+		}
+	})
+
+	t.Run("merging tags: suggestions follow", func(t *testing.T) {
+		g, repo := setupAll(t)
+		const brume = domain.TagID("30000000-0000-4000-8000-000000000002")
+		tg, _ := domain.NewTag(brume, a, "Brume")
+		if err := g.Tags.Save(ctx, tg); err != nil {
+			t.Fatal(err)
+		}
+		s := sug("Brume", 0.6, domain.SuggestionPending)
+		s.ExistingTagID = brume
+		if _, err := repo.Record(ctx, a, []domain.TagSuggestion{s}); err != nil {
+			t.Fatal(err)
+		}
+		if err := repo.RetargetTag(ctx, b, brume, lac); err != nil {
+			t.Fatal(err)
+		}
+		if got, _ := repo.FindByID(ctx, a, s.ID); got.ExistingTagID != brume {
+			t.Errorf("another portfolio moved the suggestion: %+v", got)
+		}
+		if err := repo.RetargetTag(ctx, a, brume, lac); err != nil {
+			t.Fatal(err)
+		}
+		if got, _ := repo.FindByID(ctx, a, s.ID); got.ExistingTagID != lac || got.Label != "Brume" {
+			t.Errorf("after merging: %+v", got)
 		}
 	})
 }

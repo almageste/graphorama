@@ -1,6 +1,6 @@
 // Command graphorama: publishes photos from the photographer's computer (F-20 to F-26).
 //
-//	graphorama push [--archive] [--logo logo.png] [--hidden] [--replace] photo.jpg… | folder
+//	graphorama push [--archive] [--logo logo.png] [--hidden] [--replace] [--overwrite] photo.jpg… | folder
 //	graphorama list
 //	graphorama hide <id|slug>   graphorama show <id|slug>
 //	graphorama delete [--yes] <id|slug>
@@ -46,6 +46,8 @@ Commands:
       --no-ai          no tag suggestions
       --replace        replace the image of an existing photo (same id) even if it
                        looks like another photo (other shooting date, other framing)
+      --overwrite      replace without asking what was changed in the admin since
+                       the last push (title, caption, tags, series, products)
   suggest <id|slug>… | --all              run the suggestions again on online photos
   list                                    list the photos of the portfolio
   hide <id|slug>                          hide a photo
@@ -197,7 +199,8 @@ func runPush(ctx context.Context, args []string, e env) error {
 	review := fs.Bool("review", false, "review the suggested tags before publishing")
 	noAI := fs.Bool("no-ai", false, "no tag suggestions")
 	replace := fs.Bool("replace", false, "replace the image of an existing photo even if it looks like another photo")
-	if err := fs.Parse(interspersed(args, "archive", "hidden", "review", "no-ai", "replace")); err != nil {
+	overwrite := fs.Bool("overwrite", false, "replace without asking what was changed in the admin since the last push")
+	if err := fs.Parse(interspersed(args, "archive", "hidden", "review", "no-ai", "replace", "overwrite")); err != nil {
 		return errUsage
 	}
 	if fs.NArg() == 0 {
@@ -226,7 +229,8 @@ func runPush(ctx context.Context, args []string, e env) error {
 			return errors.New("--archive: set GRAPHORAMA_ARCHIVE_DIR or GRAPHORAMA_ARCHIVE_BUCKET")
 		}
 	}
-	opts := app.PushOptions{WatermarkPNG: logoPNG, Archive: *archive, NoAI: *noAI, Replace: *replace}
+	opts := app.PushOptions{WatermarkPNG: logoPNG, Archive: *archive, NoAI: *noAI, Replace: *replace,
+		Overwrite: *overwrite, ConfirmOverwrite: e.confirmOverwrite}
 	if !*noAI {
 		if uc.Suggester, uc.SuggestTimeout, err = e.suggester(); err != nil {
 			return err
@@ -280,6 +284,13 @@ func pushOne(ctx context.Context, uc app.PushPhoto, p app.RemotePortfolio, path 
 	if errors.Is(err, app.ErrImageChanged) {
 		return fmt.Errorf("%w\n    nothing was sent; check the id in the description file, or run again with --replace to replace its image", err)
 	}
+	if oe, ok := errors.AsType[*app.OverwriteError](err); ok && oe.Revision != 0 {
+		// Changed in the admin between the check and the publication.
+		writeChanges(e.stdout, oe.Changes)
+	}
+	if errors.Is(err, app.ErrWouldOverwrite) || errors.Is(err, errNoConfirmation) {
+		return fmt.Errorf("%w\n    nothing was sent; run again with --overwrite to replace these values, or copy them into the description file", err)
+	}
 	if err != nil {
 		return err
 	}
@@ -311,7 +322,8 @@ func pushOne(ctx context.Context, uc app.PushPhoto, p app.RemotePortfolio, path 
 	case opts.Review != nil:
 		fmt.Fprintf(e.stdout, "  AI tags: %d accepted and published, %d decision(s) saved in %s\n", len(res.Accepted), res.Recorded, seconds(res.Suggesting))
 	default:
-		fmt.Fprintf(e.stdout, "  AI tags: %d suggestion(s) pending review in %s: %s\n", res.Recorded, seconds(res.Suggesting), describeTags(res.Suggestions))
+		fmt.Fprintf(e.stdout, "  AI tags: %d suggestion(s) pending review in %s; suggested: %s%s\n", res.Recorded, seconds(res.Suggesting),
+			describeTags(res.Suggestions), alreadyJudged(res.Suggestions, res.Recorded))
 	}
 	verb := "updated"
 	switch {
@@ -326,6 +338,39 @@ func pushOne(ctx context.Context, uc app.PushPhoto, p app.RemotePortfolio, path 
 	}
 	fmt.Fprintf(e.stdout, "  ✓ %s (%s%s) in %s: %s\n", res.Photo.Title, verb, state, seconds(res.Total), res.Photo.URL)
 	return nil
+}
+
+// confirmOverwrite shows what the push would replace and asks for confirmation (F-31). Without a
+// terminal, nothing is replaced: --overwrite is needed.
+func (e env) confirmOverwrite(photo string, changes []app.FieldChange) (bool, error) {
+	fmt.Fprintf(e.stdout, "  ⚠ “%s” was changed in the admin since the last push. This push would replace:\n", photo)
+	writeChanges(e.stdout, changes)
+	fmt.Fprint(e.stdout, "  Replace these values? [y/N] ")
+	line, err := e.in().ReadString('\n')
+	if err != nil && line == "" {
+		fmt.Fprintln(e.stdout)
+		return false, errNoConfirmation
+	}
+	switch strings.ToLower(strings.TrimSpace(line)) {
+	case "y", "yes":
+		return true, nil
+	}
+	return false, nil
+}
+
+var errNoConfirmation = errors.New("overwrite not confirmed (no terminal)")
+
+func writeChanges(w io.Writer, changes []app.FieldChange) {
+	for _, c := range changes {
+		fmt.Fprintf(w, "    %s: %s → %s\n", c.Field, orNone(c.Current), orNone(c.New))
+	}
+}
+
+func orNone(s string) string {
+	if s == "" {
+		return "(empty)"
+	}
+	return "“" + s + "”"
 }
 
 func describeMeta(m app.PhotoMetadata) string {

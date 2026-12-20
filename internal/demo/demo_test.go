@@ -22,11 +22,44 @@ func TestSeed(t *testing.T) {
 	files := &memory.PublicFileStore{}
 	p, _ := domain.NewPortfolio("pf", "demo", "Demo", nil, time.Now())
 	_ = portfolios.Create(ctx, p)
-	deps := Deps{portfolios, g.Photos, g.Series, g.Tags, g.Products, files, &memory.IDGenerator{}, memory.NewClock(time.Date(2026, 12, 12, 10, 0, 0, 0, time.UTC))}
+	prints := &memory.PrivateFileStore{}
+	deps := Deps{portfolios, g.Photos, g.Series, g.Tags, g.Products, files, &memory.IDGenerator{}, memory.NewClock(time.Date(2026, 12, 12, 10, 0, 0, 0, time.UTC)), prints, g.Orders}
 
 	seeded, err := Seed(ctx, deps, p)
 	if err != nil || !seeded {
 		t.Fatalf("Seed: %v, %v", seeded, err)
+	}
+	// A photo for sale has a (private) print file, the others do not.
+	all, _ := g.Photos.ListAll(ctx, p.ID)
+	var sale, notSale int
+	for _, ph := range all {
+		ids, _ := g.Photos.ProductIDsOf(ctx, p.ID, ph.ID)
+		switch {
+		case len(ids) > 0 && ph.PrintKey != "":
+			if ok, _ := prints.Exists(ctx, ph.PrintKey); !ok {
+				t.Errorf("%s: missing print file", ph.Slug)
+			}
+			sale++
+		case len(ids) == 0 && ph.PrintKey == "":
+			notSale++
+		default:
+			t.Errorf("%s: products %v, print file %q", ph.Slug, ids, ph.PrintKey)
+		}
+	}
+	if sale == 0 || notSale == 0 {
+		t.Errorf("for sale: %d, not for sale: %d", sale, notSale)
+	}
+	// Made-up orders: at least one per status, numbered.
+	orders, _ := g.Orders.List(ctx, p.ID)
+	seen := map[domain.OrderStatus]bool{}
+	for _, o := range orders {
+		seen[o.Status] = true
+		if o.Number == 0 || o.AmountCents == 0 || o.Shipping.City == "" {
+			t.Errorf("incomplete order: %+v", o)
+		}
+	}
+	if len(orders) != 5 || len(seen) != 4 {
+		t.Errorf("demo orders: %d, statuses %v", len(orders), seen)
 	}
 	photos, _ := g.Photos.ListPublished(ctx, p.ID, app.PhotoFilter{})
 	if len(photos) != PhotoCount {
@@ -74,7 +107,7 @@ func TestSeedFromDir(t *testing.T) {
 	files := &memory.PublicFileStore{}
 	p, _ := domain.NewPortfolio("pf", "demo", "Demo", nil, time.Now())
 	_ = portfolios.Create(ctx, p)
-	deps := Deps{portfolios, g.Photos, g.Series, g.Tags, g.Products, files, &memory.IDGenerator{}, memory.NewClock(time.Date(2026, 12, 12, 10, 0, 0, 0, time.UTC))}
+	deps := Deps{portfolios, g.Photos, g.Series, g.Tags, g.Products, files, &memory.IDGenerator{}, memory.NewClock(time.Date(2026, 12, 12, 10, 0, 0, 0, time.UTC)), nil, nil}
 
 	// A 1300 × 900 image with a fake EXIF segment: it must never be published.
 	img := image.NewRGBA(image.Rect(0, 0, 1300, 900))
@@ -144,7 +177,7 @@ func TestSeedFromDirErrors(t *testing.T) {
 	ctx := context.Background()
 	g := memory.NewGallery()
 	p, _ := domain.NewPortfolio("pf", "demo", "Demo", nil, time.Now())
-	deps := Deps{&memory.PortfolioRepository{}, g.Photos, g.Series, g.Tags, g.Products, &memory.PublicFileStore{}, &memory.IDGenerator{}, memory.NewClock(time.Now())}
+	deps := Deps{&memory.PortfolioRepository{}, g.Photos, g.Series, g.Tags, g.Products, &memory.PublicFileStore{}, &memory.IDGenerator{}, memory.NewClock(time.Now()), nil, nil}
 	for name, dir := range map[string]fstest.MapFS{
 		"without manifest": {},
 		"invalid JSON":     {ManifestName: {Data: []byte("{")}},

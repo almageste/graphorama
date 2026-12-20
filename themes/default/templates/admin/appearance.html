@@ -1,0 +1,47 @@
+{{define "content"}}
+<div class="admin-head">
+<h1 class="admin-title">{{t "Appearance"}}</h1>
+<p class="admin-head__aside"><a class="admin-link" href="{{base}}/" target="_blank" rel="noopener">{{t "View the site"}}</a></p>
+</div>
+{{if .Body.Removed}}
+<section class="admin-card admin-card--warning" aria-labelledby="removed-title">
+<h2 class="admin-subtitle" id="removed-title">{{t "Removed from the custom CSS"}}</h2>
+<p class="admin-help">{{t "For the safety of the site, CSS cannot load anything from elsewhere or run code. The rest is saved as shown below."}}</p>
+<ul class="admin-list">{{range .Body.Removed}}<li>{{.}}</li>{{end}}</ul>
+</section>
+{{end}}
+<form class="admin-form admin-form--wide admin-appearance" method="post" action="{{base}}/admin/appearance">
+<input type="hidden" name="csrf" value="{{.CSRF}}">
+{{if gt (len .Body.Themes) 1}}<label for="theme">{{t "Theme"}}</label>
+<select id="theme" name="theme">{{range .Body.Themes}}<option value="{{.Value}}"{{if .Selected}} selected{{end}}>{{.Label}}</option>{{end}}</select>
+<p class="admin-help">{{t "Changing the theme resets colors and fonts to those of the new theme on saving."}}</p>{{else}}{{range .Body.Themes}}<input type="hidden" name="theme" value="{{.Value}}">{{end}}{{end}}
+<fieldset class="admin-fieldset">
+<legend>{{t "Galleries"}}</legend>
+{{range .Body.Gallery}}<label class="admin-check"><input type="radio" name="gallery_layout" value="{{.Value}}"{{if .Selected}} checked{{end}}> {{.Label}}</label>{{end}}
+</fieldset>
+<fieldset class="admin-fieldset">
+<legend>{{t "Photo page"}}</legend>
+{{range .Body.Photo}}<label class="admin-check"><input type="radio" name="photo_layout" value="{{.Value}}"{{if .Selected}} checked{{end}}> {{.Label}}</label>{{end}}
+</fieldset>
+{{if .Body.Colors}}<fieldset class="admin-fieldset">
+<legend>{{t "Colors"}}</legend>
+{{range .Body.Colors}}<div class="admin-color">
+<input id="{{.ID}}" name="{{.Token}}" type="color" value="{{.Value}}">
+<label for="{{.ID}}">{{.Label}} <span class="admin-muted">{{.Value}}{{if ne .Value .Default}} · {{t "default %s" .Default}}{{end}}</span></label>
+</div>{{end}}
+<p class="admin-help">{{t "Text must stay readable on the background: too low a contrast is refused."}}</p>
+</fieldset>{{end}}
+{{if .Body.Fonts}}<fieldset class="admin-fieldset">
+<legend>{{t "Fonts"}}</legend>
+{{range .Body.Fonts}}<label for="{{.ID}}">{{.Label}}</label>
+<select id="{{.ID}}" name="{{.Token}}">{{range .Options}}<option value="{{.Value}}"{{if .Selected}} selected{{end}}>{{.Label}}</option>{{end}}</select>{{end}}
+</fieldset>{{end}}
+<fieldset class="admin-fieldset">
+<legend>{{t "Custom CSS"}}</legend>
+<label for="custom_css">{{t "Added after the theme"}} <span class="admin-muted">{{t "(optional, %d characters at most, not counting spaces and line breaks)" .Body.MaxCustomCSS}}</span></label>
+<textarea id="custom_css" name="custom_css" class="admin-code" rows="12" spellcheck="false" autocapitalize="off" placeholder=".site-header { letter-spacing: .02em; }">{{.Body.CustomCSS}}</textarea>
+<p class="admin-help">{{t "Theme variables can be overridden here too, for example :root { %s: #eeece6; }. @import rules, url() pointing to other sites and anything that is not CSS are removed on saving." "--color-band"}}</p>
+</fieldset>
+<div class="admin-actions"><button class="btn" type="submit">{{t "Save"}}</button></div>
+</form>
+{{end}}

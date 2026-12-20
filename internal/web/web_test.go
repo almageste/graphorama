@@ -199,6 +199,10 @@ func TestSecurityHeaders(t *testing.T) {
 			t.Errorf("%s = %q, want %q", name, got, want)
 		}
 	}
+	// Images: only the site and its image storage, never “https:” as a whole (B5).
+	if csp := w.Header().Get("Content-Security-Policy"); !strings.Contains(csp, "img-src 'self' data: https://cdn.test;") || strings.Contains(csp, "https:;") || strings.Contains(csp, "https: ") {
+		t.Errorf("img-src: %s", csp)
+	}
 	if csp := w.Header().Get("Content-Security-Policy"); !strings.Contains(csp, "frame-ancestors 'none'") || strings.Contains(csp, "unsafe") {
 		t.Errorf("unexpected CSP: %q", csp)
 	}

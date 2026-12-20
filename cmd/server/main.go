@@ -7,6 +7,7 @@ import (
 	"errors"
 	"flag"
 	"fmt"
+	"io/fs"
 	"log/slog"
 	"net/http"
 	"os"
@@ -17,6 +18,7 @@ import (
 	"syscall"
 	"time"
 
+	"github.com/almageste/graphorama/internal/adapters/argon2id"
 	"github.com/almageste/graphorama/internal/adapters/localfs"
 	"github.com/almageste/graphorama/internal/adapters/markdown"
 	"github.com/almageste/graphorama/internal/adapters/postgres"
@@ -38,7 +40,13 @@ func main() {
   graphorama-server token create [-portfolio <slug>] <label>
                                     create an API token for the CLI (shown only once)
   graphorama-server token list [-portfolio <slug>]
-  graphorama-server token revoke [-portfolio <slug>] <id>`)
+  graphorama-server token revoke [-portfolio <slug>] <id>
+  graphorama-server user create [-portfolio <slug>] [-role portfolio_admin|instance_admin] [-password-stdin] <email>
+                                    create a web admin account (password and TOTP code shown once)
+  graphorama-server user reset <email>
+                                    new password and new TOTP code (lost phone…)
+  graphorama-server user list [-portfolio <slug>]
+  graphorama-server user delete <email>`)
 	}
 	flag.Parse()
 	if *healthcheck {
@@ -49,8 +57,13 @@ func main() {
 	ctx, stop := signal.NotifyContext(context.Background(), os.Interrupt, syscall.SIGTERM)
 	defer stop()
 	lookup, err := config.WithDotEnv(os.LookupEnv, ".env")
-	if err == nil && flag.Arg(0) == "token" {
-		if err = runToken(ctx, lookup, flag.Args()[1:]); err != nil {
+	if err == nil && (flag.Arg(0) == "token" || flag.Arg(0) == "user") {
+		if flag.Arg(0) == "token" {
+			err = runToken(ctx, lookup, flag.Args()[1:])
+		} else {
+			err = runUser(ctx, lookup, flag.Args()[1:], os.Stdin, os.Stdout)
+		}
+		if err != nil {
 			fmt.Fprintln(os.Stderr, "error:", err)
 			os.Exit(1)
 		}
@@ -102,9 +115,18 @@ func run(ctx context.Context, logger *slog.Logger, lookup config.Lookup) error {
 		themeCache = "no-cache"
 		logger.Info("custom theme", "folder", cfg.ThemeDir)
 	}
+	var extraThemes map[string]fs.FS
+	if cfg.ThemesDir != "" {
+		if extraThemes, err = themes.Dir(cfg.ThemesDir, theme); err != nil {
+			return err
+		}
+		themeCache = "no-cache"
+		logger.Info("available themes", "folder", cfg.ThemesDir, "count", len(extraThemes))
+	}
 	webOpts := web.Options{
 		Logger:        logger,
 		Theme:         theme,
+		Themes:        extraThemes,
 		ThemeCache:    themeCache,
 		Portfolios:    app.ResolvePortfolio{Portfolios: portfolios},
 		Gallery:       gallery,
@@ -160,7 +182,7 @@ func run(ctx context.Context, logger *slog.Logger, lookup config.Lookup) error {
 	tokens := postgres.APITokenRepository{Pool: pool}
 	suggestions := postgres.TagSuggestionRepository{Pool: pool}
 	webOpts.API = &web.API{
-		Authenticate: app.AuthenticateAPIToken{Tokens: tokens},
+		Authenticate: app.AuthenticateAPIToken{Tokens: tokens, Clock: clock},
 		Presign:      app.PresignUpload{Web: publicFiles, Print: privateFiles, IDs: ids, Photos: gallery.Photos},
 		Publish:      app.PublishPhoto{Gallery: gallery, Products: products, WebFiles: publicFiles, PrintFiles: privateFiles, IDs: ids, Clock: clock},
 		List:         app.ListPhotos{Gallery: gallery},
@@ -172,6 +194,33 @@ func run(ctx context.Context, logger *slog.Logger, lookup config.Lookup) error {
 		ListSuggest:  app.ListSuggestions{Suggestions: suggestions},
 	}
 	webOpts.Health = app.CheckHealth{Probes: probes}
+	webOpts.BehindProxy = cfg.BehindProxy
+
+	// Web admin (F-30, S-03): accounts created with “graphorama-server user create”.
+	users := postgres.UserRepository{Pool: pool}
+	sessions := postgres.AdminSessionRepository{Pool: pool}
+	hasher := argon2id.New()
+	webOpts.Admin = &web.Admin{
+		Login:          app.Login{Users: users, Sessions: sessions, Throttle: postgres.LoginThrottle{Pool: pool}, Hasher: hasher, Clock: clock},
+		Auth:           app.AuthenticateAdmin{Users: users, Sessions: sessions, Clock: clock},
+		Logout:         app.Logout{Sessions: sessions},
+		ChangePassword: app.ChangePassword{Users: users, Sessions: sessions, Hasher: hasher, Throttle: postgres.LoginThrottle{Pool: pool}, Clock: clock},
+		BehindProxy:    cfg.BehindProxy,
+		Photos: &web.AdminPhotos{
+			List:   app.ListPhotos{Gallery: gallery},
+			Find:   app.FindPhoto{Gallery: gallery},
+			Update: app.UpdatePhoto{Gallery: gallery, IDs: ids, Clock: clock, Products: products},
+			Delete: app.DeletePhoto{Photos: gallery.Photos, WebFiles: publicFiles, PrintFiles: privateFiles},
+			Series: app.ListAllSeries{Series: gallery.Series},
+		},
+		Taxonomy: &app.Taxonomy{Gallery: gallery, IDs: ids, Suggestions: suggestions},
+		Catalog:  &app.Catalog{Products: products, IDs: ids},
+		Orders: &app.ManageOrders{Orders: postgres.OrderRepository{Pool: pool}, Photos: gallery.Photos, Products: products,
+			PrintFiles: privateFiles, Clock: clock},
+		Suggestions: &app.ReviewSuggestions{Gallery: gallery, Suggestions: suggestions, IDs: ids, Clock: clock},
+		Settings:    &app.ManageSettings{Portfolios: portfolios},
+		Tokens:      &app.APITokens{Tokens: tokens, IDs: ids, Clock: clock},
+	}
 
 	p, created, err := app.EnsureDefaultPortfolio{Portfolios: portfolios, IDs: ids, Clock: clock}.
 		Execute(ctx, app.DefaultPortfolio{Slug: cfg.DefaultPortfolio.Slug, Name: cfg.DefaultPortfolio.Name, Hostnames: cfg.DefaultPortfolio.Hostnames})
@@ -184,7 +233,8 @@ func run(ctx context.Context, logger *slog.Logger, lookup config.Lookup) error {
 	if cfg.DemoContent {
 		deps := demo.Deps{
 			Portfolios: portfolios, Photos: gallery.Photos, Series: gallery.Series, Tags: gallery.Tags,
-			Products: products, Files: publicFiles, IDs: ids, Clock: clock,
+			Products: products, Files: publicFiles, PrintFiles: privateFiles, IDs: ids, Clock: clock,
+			Orders: postgres.OrderRepository{Pool: pool},
 		}
 		count := 0
 		if cfg.DemoDir != "" {
@@ -200,6 +250,15 @@ func run(ctx context.Context, logger *slog.Logger, lookup config.Lookup) error {
 		}
 		if count > 0 {
 			logger.Info("demo content created", "photos", count, "folder", cfg.DemoDir)
+		} else {
+			// Demo already in place: add what recent versions put in it.
+			added, err := demo.Complete(ctx, deps, p)
+			if err != nil {
+				return fmt.Errorf("demo content: %w", err)
+			}
+			if added > 0 {
+				logger.Info("demo content completed", "added", added)
+			}
 		}
 	}
 

@@ -6,6 +6,7 @@ import (
 	"fmt"
 	"slices"
 	"sync"
+	"time"
 
 	"github.com/almageste/graphorama/internal/app"
 	"github.com/almageste/graphorama/internal/domain"
@@ -64,6 +65,94 @@ func (r *TagSuggestionRepository) ListByPhoto(_ context.Context, pid domain.Port
 	}
 	slices.SortStableFunc(out, func(a, b domain.TagSuggestion) int {
 		return cmp.Or(cmp.Compare(b.Confidence, a.Confidence), cmp.Compare(a.Label, b.Label))
+	})
+	return out, nil
+}
+
+func (r *TagSuggestionRepository) ListPending(_ context.Context, pid domain.PortfolioID) ([]domain.TagSuggestion, error) {
+	r.mu.Lock()
+	defer r.mu.Unlock()
+	var out []domain.TagSuggestion
+	for _, s := range r.items {
+		if s.PortfolioID == pid && s.Status == domain.SuggestionPending {
+			if r.Photos != nil {
+				if _, err := r.Photos.FindByID(context.Background(), pid, s.PhotoID); err != nil {
+					continue // deleted photo: the database deletes in cascade
+				}
+			}
+			out = append(out, s)
+		}
+	}
+	slices.SortStableFunc(out, func(a, b domain.TagSuggestion) int {
+		return cmp.Or(cmp.Compare(a.PhotoID, b.PhotoID), cmp.Compare(b.Confidence, a.Confidence), cmp.Compare(a.Label, b.Label))
+	})
+	return out, nil
+}
+
+func (r *TagSuggestionRepository) FindByID(_ context.Context, pid domain.PortfolioID, id domain.TagSuggestionID) (domain.TagSuggestion, error) {
+	r.mu.Lock()
+	defer r.mu.Unlock()
+	for _, s := range r.items {
+		if s.PortfolioID == pid && s.ID == id {
+			return s, nil
+		}
+	}
+	return domain.TagSuggestion{}, app.ErrSuggestionNotFound
+}
+
+func (r *TagSuggestionRepository) Decide(_ context.Context, pid domain.PortfolioID, id domain.TagSuggestionID, status domain.SuggestionStatus, tag domain.TagID, at time.Time) error {
+	if status != domain.SuggestionAccepted && status != domain.SuggestionRejected {
+		return fmt.Errorf("status %q: %w", status, domain.ErrInvalidSuggestion)
+	}
+	r.mu.Lock()
+	defer r.mu.Unlock()
+	for i, s := range r.items {
+		if s.PortfolioID == pid && s.ID == id && s.Status == domain.SuggestionPending {
+			r.items[i].Status, r.items[i].DecidedAt = status, &at
+			if tag != "" {
+				r.items[i].ExistingTagID = tag
+			}
+			return nil
+		}
+	}
+	return app.ErrSuggestionNotFound
+}
+
+func (r *TagSuggestionRepository) RetargetTag(_ context.Context, pid domain.PortfolioID, from, into domain.TagID) error {
+	r.mu.Lock()
+	defer r.mu.Unlock()
+	for i, s := range r.items {
+		if s.PortfolioID == pid && s.ExistingTagID == from {
+			r.items[i].ExistingTagID = into
+		}
+	}
+	return nil
+}
+
+func (r *TagSuggestionRepository) Stats(_ context.Context, pid domain.PortfolioID) ([]app.SuggestionStats, error) {
+	r.mu.Lock()
+	defer r.mu.Unlock()
+	var out []app.SuggestionStats
+	for _, s := range r.items {
+		if s.PortfolioID != pid {
+			continue
+		}
+		i := slices.IndexFunc(out, func(o app.SuggestionStats) bool { return o.Provider == s.Provider && o.Model == s.Model })
+		if i < 0 {
+			out = append(out, app.SuggestionStats{Provider: s.Provider, Model: s.Model})
+			i = len(out) - 1
+		}
+		switch s.Status {
+		case domain.SuggestionPending:
+			out[i].Pending++
+		case domain.SuggestionAccepted:
+			out[i].Accepted++
+		case domain.SuggestionRejected:
+			out[i].Rejected++
+		}
+	}
+	slices.SortFunc(out, func(a, b app.SuggestionStats) int {
+		return cmp.Or(cmp.Compare(a.Provider, b.Provider), cmp.Compare(a.Model, b.Model))
 	})
 	return out, nil
 }

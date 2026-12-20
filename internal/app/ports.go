@@ -133,6 +133,9 @@ type PortfolioRepository interface {
 	Create(ctx context.Context, p domain.Portfolio) error
 	// SaveSettings replaces the settings of the portfolio (texts, appearance).
 	SaveSettings(ctx context.Context, id domain.PortfolioID, s domain.PortfolioSettings) error
+	// SaveIdentity replaces the name and the hostnames of the portfolio (F-34);
+	// ErrDuplicatePortfolio if another portfolio already uses one of these hostnames.
+	SaveIdentity(ctx context.Context, id domain.PortfolioID, name string, hostnames []string) error
 }
 
 var (
@@ -190,6 +193,8 @@ type PhotoRepository interface {
 	SetProducts(ctx context.Context, portfolio domain.PortfolioID, photo domain.PhotoID, products []domain.ProductID) error
 	// ActiveProductsOf returns the active products offered for a photo, by ascending price.
 	ActiveProductsOf(ctx context.Context, portfolio domain.PortfolioID, photo domain.PhotoID) ([]domain.Product, error)
+	// ProductIDsOf returns the products offered for a photo, active or not (F-33).
+	ProductIDsOf(ctx context.Context, portfolio domain.PortfolioID, photo domain.PhotoID) ([]domain.ProductID, error)
 }
 
 type SeriesRepository interface {
@@ -198,6 +203,14 @@ type SeriesRepository interface {
 	FindByID(ctx context.Context, portfolio domain.PortfolioID, id domain.SeriesID) (domain.Series, error)
 	// List returns the series by position, then title.
 	List(ctx context.Context, portfolio domain.PortfolioID) ([]domain.Series, error)
+	// Delete deletes the series; its photos stay, without it. ErrSeriesNotFound if missing.
+	Delete(ctx context.Context, portfolio domain.PortfolioID, id domain.SeriesID) error
+	// SetPhotoOrder gives the photos of the series the ranks 0, 1, 2… in the order of photos. A
+	// photo that is not in the series is ignored; a photo of the series that is not listed keeps
+	// its rank.
+	SetPhotoOrder(ctx context.Context, portfolio domain.PortfolioID, series domain.SeriesID, photos []domain.PhotoID) error
+	// Merge moves the photos of from into into (after its own, in their order), then deletes from.
+	Merge(ctx context.Context, portfolio domain.PortfolioID, from, into domain.SeriesID) error
 }
 
 // TagUsage is a tag with the number of published photos that carry it.
@@ -215,12 +228,40 @@ type TagRepository interface {
 	// ListUsed returns the tags carried by at least one published photo, in alphabetical order
 	// without accents (slug): “Été” comes before “Hiver”.
 	ListUsed(ctx context.Context, portfolio domain.PortfolioID) ([]TagUsage, error)
+	// ListWithCounts returns the whole vocabulary, by slug, with the number of photos (every
+	// status) that carry each tag: the admin also sees unused tags.
+	ListWithCounts(ctx context.Context, portfolio domain.PortfolioID) ([]TagUsage, error)
+	// Delete removes the tag from every photo and deletes it. ErrTagNotFound if it is missing.
+	Delete(ctx context.Context, portfolio domain.PortfolioID, id domain.TagID) error
+	// Merge puts into on the photos that carry from, then deletes from (F-32).
+	Merge(ctx context.Context, portfolio domain.PortfolioID, from, into domain.TagID) error
 }
 
 type ProductRepository interface {
 	Save(ctx context.Context, p domain.Product) error
 	// List returns the catalog of the portfolio, by ascending price then label.
 	List(ctx context.Context, portfolio domain.PortfolioID) ([]domain.Product, error)
+	// FindByID returns a product; ErrProductNotFound if it is missing.
+	FindByID(ctx context.Context, portfolio domain.PortfolioID, id domain.ProductID) (domain.Product, error)
+	// PhotoCounts returns, for each product, the number of photos that offer it.
+	PhotoCounts(ctx context.Context, portfolio domain.PortfolioID) (map[domain.ProductID]int, error)
+	// Delete removes the product from the catalog and from the photos. ErrProductHasOrders if it
+	// appears in an order: it must then be withdrawn from sale (Active = false).
+	Delete(ctx context.Context, portfolio domain.PortfolioID, id domain.ProductID) error
+}
+
+// OrderRepository stores the orders (F-35; created by the payment since J4).
+type OrderRepository interface {
+	// Create records an order and gives it the next number of the portfolio. ErrDuplicateOrder if
+	// the payment has already produced an order (S-06).
+	Create(ctx context.Context, o domain.Order) (domain.Order, error)
+	// List returns the orders of the portfolio, most recent first.
+	List(ctx context.Context, portfolio domain.PortfolioID) ([]domain.Order, error)
+	// FindByID returns ErrOrderNotFound if the order is missing.
+	FindByID(ctx context.Context, portfolio domain.PortfolioID, id domain.OrderID) (domain.Order, error)
+	// UpdateStatus saves the new state of o (status and dates), only if the order still has status
+	// from: otherwise ErrOrderChanged (two tabs, two people).
+	UpdateStatus(ctx context.Context, o domain.Order, from domain.OrderStatus) error
 }
 
 // APITokenRepository stores the API tokens (S-04), by their hash only.
@@ -233,6 +274,8 @@ type APITokenRepository interface {
 	List(ctx context.Context, portfolio domain.PortfolioID) ([]domain.APIToken, error)
 	// Revoke revokes a token of the portfolio; ErrAPITokenNotFound if it does not exist.
 	Revoke(ctx context.Context, portfolio domain.PortfolioID, id domain.APITokenID, at time.Time) error
+	// Touch records the last use of the token; an unknown token is ignored.
+	Touch(ctx context.Context, id domain.APITokenID, at time.Time) error
 }
 
 var (
@@ -240,7 +283,12 @@ var (
 	ErrSeriesNotFound  = errors.New("series not found")
 	ErrTagNotFound     = errors.New("tag not found")
 	ErrProductNotFound = errors.New("product not found")
-	ErrDuplicateSlug   = errors.New("identifier already used in this portfolio")
+	ErrOrderNotFound   = errors.New("order not found")
+	ErrDuplicateOrder  = errors.New("this payment has already produced an order")
+	ErrOrderChanged    = errors.New("the order has changed in the meantime")
+	// ErrProductHasOrders: an ordered product stays in the catalog, for the history.
+	ErrProductHasOrders = errors.New("product present in orders: withdraw it from sale instead")
+	ErrDuplicateSlug    = errors.New("identifier already used in this portfolio")
 	// ErrFileKeyInUse: the given files already belong to another photo (S-01).
 	ErrFileKeyInUse     = errors.New("file already used by another photo")
 	ErrAPITokenNotFound = errors.New("API token not found")
@@ -255,7 +303,28 @@ type TagSuggestionRepository interface {
 	Record(ctx context.Context, portfolio domain.PortfolioID, s []domain.TagSuggestion) ([]domain.TagSuggestion, error)
 	// ListByPhoto returns the suggestions of a photo, by descending confidence.
 	ListByPhoto(ctx context.Context, portfolio domain.PortfolioID, photo domain.PhotoID) ([]domain.TagSuggestion, error)
+	// ListPending returns the pending suggestions of the portfolio, by photo then by descending
+	// confidence (F-36).
+	ListPending(ctx context.Context, portfolio domain.PortfolioID) ([]domain.TagSuggestion, error)
+	// FindByID returns a suggestion; ErrSuggestionNotFound if it is missing.
+	FindByID(ctx context.Context, portfolio domain.PortfolioID, id domain.TagSuggestionID) (domain.TagSuggestion, error)
+	// Decide settles a pending suggestion: accepted (tag: the tag put on the photo) or rejected
+	// (empty tag). ErrSuggestionNotFound if it is missing or already reviewed.
+	Decide(ctx context.Context, portfolio domain.PortfolioID, id domain.TagSuggestionID, status domain.SuggestionStatus, tag domain.TagID, at time.Time) error
+	// RetargetTag attaches to into the suggestions that pointed to from (tag merge, F-32).
+	RetargetTag(ctx context.Context, portfolio domain.PortfolioID, from, into domain.TagID) error
+	// Stats counts the suggestions by provider and model, and by status (F-37).
+	Stats(ctx context.Context, portfolio domain.PortfolioID) ([]SuggestionStats, error)
 }
+
+// SuggestionStats counts the suggestions of one provider and model.
+type SuggestionStats struct {
+	Provider, Model             string
+	Pending, Accepted, Rejected int
+}
+
+// ErrSuggestionNotFound: suggestion missing, of another portfolio or already reviewed.
+var ErrSuggestionNotFound = errors.New("suggestion not found or already reviewed")
 
 // ---- System ----
 
@@ -372,6 +441,9 @@ type GalleryClient interface {
 	Upload(ctx context.Context, to SignedUpload, body []byte) error
 	// Publish creates the photo or updates it (same SourceHash); created is true on creation.
 	Publish(ctx context.Context, in PhotoInput) (photo RemotePhoto, created bool, err error)
+	// Conflicts lists the values changed in the admin since the last push that Publish would
+	// replace (F-31); empty if there are none. Nothing is written.
+	Conflicts(ctx context.Context, in PhotoInput) ([]FieldChange, error)
 	ListPhotos(ctx context.Context) ([]RemotePhoto, error)
 	// SetStatus and DeletePhoto accept an identifier or a slug.
 	SetStatus(ctx context.Context, ref string, status domain.PhotoStatus) (RemotePhoto, error)
@@ -442,3 +514,74 @@ var (
 	// ErrInvalidSuggestions: reply that does not follow the expected schema.
 	ErrInvalidSuggestions = errors.New("invalid reply from the model")
 )
+
+// ---- Admin accounts and sessions (F-30, S-03) ----
+
+// UserRepository stores the accounts and their memberships. Accounts are global to the instance;
+// access to a portfolio always goes through a membership.
+type UserRepository interface {
+	// Create returns ErrDuplicateUser if the address is already taken.
+	Create(ctx context.Context, u domain.User) error
+	FindByEmail(ctx context.Context, email string) (domain.User, error)
+	FindByID(ctx context.Context, id domain.UserID) (domain.User, error)
+	SetPassword(ctx context.Context, id domain.UserID, hash string) error
+	// SetTOTPSecret replaces the secret and resets the last step used.
+	SetTOTPSecret(ctx context.Context, id domain.UserID, secret string) error
+	// UseTOTPStep records the step of an accepted code, only if it is later than the last one:
+	// returns false if another call has already consumed it (two simultaneous sign-ins).
+	UseTOTPStep(ctx context.Context, id domain.UserID, step int64) (bool, error)
+	// Delete deletes the account, its memberships and its sessions.
+	Delete(ctx context.Context, id domain.UserID) error
+	// AddMembership creates or replaces the account's membership of the portfolio.
+	AddMembership(ctx context.Context, m domain.Membership) error
+	// MembershipOf returns ErrUserNotFound if the account is not a member of the portfolio.
+	MembershipOf(ctx context.Context, portfolio domain.PortfolioID, user domain.UserID) (domain.Membership, error)
+	// ListMembers returns the member accounts of the portfolio, by address.
+	ListMembers(ctx context.Context, portfolio domain.PortfolioID) ([]domain.User, error)
+}
+
+var (
+	ErrUserNotFound  = errors.New("account not found")
+	ErrDuplicateUser = errors.New("email address already used by an account")
+)
+
+// AdminSessionRepository stores the sessions by the hash of their identifier.
+type AdminSessionRepository interface {
+	Create(ctx context.Context, s domain.AdminSession) error
+	// Find returns ErrSessionNotFound if the hash is unknown, whatever the expiry.
+	Find(ctx context.Context, idHash string) (domain.AdminSession, error)
+	// Touch updates the last activity.
+	Touch(ctx context.Context, idHash string, at time.Time) error
+	// Delete does nothing if the session does not exist.
+	Delete(ctx context.Context, idHash string) error
+	// DeleteForUser closes every session of an account (password changed…), except keep.
+	DeleteForUser(ctx context.Context, user domain.UserID, keep string) error
+	// DeleteExpired deletes the sessions that expired before before.
+	DeleteExpired(ctx context.Context, before time.Time) error
+}
+
+var ErrSessionNotFound = errors.New("session not found")
+
+// LoginThrottle counts recent sign-in attempts by key (email address, IP address, pair of both),
+// within a portfolio. They are in the database: the limit holds even with several container
+// instances or after a restart. An attempt is recorded before the password is checked (simultaneous
+// requests see each other), then forgotten if it succeeds.
+type LoginThrottle interface {
+	// RecordFailure records an attempt and returns its identifier (for Forget).
+	RecordFailure(ctx context.Context, portfolio domain.PortfolioID, key string, at time.Time) (int64, error)
+	// Forget deletes a recorded attempt; does nothing if it no longer exists.
+	Forget(ctx context.Context, portfolio domain.PortfolioID, id int64) error
+	// CountFailures counts the failures of the key later than since (excluded).
+	CountFailures(ctx context.Context, portfolio domain.PortfolioID, key string, since time.Time) (int, error)
+	// Clear deletes the failures of the key (successful sign-in).
+	Clear(ctx context.Context, portfolio domain.PortfolioID, key string) error
+	// DeleteBefore deletes the failures older than before, for all portfolios.
+	DeleteBefore(ctx context.Context, before time.Time) error
+}
+
+// PasswordHasher hashes the passwords (Argon2id, S-03).
+type PasswordHasher interface {
+	Hash(password string) (string, error)
+	// Verify compares in constant time; an unreadable hash is an error, not a refusal.
+	Verify(hash, password string) (bool, error)
+}

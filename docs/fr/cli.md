@@ -35,6 +35,7 @@ graphorama push darktable_exported/          # toutes les images d'un dossier
 graphorama push --hidden P1010234.jpg        # publiée masquée
 graphorama push --logo logo.png P1010234.jpg # filigrane en image au lieu du texte
 graphorama push --replace P1010234.jpg       # remplace l'image d'une photo existante, voir plus bas
+graphorama push --overwrite P1010234.jpg     # remplace sans demander les retouches faites dans l'admin
 ```
 
 Pour chaque fichier (JPEG, TIFF 8 ou 16 bits, PNG, **en sRGB**), la commande :
@@ -57,6 +58,18 @@ Si l'`id` désigne déjà une photo dont la **date de prise de vue** ou les **pr
 
 Corrigez l'`id`, ou relancez avec `--replace` si vous voulez vraiment remplacer l'image (un recadrage en portrait, par exemple).
 
+### Modifications faites dans l'admin
+
+Le CLI et l'admin modifient la même photo, et aucun des deux n'a priorité. Si la photo a été modifiée dans l'admin depuis votre dernier envoi, et que le nouvel envoi remplacerait ces modifications (titre, légende, tags, séries, produits, mise en avant, visibilité), la commande les liste avant d'envoyer le moindre fichier et demande confirmation :
+
+```
+  ⚠ “Lac gelé” was changed in the admin since the last push. This push would replace:
+    Title: “Lac de Gaube” → “Lac gelé”
+    Tags: “Eau, Montagne” → “Eau, Hiver”
+  Replace these values? [y/N]
+```
+
+Répondez `y` pour remplacer, ou reportez ces valeurs dans le fichier de description et relancez. Sans terminal (script, tâche planifiée), rien n'est remplacé : relancez avec `--overwrite`. Un envoi qui ne change rien de ce qui a été modifié dans l'admin passe sans question. Dans l'admin, l'avertissement est le même si un envoi du CLI a eu lieu pendant que la fiche était ouverte.
 
 ### Profils couleur
 

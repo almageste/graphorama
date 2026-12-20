@@ -1,0 +1,33 @@
+{{define "content"}}
+<div class="admin-head">
+<h1 class="admin-title">{{t "Products"}}</h1>
+<p class="admin-head__aside">{{t "The catalog of the portfolio: each photo for sale picks its own."}}</p>
+</div>
+{{if .Body.Products}}
+<div class="admin-table-wrap">
+<table class="admin-table">
+<thead><tr><th scope="col">{{t "Product"}}</th><th scope="col">{{t "Type"}}</th><th scope="col">{{t "Price"}}</th><th scope="col">{{t "Printing"}}</th><th scope="col">{{t "Photos"}}</th><th scope="col">{{t "State"}}</th></tr></thead>
+<tbody>{{range .Body.Products}}
+<tr>
+<td><a class="admin-table__title" href="{{base}}/admin/products/{{.ID}}">{{.Label}}</a></td>
+<td>{{.KindLabel}}</td>
+<td class="admin-num">{{.Price}}</td>
+<td>{{.Provider}}{{with .ProviderRef}}<br><span class="admin-muted">{{.}}</span>{{end}}</td>
+<td>{{.Photos}}</td>
+<td>{{if .Active}}<span class="chip chip--published">{{t "For sale"}}</span>{{else}}<span class="chip chip--hidden">{{t "Withdrawn"}}</span>{{end}}</td>
+</tr>{{end}}
+</tbody>
+</table>
+</div>
+{{else}}
+<p class="admin-help">{{t "No products yet. Add your print sizes below."}}</p>
+{{end}}
+<section class="admin-card">
+<h2 class="admin-subtitle">{{t "New product"}}</h2>
+<form class="admin-form admin-form--wide" method="post" action="{{base}}/admin/products">
+<input type="hidden" name="csrf" value="{{.CSRF}}">
+{{template "product-fields" .Body.Form}}
+<div class="admin-actions"><button class="btn" type="submit">{{t "Add to the catalog"}}</button></div>
+</form>
+</section>
+{{end}}

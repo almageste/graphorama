@@ -4,6 +4,7 @@ import (
 	"context"
 	"errors"
 	"fmt"
+	"time"
 
 	"github.com/jackc/pgx/v5"
 	"github.com/jackc/pgx/v5/pgxpool"
@@ -91,6 +92,93 @@ func (r TagSuggestionRepository) ListByPhoto(ctx context.Context, pid domain.Por
 	for rows.Next() {
 		s, err := scanSuggestion(rows)
 		if err != nil {
+			return nil, err
+		}
+		out = append(out, s)
+	}
+	return out, rows.Err()
+}
+
+func (r TagSuggestionRepository) list(ctx context.Context, sql string, args ...any) ([]domain.TagSuggestion, error) {
+	rows, err := r.Pool.Query(ctx, sql, args...)
+	if err != nil {
+		return nil, err
+	}
+	defer rows.Close()
+	var out []domain.TagSuggestion
+	for rows.Next() {
+		s, err := scanSuggestion(rows)
+		if err != nil {
+			return nil, err
+		}
+		out = append(out, s)
+	}
+	return out, rows.Err()
+}
+
+func (r TagSuggestionRepository) ListPending(ctx context.Context, pid domain.PortfolioID) ([]domain.TagSuggestion, error) {
+	return r.list(ctx, `SELECT `+suggestionColumns+` FROM tag_suggestions
+		WHERE portfolio_id = $1 AND status = 'pending' ORDER BY photo_id, confidence DESC, label`, pid)
+}
+
+func (r TagSuggestionRepository) FindByID(ctx context.Context, pid domain.PortfolioID, id domain.TagSuggestionID) (domain.TagSuggestion, error) {
+	if !isUUID(string(id)) {
+		return domain.TagSuggestion{}, app.ErrSuggestionNotFound
+	}
+	s, err := scanSuggestion(r.Pool.QueryRow(ctx, `SELECT `+suggestionColumns+` FROM tag_suggestions
+		WHERE portfolio_id = $1 AND id = $2`, pid, id))
+	if errors.Is(err, pgx.ErrNoRows) {
+		return domain.TagSuggestion{}, app.ErrSuggestionNotFound
+	}
+	return s, err
+}
+
+// Decide only touches a pending suggestion: two simultaneous reviews do not overwrite each other.
+func (r TagSuggestionRepository) Decide(ctx context.Context, pid domain.PortfolioID, id domain.TagSuggestionID, status domain.SuggestionStatus, tag domain.TagID, at time.Time) error {
+	if status != domain.SuggestionAccepted && status != domain.SuggestionRejected {
+		return fmt.Errorf("status %q: %w", status, domain.ErrInvalidSuggestion)
+	}
+	if !isUUID(string(id)) {
+		return app.ErrSuggestionNotFound
+	}
+	tagArg := nilIfEmpty(string(tag))
+	if tagArg != nil && !isUUID(string(tag)) {
+		return app.ErrTagNotFound
+	}
+	ct, err := r.Pool.Exec(ctx, `UPDATE tag_suggestions SET status = $3, decided_at = $4,
+			existing_tag_id = COALESCE($5::uuid, existing_tag_id)
+		WHERE portfolio_id = $1 AND id = $2 AND status = 'pending'`, pid, id, status, at, tagArg)
+	if err != nil {
+		return err
+	}
+	if ct.RowsAffected() == 0 {
+		return app.ErrSuggestionNotFound
+	}
+	return nil
+}
+
+func (r TagSuggestionRepository) RetargetTag(ctx context.Context, pid domain.PortfolioID, from, into domain.TagID) error {
+	if !isUUID(string(from)) || !isUUID(string(into)) {
+		return nil
+	}
+	_, err := r.Pool.Exec(ctx, `UPDATE tag_suggestions SET existing_tag_id = $3
+		WHERE portfolio_id = $1 AND existing_tag_id = $2`, pid, from, into)
+	return err
+}
+
+func (r TagSuggestionRepository) Stats(ctx context.Context, pid domain.PortfolioID) ([]app.SuggestionStats, error) {
+	rows, err := r.Pool.Query(ctx, `SELECT provider, model,
+			count(*) FILTER (WHERE status = 'pending'), count(*) FILTER (WHERE status = 'accepted'),
+			count(*) FILTER (WHERE status = 'rejected')
+		FROM tag_suggestions WHERE portfolio_id = $1 GROUP BY provider, model ORDER BY provider, model`, pid)
+	if err != nil {
+		return nil, err
+	}
+	defer rows.Close()
+	var out []app.SuggestionStats
+	for rows.Next() {
+		var s app.SuggestionStats
+		if err := rows.Scan(&s.Provider, &s.Model, &s.Pending, &s.Accepted, &s.Rejected); err != nil {
 			return nil, err
 		}
 		out = append(out, s)

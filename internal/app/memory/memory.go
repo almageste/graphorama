@@ -5,6 +5,7 @@ package memory
 import (
 	"context"
 	"fmt"
+	"maps"
 	"slices"
 	"sync"
 	"time"
@@ -82,11 +83,35 @@ func (r *PortfolioRepository) SaveSettings(_ context.Context, id domain.Portfoli
 	defer r.mu.Unlock()
 	for i := range r.items {
 		if r.items[i].ID == id {
+			settings.Tokens = maps.Clone(settings.Tokens)
 			r.items[i].Settings = settings
 			return nil
 		}
 	}
 	return app.ErrPortfolioNotFound
+}
+
+func (r *PortfolioRepository) SaveIdentity(_ context.Context, id domain.PortfolioID, name string, hostnames []string) error {
+	r.mu.Lock()
+	defer r.mu.Unlock()
+	idx := -1
+	for i, other := range r.items {
+		if other.ID == id {
+			idx = i
+			continue
+		}
+		for _, h := range hostnames {
+			if other.ServesHost(h) {
+				return fmt.Errorf("%s: %w", h, app.ErrDuplicatePortfolio)
+			}
+		}
+	}
+	if idx < 0 {
+		return app.ErrPortfolioNotFound
+	}
+	r.items[idx].Name = name
+	r.items[idx].Hostnames = slices.Clone(hostnames)
+	return nil
 }
 
 // ---- Files ----

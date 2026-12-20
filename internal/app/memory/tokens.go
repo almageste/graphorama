@@ -75,3 +75,13 @@ func (r *APITokenRepository) Revoke(_ context.Context, pid domain.PortfolioID, i
 	}
 	return nil
 }
+
+func (r *APITokenRepository) Touch(_ context.Context, id domain.APITokenID, at time.Time) error {
+	r.mu.Lock()
+	defer r.mu.Unlock()
+	if t, ok := r.tokens[id]; ok {
+		t.LastUsedAt = &at
+		r.tokens[id] = t
+	}
+	return nil
+}

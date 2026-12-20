@@ -1,11 +1,14 @@
 package web
 
 import (
+	"context"
+	"encoding/json"
 	"go/ast"
 	"go/parser"
 	"go/token"
 	"io/fs"
 	"maps"
+	"net/url"
 	"path/filepath"
 	"regexp"
 	"slices"
@@ -15,6 +18,7 @@ import (
 	"testing/fstest"
 	"time"
 
+	"github.com/almageste/graphorama/internal/app"
 	"github.com/almageste/graphorama/internal/domain"
 	"github.com/almageste/graphorama/themes"
 )
@@ -82,7 +86,29 @@ func TestCatalogIsComplete(t *testing.T) {
 	for _, m := range messagesInCode(t, ".", "T", "N", "msg", "message", "adminMessage") {
 		used[m] = true
 	}
-	err := fs.WalkDir(theme, "templates", func(path string, d fs.DirEntry, err error) error {
+	for _, m := range messagesInCode(t, "../domain", "drop") {
+		used[m] = true
+	}
+	for _, m := range []string{app.FieldTitle, app.FieldCaption, app.FieldVisibility, app.FieldFeatured, app.FieldRank, app.FieldTags, app.FieldSeries,
+		app.FieldProducts, "published", "hidden", "draft", "yes", "no"} {
+		used[m] = true
+	}
+	var desc themeDesc
+	raw, err := fs.ReadFile(theme, "theme.json")
+	if err == nil {
+		err = json.Unmarshal(raw, &desc)
+	}
+	if err != nil {
+		t.Fatal(err)
+	}
+	used[desc.Name] = true
+	for _, d := range slices.Concat(desc.Colors, desc.Fonts) {
+		used[d.Label] = true
+	}
+	for _, c := range desc.Choices {
+		used[c.Label] = true
+	}
+	err = fs.WalkDir(theme, "templates", func(path string, d fs.DirEntry, err error) error {
 		if err != nil || d.IsDir() {
 			return err
 		}
@@ -178,6 +204,7 @@ func TestTranslatorFormats(t *testing.T) {
 	at := time.Date(2026, 7, 14, 12, 5, 0, 0, time.UTC)
 	for _, c := range []struct{ got, want string }{
 		{french.Date(at), "14 juillet 2026"}, {english.Date(at), "14 July 2026"},
+		{french.Time(at), "14 juillet 2026, 14 h 05"}, {english.Time(at), "14 July 2026, 14:05"},
 		{french.Price(125000, "EUR"), "1\u202f250\u00a0€"}, {english.Price(125000, "EUR"), "€1,250"},
 		{french.Price(4505, "EUR"), "45,05\u00a0€"}, {english.Price(4505, "EUR"), "€45.05"}, {english.Price(4505, "USD"), "USD\u00a045.05"},
 		{french.Number(2.8), "2,8"}, {english.Number(2.8), "2.8"},
@@ -199,23 +226,39 @@ func pageText(html string) string {
 	return strings.Join(strings.Fields(regexp.MustCompile(`<[^>]*>`).ReplaceAllString(html, " ")), " ")
 }
 
-// TestLocaleSwitchesGallery: changing the language of a portfolio changes its gallery (F-55), and
-// leaves the other portfolios alone.
-func TestLocaleSwitchesGallery(t *testing.T) {
-	alpha, _ := domain.NewPortfolio("p1", "alpha", "Alex Photography", []string{"alpha.test"}, time.Now())
-	alpha.Settings.Locale, alpha.Settings.AboutMD = domain.LocaleEnglish, "Hello"
-	beta, _ := domain.NewPortfolio("p2", "beta", "Asso", []string{"beta.test"}, time.Now())
-	f := newFixture(t, alpha, beta)
-	for _, path := range []string{"/", "/photos", "/about", "/nowhere"} {
-		body := get(f.handler, "alpha.test", path).Body.String()
+// TestLocaleSwitchesGalleryAndAdmin: changing the language in the settings changes both sides
+// of the site (acceptance criterion of F-55), and leaves other portfolios alone.
+func TestLocaleSwitchesGalleryAndAdmin(t *testing.T) {
+	f := newAdminFixture(t)
+	b := f.browser(t, "alpha.test")
+	csrf := b.signIn()
+	if body := b.do("GET", "/admin/settings", nil).Body.String(); !strings.Contains(body, `<html lang="fr">`) || !strings.Contains(body, "Réglages") {
+		t.Fatalf("French by default:\n%s", body)
+	}
+	form := url.Values{"csrf": {csrf}, "name": {"Alex Photography"}, "hostnames": {"alpha.test"}, "watermark_opacity": {"50"}, "about_md": {"Hello"}, "locale": {"en"}}
+	if w := b.do("POST", "/admin/settings", form); w.Code != 303 {
+		t.Fatalf("saving the language: %d %s", w.Code, w.Body)
+	}
+	p, _ := f.portfolios.FindByID(context.Background(), f.alpha.ID)
+	if p.Settings.Locale != domain.LocaleEnglish {
+		t.Fatalf("stored language: %q", p.Settings.Locale)
+	}
+	for _, path := range []string{"/admin/photos", "/admin/series", "/admin/tags", "/admin/suggestions", "/admin/products", "/admin/orders",
+		"/admin/settings", "/admin/appearance", "/admin/tokens", "/admin/account", "/admin/nowhere", "/", "/photos", "/about", "/nowhere"} {
+		body := b.do("GET", path, nil).Body.String()
 		if !strings.Contains(body, `<html lang="en"`) {
 			t.Errorf("%s: not in English", path)
 		}
-		if m := frenchWords.FindString(pageText(body)); m != "" {
-			t.Errorf("%s: French left (%q):\n%s", path, m, pageText(body))
+		text := strings.ReplaceAll(pageText(body), "Français", "")
+		if m := frenchWords.FindString(text); m != "" {
+			t.Errorf("%s: French left (%q):\n%s", path, m, text)
 		}
 	}
 	if body := get(f.handler, "beta.test", "/").Body.String(); !strings.Contains(body, `<html lang="fr"`) {
 		t.Error("the other portfolio must keep its language")
+	}
+	form.Set("locale", "de")
+	if w := b.do("POST", "/admin/settings", form); w.Code != 422 || !strings.Contains(w.Body.String(), "Unknown language.") {
+		t.Errorf("unknown language: %d", w.Code)
 	}
 }

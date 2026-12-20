@@ -1,0 +1,55 @@
+{{define "content"}}
+<p class="admin-crumbs"><a class="admin-link" href="{{base}}/admin/series">{{t "Series"}}</a> / {{.Body.Form.Title}}</p>
+<div class="admin-head">
+<h1 class="admin-title">{{.Body.Form.Title}}</h1>
+<a class="admin-link admin-head__aside" href="{{.Body.PublicURL}}" target="_blank" rel="noopener">{{t "View on the site"}} ↗</a>
+</div>
+<div class="admin-split">
+<section>
+<h2 class="admin-subtitle">{{t "Photo order"}}</h2>
+{{if .Body.Photos}}
+<ol class="admin-sortable">{{range .Body.Photos}}
+<li class="admin-sortable__item" id="photo-{{.ID}}">
+{{if .Thumb}}<img src="{{.Thumb}}" alt="" width="72" height="54" loading="lazy">{{end}}
+<span class="admin-sortable__title"><a class="admin-link" href="{{base}}/admin/photos/{{.ID}}">{{.Title}}</a> <span class="chip chip--{{.Status}}">{{.StatusLabel}}</span></span>
+<form class="admin-order" method="post" action="{{base}}/admin/series/{{$.Body.ID}}/photos">
+<input type="hidden" name="csrf" value="{{$.CSRF}}">
+<input type="hidden" name="photo" value="{{.ID}}">
+<button class="btn btn--small btn--secondary" name="direction" value="up" aria-label="{{t "Move “%s” up" .Title}}"{{if .First}} disabled{{end}}>↑</button>
+<button class="btn btn--small btn--secondary" name="direction" value="down" aria-label="{{t "Move “%s” down" .Title}}"{{if .Last}} disabled{{end}}>↓</button>
+</form>
+</li>{{end}}
+</ol>
+{{else}}
+<p class="admin-help">{{t "No photos in this series. Tick the series on the page of a photo to add it here."}}</p>
+{{end}}
+</section>
+<div>
+<form class="admin-form admin-form--wide" method="post" action="{{base}}/admin/series/{{.Body.ID}}">
+<input type="hidden" name="csrf" value="{{.CSRF}}">
+<label for="title">{{t "Title"}}</label>
+<input id="title" name="title" required maxlength="200" value="{{.Body.Form.Title}}">
+<label for="slug">{{t "Address"}} <span class="admin-muted">{{t "(changing the address breaks links already shared)"}}</span></label>
+<input id="slug" name="slug" maxlength="80" value="{{.Body.Form.Slug}}" autocomplete="off">
+<label for="description">{{t "Introduction"}} <span class="admin-muted">{{t "(Markdown)"}}</span></label>
+<textarea id="description" name="description" rows="5">{{.Body.Form.DescriptionMD}}</textarea>
+<div class="admin-actions">
+<button class="btn" type="submit">{{t "Save"}}</button>
+<a class="admin-link admin-link--danger" href="{{base}}/admin/series/{{.Body.ID}}/delete">{{t "Delete the series"}}</a>
+</div>
+</form>
+{{if .Body.Others}}
+<section class="admin-card">
+<h2 class="admin-subtitle">{{t "Merge"}}</h2>
+<form class="admin-form" method="post" action="{{base}}/admin/series/{{.Body.ID}}/merge">
+<input type="hidden" name="csrf" value="{{.CSRF}}">
+<label for="into">{{t "Move all photos to"}}</label>
+<select id="into" name="into">{{range .Body.Others}}<option value="{{.ID}}">{{.Title}}</option>{{end}}</select>
+<p class="admin-help">{{t "Then this series is deleted."}}</p>
+<div class="admin-actions"><button class="btn btn--secondary" type="submit">{{t "Merge"}}</button></div>
+</form>
+</section>
+{{end}}
+</div>
+</div>
+{{end}}

@@ -41,11 +41,18 @@ type Config struct {
 	MigrateOnStart bool
 	// ThemeDir is a custom theme folder, laid over the default theme (F-63).
 	ThemeDir string
+	// ThemesDir contains other themes, one subfolder per theme, which each portfolio can choose in
+	// the admin (F-62, F-63).
+	ThemesDir string
 	// DemoContent fills an empty portfolio with demo photos.
 	DemoContent bool
 	// DemoDir is a demo folder (manifest.json + JPEG) used instead of the landscapes drawn by the
 	// program when DemoContent is true.
 	DemoDir string
+
+	// BehindProxy (BEHIND_PROXY): the server is behind the host's proxy, which adds the client
+	// address to X-Forwarded-For (sign-in attempt limit, S-03).
+	BehindProxy bool
 
 	DefaultPortfolio DefaultPortfolio
 
@@ -128,6 +135,7 @@ func Load(lookup Lookup) (Config, error) {
 	}
 
 	c.ThemeDir = get("THEME_DIR")
+	c.ThemesDir = get("THEMES_DIR")
 
 	if v := get("DEMO_CONTENT"); v != "" {
 		b, err := strconv.ParseBool(v)
@@ -137,6 +145,14 @@ func Load(lookup Lookup) (Config, error) {
 		c.DemoContent = b
 	}
 	c.DemoDir = get("DEMO_DIR")
+
+	if v := get("BEHIND_PROXY"); v != "" {
+		b, err := strconv.ParseBool(v)
+		if err != nil {
+			fail("BEHIND_PROXY must be true or false (got %q)", v)
+		}
+		c.BehindProxy = b
+	}
 
 	c.PublicBaseURL = strings.TrimSuffix(orDefault(get("PUBLIC_BASE_URL"), "http://localhost:"+strconv.Itoa(c.Port)), "/")
 	if !isHTTPURL(c.PublicBaseURL) {

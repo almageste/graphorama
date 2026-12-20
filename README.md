@@ -18,13 +18,14 @@
 ## What it does
 
 - a public gallery: home page, series, photo page with the shooting data and the formats for sale, filter by combined tags, keyboard navigation;
-- a gallery in English or in French, chosen for each portfolio;
+- a gallery and an administration in English or in French, chosen for each portfolio;
 - a plain, accessible default theme, as a grid or a mosaic, with a full-screen photo page and dark mode;
 - a look you can change without touching the code: colors, fonts and spacing are CSS variables, to override in a theme folder;
 - "About" and "Contact" pages, sharing previews for social networks, an Atom feed and a sitemap;
 - a `graphorama` command to publish from your computer: web sizes, watermark, removal of metadata and GPS coordinates, immediate publication, archiving of the originals ([manual](docs/cli.md));
 - tags suggested by AI during the upload (an online service, or a local model with Ollama), which reuse your vocabulary and are only published once you approve them;
 - a photo can belong to several series;
+- an administration in the browser, protected by a password and a one-time code ([accounts and security](docs/admin.md)): photos, tags, series, formats and prices, orders, settings, appearance (colors, fonts, CSS), review of the suggested tags;
 - 20 demo photos to try it without publishing anything;
 - a server that starts with a PostgreSQL database and storage on disk or S3-compatible;
 - a gallery at the root of a domain or in a subfolder of an existing site (`https://example.com/gallery`);

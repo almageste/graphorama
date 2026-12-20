@@ -7,6 +7,7 @@ import (
 	"crypto/rand"
 	"errors"
 	"fmt"
+	"reflect"
 	"strings"
 	"testing"
 	"time"
@@ -85,14 +86,49 @@ func PortfolioRepository(t *testing.T, newRepo func(t *testing.T) app.PortfolioR
 		if got, _ := repo.FindByID(ctx, p.ID); got.Settings.GalleryLayout != domain.LayoutGrid {
 			t.Errorf("default settings: %+v", got.Settings)
 		}
-		want := domain.PortfolioSettings{Locale: domain.LocaleEnglish, Tagline: "Photos", AboutMD: "# Moi", ContactMD: "Écrivez-moi", GalleryLayout: domain.LayoutMasonry, PhotoLayout: domain.PhotoFullscreen}
+		want := domain.PortfolioSettings{Locale: domain.LocaleEnglish, Tagline: "Photos", AboutMD: "# Moi", ContactMD: "Écrivez-moi", GalleryLayout: domain.LayoutMasonry, PhotoLayout: domain.PhotoFullscreen,
+			NotifyEmail: "alex@example.com", Watermark: domain.Watermark{Text: "© Alex", Position: domain.WatermarkCenter, Opacity: 0.3},
+			Theme: "sepia", Tokens: map[string]string{"--color-accent": "#1f5f8b", "--font-headings": "georgia"}, CustomCSS: ".a {\n  color: red;\n}"}
 		if err := repo.SaveSettings(ctx, p.ID, want); err != nil {
 			t.Fatal(err)
 		}
-		if got, _ := repo.FindBySlug(ctx, "settings"); got.Settings != want {
+		if got, _ := repo.FindBySlug(ctx, "settings"); !reflect.DeepEqual(got.Settings, want) {
 			t.Errorf("settings read back: %+v", got.Settings)
 		}
 		if err := repo.SaveSettings(ctx, "00000000-0000-4000-8000-ffffffffffff", want); !errors.Is(err, app.ErrPortfolioNotFound) {
+			t.Errorf("unknown portfolio: %v", err)
+		}
+	})
+
+	t.Run("renames and changes the host names (F-34)", func(t *testing.T) {
+		repo := newRepo(t)
+		p := newPortfolio(t, "alex", jan, "photos.alex.fr")
+		other := newPortfolio(t, "asso", jan, "asso.fr")
+		_ = repo.Create(ctx, p)
+		_ = repo.Create(ctx, other)
+		if err := repo.SaveIdentity(ctx, p.ID, "Alex · Photographies", []string{"alex.fr", "www.alex.fr"}); err != nil {
+			t.Fatal(err)
+		}
+		got, err := repo.FindByHostname(ctx, "www.alex.fr")
+		if err != nil || got.ID != p.ID || got.Name != "Alex · Photographies" || len(got.Hostnames) != 2 {
+			t.Errorf("after change: %+v, %v", got, err)
+		}
+		if _, err := repo.FindByHostname(ctx, "photos.alex.fr"); !errors.Is(err, app.ErrPortfolioNotFound) {
+			t.Errorf("old host name still served: %v", err)
+		}
+		if err := repo.SaveIdentity(ctx, p.ID, "Alex", []string{"alex.fr", "asso.fr"}); !errors.Is(err, app.ErrDuplicatePortfolio) {
+			t.Errorf("host name of another portfolio accepted: %v", err)
+		}
+		if got, _ := repo.FindByID(ctx, p.ID); got.Name != "Alex · Photographies" {
+			t.Errorf("refusal partly applied: %+v", got)
+		}
+		if err := repo.SaveIdentity(ctx, p.ID, "Alex", nil); err != nil {
+			t.Fatalf("without host name: %v", err)
+		}
+		if got, _ := repo.FindByID(ctx, p.ID); len(got.Hostnames) != 0 {
+			t.Errorf("host names: %v", got.Hostnames)
+		}
+		if err := repo.SaveIdentity(ctx, "00000000-0000-4000-8000-ffffffffffff", "x", nil); !errors.Is(err, app.ErrPortfolioNotFound) {
 			t.Errorf("unknown portfolio: %v", err)
 		}
 	})

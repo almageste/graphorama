@@ -105,6 +105,7 @@ func Gallery(t *testing.T, newRepos func(t *testing.T) GalleryRepos) {
 			p.Featured = true
 			p.Series = []domain.SeriesMembership{{SeriesID: s.ID, Position: 4}}
 			p.Position = 3
+			p.Revision, p.PushRevision = 7, 5
 		})
 		got, err := f.Photos.FindPublishedBySlug(ctx, f.a, "lac")
 		if err != nil {
@@ -112,7 +113,8 @@ func Gallery(t *testing.T, newRepos func(t *testing.T) GalleryRepos) {
 		}
 		if got.ID != want.ID || got.CaptionMD != want.CaptionMD || got.Technical != want.Technical || got.PrintKey != want.PrintKey ||
 			!got.Featured || len(got.Series) != 1 || got.Series[0] != (domain.SeriesMembership{SeriesID: s.ID, Position: 4}) || got.Position != 3 || got.TakenAt == nil ||
-			!got.TakenAt.Equal(taken) || got.SourceDigest != "sha256:abc" || !got.CreatedAt.Equal(want.CreatedAt) || got.Width != 3000 || got.WebKeyPrefix != want.WebKeyPrefix {
+			!got.TakenAt.Equal(taken) || got.SourceDigest != "sha256:abc" || !got.CreatedAt.Equal(want.CreatedAt) || got.Width != 3000 || got.WebKeyPrefix != want.WebKeyPrefix ||
+			got.Revision != 7 || got.PushRevision != 5 {
 			t.Errorf("read back: %+v\nwant: %+v", got, want)
 		}
 	})

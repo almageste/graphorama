@@ -1,0 +1,77 @@
+package app
+
+import (
+	"context"
+
+	"github.com/almageste/graphorama/internal/domain"
+)
+
+// Product catalog of the portfolio (F-33): sizes, materials, prices, lab reference.
+
+// ProductUsage is a product and the number of photos that offer it.
+type ProductUsage struct {
+	Product domain.Product
+	Photos  int
+}
+
+// ProductInput is what was entered for a product.
+type ProductInput struct {
+	Kind        domain.ProductKind
+	Label       string
+	PriceCents  int
+	Provider    string
+	ProviderRef string
+	Active      bool
+}
+
+// Catalog groups the use cases of the catalog.
+type Catalog struct {
+	Products ProductRepository
+	IDs      IDGenerator
+}
+
+func (uc Catalog) List(ctx context.Context, pid domain.PortfolioID) ([]ProductUsage, error) {
+	all, err := uc.Products.List(ctx, pid)
+	if err != nil {
+		return nil, err
+	}
+	counts, err := uc.Products.PhotoCounts(ctx, pid)
+	if err != nil {
+		return nil, err
+	}
+	out := make([]ProductUsage, len(all))
+	for i, p := range all {
+		out[i] = ProductUsage{Product: p, Photos: counts[p.ID]}
+	}
+	return out, nil
+}
+
+func (uc Catalog) Find(ctx context.Context, pid domain.PortfolioID, id domain.ProductID) (domain.Product, error) {
+	return uc.Products.FindByID(ctx, pid, id)
+}
+
+func (uc Catalog) Create(ctx context.Context, pid domain.PortfolioID, in ProductInput) (domain.Product, error) {
+	return uc.save(ctx, domain.Product{ID: domain.ProductID(uc.IDs.NewID()), PortfolioID: pid}, in)
+}
+
+func (uc Catalog) Update(ctx context.Context, pid domain.PortfolioID, id domain.ProductID, in ProductInput) (domain.Product, error) {
+	p, err := uc.Products.FindByID(ctx, pid, id)
+	if err != nil {
+		return domain.Product{}, err
+	}
+	return uc.save(ctx, p, in)
+}
+
+func (uc Catalog) save(ctx context.Context, p domain.Product, in ProductInput) (domain.Product, error) {
+	p.Kind, p.Label, p.PriceCents, p.Provider, p.ProviderRef, p.Active = in.Kind, in.Label, in.PriceCents, in.Provider, in.ProviderRef, in.Active
+	p, err := domain.NewProduct(p)
+	if err != nil {
+		return domain.Product{}, err
+	}
+	return p, uc.Products.Save(ctx, p)
+}
+
+// Delete removes a product that was never ordered; otherwise ErrProductHasOrders.
+func (uc Catalog) Delete(ctx context.Context, pid domain.PortfolioID, id domain.ProductID) error {
+	return uc.Products.Delete(ctx, pid, id)
+}

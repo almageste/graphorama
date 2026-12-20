@@ -1,0 +1,36 @@
+{{define "content"}}
+<div class="admin-head">
+<h1 class="admin-title">{{t "Tags"}}</h1>
+<p class="admin-head__aside">{{tn "%d tag|%d tags" (len .Body.Tags)}} · {{t "add more from the page of a photo"}}</p>
+</div>
+{{if .Body.Tags}}
+<div class="admin-table-wrap">
+<table class="admin-table">
+<thead><tr><th scope="col">{{t "Name"}}</th><th scope="col">{{t "Photos"}}</th><th scope="col">{{t "Merge into"}}</th><th scope="col"><span class="visually-hidden">{{t "Delete"}}</span></th></tr></thead>
+<tbody>{{range $t := .Body.Tags}}
+<tr id="tag-{{.ID}}">
+<td><form class="admin-inline" method="post" action="{{base}}/admin/tags/{{.ID}}">
+<input type="hidden" name="csrf" value="{{$.CSRF}}">
+<label class="visually-hidden" for="label-{{.ID}}">{{t "Tag name"}}</label>
+<input id="label-{{.ID}}" name="label" maxlength="60" required value="{{if eq $.Body.Edit .ID}}{{$.Body.Value}}{{else}}{{.Label}}{{end}}"{{if eq $.Body.Edit .ID}} aria-invalid="true" autofocus{{end}}>
+<button class="btn btn--small btn--secondary" type="submit">{{t "Rename"}}</button>
+</form></td>
+<td>{{.Count}}</td>
+<td><form class="admin-inline" method="post" action="{{base}}/admin/tags/{{.ID}}/merge">
+<input type="hidden" name="csrf" value="{{$.CSRF}}">
+<label class="visually-hidden" for="into-{{.ID}}">{{t "Merge “%s” into" .Label}}</label>
+<select id="into-{{.ID}}" name="into" required><option value="">{{t "Choose…"}}</option>{{range $.Body.Tags}}{{if ne .ID $t.ID}}<option value="{{.ID}}">{{.Label}}</option>{{end}}{{end}}</select>
+<button class="btn btn--small btn--secondary" type="submit">{{t "Merge"}}</button>
+</form></td>
+<td><form method="post" action="{{base}}/admin/tags/{{.ID}}/delete">
+<input type="hidden" name="csrf" value="{{$.CSRF}}">
+<button class="btn btn--small btn--secondary btn--danger-text" type="submit" aria-label="{{t "Delete “%s”" .Label}}">{{t "Delete"}}</button>
+</form></td>
+</tr>{{end}}
+</tbody>
+</table>
+</div>
+{{else}}
+<p class="admin-help">{{t "No tags yet."}}</p>
+{{end}}
+{{end}}

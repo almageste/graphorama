@@ -1,0 +1,46 @@
+{{/* Suggestions of a photo: validation queue and photo page (F-36). */}}
+{{define "suggestion-group"}}
+<div class="admin-sugg__tags"><span class="admin-muted">{{t "Approved tags:"}}</span> {{range .Tags}}<span class="chip">{{.}}</span> {{else}}<span class="admin-muted">{{t "none"}}</span>{{end}}</div>
+<ul class="admin-sugg__list">{{range .Suggestions}}
+<li><form class="admin-sugg__row" method="post" action="{{base}}/admin/suggestions/{{.ID}}/accept">
+<input type="hidden" name="csrf" value="{{$.CSRF}}">{{if $.Back}}<input type="hidden" name="back" value="{{$.Back}}">{{end}}
+<span class="admin-sugg__label">{{if .New}}<label class="visually-hidden" for="label-{{.ID}}">{{t "Name of the new tag"}}</label><input id="label-{{.ID}}" name="label" value="{{.Label}}" maxlength="60" list="vocabulary" required> <span class="chip chip--pending">{{t "New"}}</span>{{else}}<span class="chip chip--ink">{{.Label}}</span>{{with .Target}} <span class="admin-muted">→</span> <span class="chip chip--ink">{{.}}</span>{{end}}{{end}}</span>
+<span class="admin-sugg__conf" title="{{.Provider}} · {{.Model}}"><meter class="admin-meter" min="0" max="100" low="50" high="80" optimum="100" value="{{.Confidence}}" aria-hidden="true"></meter> {{t "%d%%" .Confidence}}</span>
+<span class="admin-sugg__actions">
+<button class="btn btn--small" type="submit" aria-label="{{t "Accept “%s”" .Label}}">{{t "Accept"}}</button>
+<button class="btn btn--small btn--secondary" type="submit" formaction="{{base}}/admin/suggestions/{{.ID}}/reject" formnovalidate aria-label="{{t "Reject “%s”" .Label}}">{{t "Reject"}}</button>
+</span>
+</form></li>{{end}}
+</ul>
+<div class="admin-sugg__foot">
+<form class="admin-inline" method="post" action="{{base}}/admin/suggestions/threshold">
+<input type="hidden" name="csrf" value="{{.CSRF}}"><input type="hidden" name="photo" value="{{.PhotoID}}">{{if .Back}}<input type="hidden" name="back" value="{{.Back}}">{{end}}
+<label for="threshold-{{.PhotoID}}">{{t "Accept those at"}}</label>
+<input id="threshold-{{.PhotoID}}" name="threshold" type="number" min="0" max="100" step="1" value="{{.Threshold}}" class="admin-inline__num"> <span>{{t "% or more"}}</span>
+<button class="btn btn--small btn--secondary" type="submit">{{t "Accept"}}</button>
+</form>
+<form method="post" action="{{base}}/admin/suggestions/photo/{{.PhotoID}}/reject">
+<input type="hidden" name="csrf" value="{{.CSRF}}">{{if .Back}}<input type="hidden" name="back" value="{{.Back}}">{{end}}
+<button class="btn btn--small btn--secondary btn--danger-text" type="submit">{{t "Reject the others"}}</button>
+</form>
+</div>
+{{end}}
+
+{{/* Fields of a catalog product (F-33); the dot is a ProductFormView. */}}
+{{define "product-fields"}}
+<label for="label">{{t "Label"}} <span class="admin-muted">{{t "(size and paper, as shown on the site)"}}</span></label>
+<input id="label" name="label" required maxlength="120" value="{{.Label}}" placeholder="{{t "30 × 40 cm print, matte paper"}}">
+<div class="admin-row">
+<div><label for="kind">{{t "Type"}}</label>
+<select id="kind" name="kind">{{range .Kinds}}<option value="{{.Value}}"{{if .Selected}} selected{{end}}>{{.Label}}</option>{{end}}</select></div>
+<div><label for="price">{{t "Selling price"}} <span class="admin-muted">{{t "(€, tax included)"}}</span></label>
+<input id="price" name="price" required inputmode="decimal" value="{{.Price}}" placeholder="65"></div>
+</div>
+<div class="admin-row">
+<div><label for="provider">{{t "Printing"}}</label>
+<select id="provider" name="provider">{{range .Providers}}<option value="{{.Value}}"{{if .Selected}} selected{{end}}>{{.Label}}</option>{{end}}</select></div>
+<div><label for="provider_ref">{{t "Lab reference"}} <span class="admin-muted">{{t "(optional)"}}</span></label>
+<input id="provider_ref" name="provider_ref" maxlength="200" value="{{.ProviderRef}}" autocomplete="off"></div>
+</div>
+<label class="admin-check"><input type="checkbox" name="active" value="1"{{if .Active}} checked{{end}}> {{t "For sale"}}</label>
+{{end}}

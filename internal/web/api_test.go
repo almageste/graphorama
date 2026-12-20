@@ -57,7 +57,7 @@ func newAPIFixture(t *testing.T) apiFixture {
 		Theme: themes.Default(), Portfolios: app.ResolvePortfolio{Portfolios: repo}, Gallery: gallery,
 		Images: cdn{}, Markdown: markdownStub{}, PublicBaseURL: "https://alex.test", HTTPS: true,
 		API: &API{
-			Authenticate: app.AuthenticateAPIToken{Tokens: tokens},
+			Authenticate: app.AuthenticateAPIToken{Tokens: tokens, Clock: clock},
 			Presign:      app.PresignUpload{Web: f.web, Print: f.print, IDs: ids, Photos: gallery.Photos},
 			Publish:      app.PublishPhoto{Gallery: gallery, Products: g.Products, WebFiles: f.web, PrintFiles: f.print, IDs: ids, Clock: clock},
 			List:         app.ListPhotos{Gallery: gallery},

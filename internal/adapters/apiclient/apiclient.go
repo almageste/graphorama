@@ -111,7 +111,10 @@ func (c *Client) do(ctx context.Context, method, path string, in, out any) error
 	}
 	if resp.StatusCode >= 300 {
 		var e struct {
-			Error string `json:"error"`
+			Error    string            `json:"error"`
+			Photo    string            `json:"photo"`
+			Revision int               `json:"revision"`
+			Changes  []app.FieldChange `json:"changes"`
 		}
 		_ = json.Unmarshal(data, &e)
 		if e.Error == "" {
@@ -126,6 +129,9 @@ func (c *Client) do(ctx context.Context, method, path string, in, out any) error
 				return fmt.Errorf("%w: %s", app.ErrPhotoNotFound, strings.TrimPrefix(path, "/api/photos/"))
 			}
 		case http.StatusConflict:
+			if len(e.Changes) > 0 {
+				return &app.OverwriteError{Photo: e.Photo, Revision: e.Revision, Changes: e.Changes}
+			}
 			if strings.Contains(e.Error, "order") {
 				return fmt.Errorf("%w: %s", app.ErrPhotoHasOrders, e.Error)
 			}
@@ -251,24 +257,37 @@ type apiTechnical struct {
 }
 
 func (c *Client) Publish(ctx context.Context, in app.PhotoInput) (app.RemotePhoto, bool, error) {
-	body := map[string]any{
-		"source_hash": in.SourceHash, "slug": in.Slug, "title": in.Title, "caption_md": in.CaptionMD,
-		"taken_at": in.TakenAt, "technical": apiTechnical(in.Technical), "width": in.Width, "height": in.Height,
-		"web_key_prefix": in.WebKeyPrefix, "print_key": in.PrintKey,
-		"tags": in.Tags, "series": in.Series, "products": in.Products, "featured": in.Featured, "status": string(in.Status),
-		"source_digest": in.SourceDigest, "replace": in.Replace,
-	}
 	var out struct {
 		Created  bool     `json:"created"`
 		Replaced bool     `json:"replaced"`
 		Photo    apiPhoto `json:"photo"`
 	}
-	if err := c.do(ctx, http.MethodPost, "/api/photos", body, &out); err != nil {
+	if err := c.do(ctx, http.MethodPost, "/api/photos", publishBody(in), &out); err != nil {
 		return app.RemotePhoto{}, false, err
 	}
 	rp := out.Photo.remote()
 	rp.ImageReplaced = out.Replaced
 	return rp, out.Created, nil
+}
+
+func (c *Client) Conflicts(ctx context.Context, in app.PhotoInput) ([]app.FieldChange, error) {
+	var out struct {
+		Changes []app.FieldChange `json:"changes"`
+	}
+	if err := c.do(ctx, http.MethodPost, "/api/photos/conflicts", publishBody(in), &out); err != nil {
+		return nil, err
+	}
+	return out.Changes, nil
+}
+
+func publishBody(in app.PhotoInput) map[string]any {
+	return map[string]any{
+		"source_hash": in.SourceHash, "slug": in.Slug, "title": in.Title, "caption_md": in.CaptionMD,
+		"taken_at": in.TakenAt, "technical": apiTechnical(in.Technical), "width": in.Width, "height": in.Height,
+		"web_key_prefix": in.WebKeyPrefix, "print_key": in.PrintKey,
+		"tags": in.Tags, "series": in.Series, "products": in.Products, "featured": in.Featured, "status": string(in.Status),
+		"source_digest": in.SourceDigest, "replace": in.Replace, "overwrite": in.Overwrite,
+	}
 }
 
 // serverError keeps the message of the server while still matching with errors.Is.

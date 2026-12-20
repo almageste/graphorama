@@ -26,6 +26,10 @@ type PortfolioView struct {
 	GalleryLayout string
 	PhotoLayout   string
 	Year          int
+	// ThemeName is the theme of the portfolio; StyleURL its stylesheet (overridden tokens and
+	// custom CSS), empty if it has none (F-62).
+	ThemeName string
+	StyleURL  string
 }
 
 type Link struct {

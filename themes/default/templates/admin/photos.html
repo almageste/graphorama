@@ -1,0 +1,28 @@
+{{define "content"}}
+<div class="admin-head">
+<h1 class="admin-title">{{t "Photos"}}</h1>
+<p class="admin-head__aside">{{tn "%d photo|%d photos" .Body.Total}} · {{t "publish with the command"}} <code>graphorama push</code></p>
+</div>
+<nav class="admin-tabs" aria-label="{{t "Filter by state"}}">{{range .Body.Filters}}
+<a class="admin-tab{{if .Active}} is-active{{end}}" href="{{base}}/admin/photos{{with .Key}}?status={{.}}{{end}}"{{if .Active}} aria-current="page"{{end}}>{{.Label}} <span class="admin-tab__count">{{.Count}}</span></a>{{end}}
+</nav>
+{{if .Body.Photos}}
+<div class="admin-table-wrap">
+<table class="admin-table">
+<thead><tr><th scope="col"><span class="visually-hidden">{{t "Thumbnail"}}</span></th><th scope="col">{{t "Title"}}</th><th scope="col">{{t "State"}}</th><th scope="col">{{t "Series"}}</th><th scope="col">{{t "Tags"}}</th><th scope="col">{{t "Changed on"}}</th></tr></thead>
+<tbody>{{range .Body.Photos}}
+<tr>
+<td class="admin-table__thumb">{{if .Thumb}}<img src="{{.Thumb}}" alt="" width="72" height="54" loading="lazy">{{end}}</td>
+<td><a class="admin-table__title" href="{{base}}/admin/photos/{{.ID}}">{{.Title}}</a>{{if .Featured}} <span class="chip chip--ink">{{t "Featured"}}</span>{{end}}</td>
+<td><span class="chip chip--{{.Status}}">{{.StatusLabel}}</span></td>
+<td>{{range $i, $s := .Series}}{{if $i}}, {{end}}{{$s}}{{else}}<span class="admin-muted">—</span>{{end}}</td>
+<td class="admin-table__tags">{{range .Tags}}<span class="chip">{{.}}</span> {{else}}<span class="admin-muted">—</span>{{end}}</td>
+<td class="admin-muted">{{.UpdatedAt}}</td>
+</tr>{{end}}
+</tbody>
+</table>
+</div>
+{{else}}
+<p class="admin-help">{{t "No photos here. Publish some from your computer with"}} <code>graphorama push photo.jpg</code>.</p>
+{{end}}
+{{end}}

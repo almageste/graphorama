@@ -20,6 +20,8 @@ type galleryData struct {
 	products      map[domain.ProductID]domain.Product
 	photoTags     map[domain.PhotoID][]domain.TagID
 	photoProducts map[domain.PhotoID][]domain.ProductID
+	// orders: orders (OrderRepository); an ordered product or photo stays.
+	orders []domain.Order
 }
 
 // Gallery groups the in-memory gallery repositories, which share their data.
@@ -28,6 +30,7 @@ type Gallery struct {
 	Series   *SeriesRepository
 	Tags     *TagRepository
 	Products *ProductRepository
+	Orders   *OrderRepository
 }
 
 func NewGallery() Gallery {
@@ -39,7 +42,7 @@ func NewGallery() Gallery {
 		photoTags:     map[domain.PhotoID][]domain.TagID{},
 		photoProducts: map[domain.PhotoID][]domain.ProductID{},
 	}
-	return Gallery{&PhotoRepository{d}, &SeriesRepository{d}, &TagRepository{d}, &ProductRepository{d}}
+	return Gallery{&PhotoRepository{d}, &SeriesRepository{d}, &TagRepository{d}, &ProductRepository{d}, &OrderRepository{d}}
 }
 
 // ---- Photos -----------------------------------------------------------------------------
@@ -232,6 +235,15 @@ func (r *PhotoRepository) ActiveProductsOf(_ context.Context, pid domain.Portfol
 	return out, nil
 }
 
+func (r *PhotoRepository) ProductIDsOf(_ context.Context, pid domain.PortfolioID, photo domain.PhotoID) ([]domain.ProductID, error) {
+	r.d.mu.Lock()
+	defer r.d.mu.Unlock()
+	if r.photoOf(pid, photo) != nil {
+		return nil, nil
+	}
+	return slices.Clone(r.d.photoProducts[photo]), nil
+}
+
 // ---- Series ----
 
 type SeriesRepository struct{ d *galleryData }
@@ -373,6 +385,46 @@ func (r *ProductRepository) List(_ context.Context, pid domain.PortfolioID) ([]d
 	return out, nil
 }
 
+func (r *ProductRepository) FindByID(_ context.Context, pid domain.PortfolioID, id domain.ProductID) (domain.Product, error) {
+	r.d.mu.Lock()
+	defer r.d.mu.Unlock()
+	if p, ok := r.d.products[id]; ok && p.PortfolioID == pid {
+		return p, nil
+	}
+	return domain.Product{}, app.ErrProductNotFound
+}
+
+func (r *ProductRepository) PhotoCounts(_ context.Context, pid domain.PortfolioID) (map[domain.ProductID]int, error) {
+	r.d.mu.Lock()
+	defer r.d.mu.Unlock()
+	out := map[domain.ProductID]int{}
+	for photo, ids := range r.d.photoProducts {
+		if p, ok := r.d.photos[photo]; !ok || p.PortfolioID != pid {
+			continue
+		}
+		for _, id := range ids {
+			out[id]++
+		}
+	}
+	return out, nil
+}
+
+func (r *ProductRepository) Delete(_ context.Context, pid domain.PortfolioID, id domain.ProductID) error {
+	r.d.mu.Lock()
+	defer r.d.mu.Unlock()
+	if p, ok := r.d.products[id]; !ok || p.PortfolioID != pid {
+		return app.ErrProductNotFound
+	}
+	if slices.ContainsFunc(r.d.orders, func(o domain.Order) bool { return o.ProductID == id }) {
+		return app.ErrProductHasOrders
+	}
+	delete(r.d.products, id)
+	for photo, ids := range r.d.photoProducts {
+		r.d.photoProducts[photo] = slices.DeleteFunc(ids, func(x domain.ProductID) bool { return x == id })
+	}
+	return nil
+}
+
 // ---- Photo administration ----
 
 func (r *PhotoRepository) find(pid domain.PortfolioID, match func(domain.Photo) bool) (domain.Photo, error) {
@@ -418,6 +470,9 @@ func (r *PhotoRepository) Delete(_ context.Context, pid domain.PortfolioID, id d
 	defer r.d.mu.Unlock()
 	if err := r.photoOf(pid, id); err != nil {
 		return err
+	}
+	if slices.ContainsFunc(r.d.orders, func(o domain.Order) bool { return o.PhotoID == id }) {
+		return app.ErrPhotoHasOrders
 	}
 	delete(r.d.photos, id)
 	delete(r.d.photoTags, id)

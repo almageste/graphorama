@@ -11,11 +11,11 @@ import (
 	"fmt"
 	"html"
 	"html/template"
-	"io"
 	"io/fs"
 	"log/slog"
 	"mime"
 	"net/http"
+	"net/url"
 	"regexp"
 	"slices"
 	"strings"
@@ -49,7 +49,9 @@ type Markdown interface {
 // Options groups the dependencies of the HTTP server.
 type Options struct {
 	Logger *slog.Logger
-	Theme  fs.FS // templates/ and static/ folders
+	Theme  fs.FS // templates/ and static/ folders, base theme
+	// Themes are the other themes that portfolios can choose, by name (F-62, F-63).
+	Themes map[string]fs.FS
 	// ThemeCache is the Cache-Control header of the theme files (one hour by default).
 	ThemeCache string
 	Health     app.CheckHealth
@@ -70,18 +72,25 @@ type Options struct {
 	// “/”; empty: at the root. The server only answers under this path, and all links, redirects
 	// and cookies carry it.
 	BasePath string
+	// BehindProxy: the client address is taken from X-Forwarded-For (rate limits).
+	BehindProxy bool
 	// API enables the JSON admin API (/api/…), authenticated by token (S-04); nil: no API.
 	API *API
 	// Uploads receives the signed direct uploads to local storage (/uploads/<area>/…), by location
 	// (“web”, “print”); empty with S3, where the client sends to the bucket.
 	Uploads map[string]UploadReceiver
+	// Admin enables the web admin (/admin/…); nil: no admin.
+	Admin *Admin
 }
 
 type server struct {
 	opts Options
-	// translators holds the interface languages, from the theme (F-55).
+	// translators holds the interface languages, from the base theme (F-55).
 	translators map[domain.Locale]*translator
-	pages       map[domain.Locale]map[string]*template.Template
+	themes      map[string]*themeSet
+	admin       map[domain.Locale]map[string]*template.Template
+	// csp is the content security policy, computed at startup.
+	csp string
 }
 
 // NewHandler builds the HTTP router.
@@ -89,33 +98,29 @@ func NewHandler(opts Options) (http.Handler, error) {
 	if opts.Logger == nil {
 		opts.Logger = slog.New(slog.DiscardHandler)
 	}
+	s := &server{opts: opts, themes: map[string]*themeSet{}, csp: contentSecurityPolicy(opts.Images)}
 	translators, err := loadTranslators(opts.Theme, nil)
 	if err != nil {
-		return nil, fmt.Errorf("theme: %w", err)
+		return nil, err
 	}
-	s := &server{opts: opts, translators: translators, pages: map[domain.Locale]map[string]*template.Template{}}
-	for locale, tr := range translators {
-		pages := map[string]*template.Template{}
-		s.pages[locale] = pages
-		for _, page := range []string{"home", "series", "photo", "browse", "text", "message"} {
-			t, err := template.New("").Funcs(templateFuncs(opts.BasePath, tr)).ParseFS(opts.Theme, "templates/layout.html", "templates/partials.html", "templates/"+page+".html")
-			if err != nil {
-				return nil, fmt.Errorf("theme: template %s: %w", page, err)
-			}
-			pages[page] = t
-		}
-		// Dry run: an overridden template that reads a missing field fails at startup rather
-		// than on the first page of a visitor.
-		for page, body := range samplePageBodies() {
-			data := pageData{Title: "Test", Portfolio: &PortfolioView{Name: "Test"}, Heading: "Test", Message: "Test", Body: body}
-			if err := pages[page].ExecuteTemplate(io.Discard, "layout", data); err != nil {
-				return nil, fmt.Errorf("theme: template %s: %w", page, err)
-			}
-		}
-	}
-	static, err := fs.Sub(opts.Theme, "static")
+	s.translators = translators
+	base, err := loadTheme(defaultTheme, opts.Theme, opts.BasePath, translators)
 	if err != nil {
-		return nil, fmt.Errorf("theme: static folder: %w", err)
+		return nil, err
+	}
+	s.themes[defaultTheme] = base
+	for name, fsys := range opts.Themes {
+		if name == defaultTheme || !domain.IsValidSlug(name) {
+			return nil, fmt.Errorf("theme %q: invalid name", name)
+		}
+		t, err := loadTheme(name, fsys, opts.BasePath, translators)
+		if err != nil {
+			return nil, err
+		}
+		s.themes[name] = t
+	}
+	if err := s.parseAdminTemplates(); err != nil {
+		return nil, err
 	}
 
 	mux := http.NewServeMux()
@@ -123,7 +128,13 @@ func NewHandler(opts Options) (http.Handler, error) {
 	if opts.ThemeCache == "" {
 		opts.ThemeCache = "public, max-age=3600"
 	}
-	mux.Handle("GET /theme/{name...}", cache(opts.ThemeCache, themeFiles(static)))
+	mux.Handle("GET /theme/{name...}", cache(opts.ThemeCache, themeFiles(base.static)))
+	for name, t := range s.themes {
+		if name != defaultTheme {
+			mux.Handle("GET "+t.prefix+"/{name...}", cache(opts.ThemeCache, themeFiles(t.static)))
+		}
+	}
+	mux.HandleFunc("GET /portfolio.css", s.withPortfolio(s.portfolioCSS))
 	if opts.PublicFiles != nil {
 		mux.HandleFunc("GET /media/{key...}", s.media)
 	}
@@ -131,6 +142,7 @@ func NewHandler(opts Options) (http.Handler, error) {
 		mux.HandleFunc("GET /files/{key...}", s.files)
 	}
 	s.registerAPI(mux)
+	s.registerAdmin(mux)
 	mux.HandleFunc("GET /{$}", s.withPortfolio(s.home))
 	mux.HandleFunc("GET /series", s.withPortfolio(s.firstSeries))
 	mux.HandleFunc("GET /series/{slug}", s.withPortfolio(s.series))
@@ -151,7 +163,7 @@ func NewHandler(opts Options) (http.Handler, error) {
 func (s *server) securityHeaders(next http.Handler) http.Handler {
 	return http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
 		h := w.Header()
-		h.Set("Content-Security-Policy", "default-src 'self'; img-src 'self' https: data:; style-src 'self'; script-src 'self'; object-src 'none'; base-uri 'self'; form-action 'self'; frame-ancestors 'none'")
+		h.Set("Content-Security-Policy", s.csp)
 		h.Set("X-Content-Type-Options", "nosniff")
 		h.Set("X-Frame-Options", "DENY")
 		h.Set("Referrer-Policy", "strict-origin-when-cross-origin")
@@ -161,6 +173,21 @@ func (s *server) securityHeaders(next http.Handler) http.Handler {
 		}
 		next.ServeHTTP(w, r)
 	})
+}
+
+// contentSecurityPolicy only allows the images of the site and of its image storage (B5 of the J2
+// audit: an image from another site, inserted in a Markdown page, is not shown, because it would
+// allow tracking visitors). A list of allowed origins may be added later.
+func contentSecurityPolicy(images ImageURLs) string {
+	img := "'self' data:"
+	if images != nil {
+		if u, err := images.PublicURL("csp/origine.jpg"); err == nil {
+			if parsed, err := url.Parse(u); err == nil && parsed.Host != "" && (parsed.Scheme == "https" || parsed.Scheme == "http") {
+				img += " " + parsed.Scheme + "://" + parsed.Host
+			}
+		}
+	}
+	return "default-src 'self'; img-src " + img + "; style-src 'self'; script-src 'self'; object-src 'none'; base-uri 'self'; form-action 'self'; frame-ancestors 'none'"
 }
 
 func cache(value string, next http.Handler) http.Handler {
@@ -275,7 +302,7 @@ type pageData struct {
 	Canonical string
 	// Nav is the active menu entry: series, explore, about or contact.
 	Nav string
-	// Static is the path of the theme\'s static files (“/theme”), filled when rendering.
+	// Static is the path of the theme's static files (“/theme”), filled when rendering.
 	Static string
 }
 
@@ -334,7 +361,7 @@ func (s *server) newPage(p domain.Portfolio, title, description string) pageData
 	if title != "" {
 		full = title + " · " + p.Name
 	}
-	return pageData{Title: full, Description: s.summary(description), Portfolio: portfolioView(&p), BodyClass: "layout-" + string(p.Settings.GalleryLayout)}
+	return pageData{Title: full, Description: s.summary(description), Portfolio: s.publicView(&p), BodyClass: "layout-" + string(p.Settings.GalleryLayout)}
 }
 
 // summary extracts a short description (160 characters) from Markdown text: the text is rendered to
@@ -367,17 +394,29 @@ func (s *server) message(w http.ResponseWriter, r *http.Request, status int, p *
 	if p != nil {
 		title += " · " + p.Name
 	}
-	s.render(w, r, status, "message", pageData{Title: title, Portfolio: portfolioView(p), Heading: tr.T(heading), Message: tr.T(msg)})
+	s.render(w, r, status, "message", pageData{Title: title, Portfolio: s.publicView(p), Heading: tr.T(heading), Message: tr.T(msg)})
+}
+
+// publicView adds the theme and stylesheet of the portfolio to its model (F-62).
+func (s *server) publicView(p *domain.Portfolio) *PortfolioView {
+	v := portfolioView(p)
+	if v != nil {
+		v.ThemeName = s.theme(p.Settings.Theme).name
+		if style := s.styleURL(*p); style != "" {
+			v.StyleURL = s.path(style)
+		}
+	}
+	return v
 }
 
 func (s *server) render(w http.ResponseWriter, r *http.Request, status int, page string, data pageData) {
-	locale := s.visitorTr(r).locale
+	t, locale := s.themes[defaultTheme], s.visitorTr(r).locale
 	if data.Portfolio != nil {
-		locale = data.Portfolio.Locale
+		t, locale = s.theme(data.Portfolio.ThemeName), data.Portfolio.Locale
 	}
-	data.Static = s.opts.BasePath + "/theme"
+	data.Static = s.opts.BasePath + t.prefix
 	var buf bytes.Buffer
-	if err := s.pages[locale][page].ExecuteTemplate(&buf, "layout", data); err != nil {
+	if err := t.pages[locale][page].ExecuteTemplate(&buf, "layout", data); err != nil {
 		s.opts.Logger.ErrorContext(r.Context(), "template rendering", "page", page, "err", err)
 		http.Error(w, s.trLocale(locale).T("Internal error."), http.StatusInternalServerError)
 		return

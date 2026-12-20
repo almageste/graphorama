@@ -22,6 +22,10 @@ type APIToken struct {
 	Label       string
 	CreatedAt   time.Time
 	RevokedAt   *time.Time
+	// ExpiresAt, optional: past it, the token is refused (B10 of the J2 audit).
+	ExpiresAt *time.Time
+	// LastUsedAt: last use, to the minute.
+	LastUsedAt *time.Time
 }
 
 // APITokenPrefix starts every token, so that it is easy to spot in a file or a log.
@@ -55,3 +59,11 @@ func LooksLikeAPIToken(s string) bool {
 
 // IsActive tells whether the token has not been revoked.
 func (t APIToken) IsActive() bool { return t.RevokedAt == nil }
+
+// IsExpiredAt tells whether the token has expired at time now.
+func (t APIToken) IsExpiredAt(now time.Time) bool {
+	return t.ExpiresAt != nil && !now.Before(*t.ExpiresAt)
+}
+
+// UsableAt tells whether the token is accepted at time now: neither revoked nor expired.
+func (t APIToken) UsableAt(now time.Time) bool { return t.IsActive() && !t.IsExpiredAt(now) }

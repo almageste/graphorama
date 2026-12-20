@@ -1,0 +1,10 @@
+{{define "content"}}
+<h1 class="admin-title">{{t "Sign-in"}}</h1>
+<form class="admin-form" method="post" action="{{base}}/admin/login">
+<label for="email">{{t "Email address"}}</label>
+<input id="email" name="email" type="email" autocomplete="username" required autofocus value="{{.Body.Email}}">
+<label for="password">{{t "Password"}}</label>
+<input id="password" name="password" type="password" autocomplete="current-password" required>
+<button class="btn" type="submit">{{t "Continue"}}</button>
+</form>
+{{end}}

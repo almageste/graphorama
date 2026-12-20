@@ -18,22 +18,19 @@ type APITokenRepository struct{ Pool *pgxpool.Pool }
 
 var _ app.APITokenRepository = APITokenRepository{}
 
-const selectToken = `SELECT id, portfolio_id, hash, label, created_at, revoked_at FROM api_tokens `
+const selectToken = `SELECT id, portfolio_id, hash, label, created_at, revoked_at, expires_at, last_used_at FROM api_tokens `
 
 func scanToken(row pgx.Row) (domain.APIToken, error) {
 	var t domain.APIToken
-	err := row.Scan(&t.ID, &t.PortfolioID, &t.Hash, &t.Label, &t.CreatedAt, &t.RevokedAt)
+	err := row.Scan(&t.ID, &t.PortfolioID, &t.Hash, &t.Label, &t.CreatedAt, &t.RevokedAt, &t.ExpiresAt, &t.LastUsedAt)
 	t.CreatedAt = t.CreatedAt.UTC()
-	if t.RevokedAt != nil {
-		at := t.RevokedAt.UTC()
-		t.RevokedAt = &at
-	}
+	t.RevokedAt, t.ExpiresAt, t.LastUsedAt = utcPtr(t.RevokedAt), utcPtr(t.ExpiresAt), utcPtr(t.LastUsedAt)
 	return t, err
 }
 
 func (r APITokenRepository) Create(ctx context.Context, t domain.APIToken) error {
-	_, err := r.Pool.Exec(ctx, `INSERT INTO api_tokens (id, portfolio_id, hash, label, created_at) VALUES ($1, $2, $3, $4, $5)`,
-		t.ID, t.PortfolioID, t.Hash, t.Label, t.CreatedAt)
+	_, err := r.Pool.Exec(ctx, `INSERT INTO api_tokens (id, portfolio_id, hash, label, created_at, expires_at) VALUES ($1, $2, $3, $4, $5, $6)`,
+		t.ID, t.PortfolioID, t.Hash, t.Label, t.CreatedAt, t.ExpiresAt)
 	if isForeignKeyViolation(err) {
 		return fmt.Errorf("token %s: %w", t.ID, app.ErrPortfolioNotFound)
 	}
@@ -77,4 +74,12 @@ func (r APITokenRepository) Revoke(ctx context.Context, pid domain.PortfolioID, 
 		return app.ErrAPITokenNotFound
 	}
 	return nil
+}
+
+func (r APITokenRepository) Touch(ctx context.Context, id domain.APITokenID, at time.Time) error {
+	if !isUUID(string(id)) {
+		return nil
+	}
+	_, err := r.Pool.Exec(ctx, `UPDATE api_tokens SET last_used_at = $2 WHERE id = $1`, id, at)
+	return err
 }

@@ -1,0 +1,12 @@
+{{define "content"}}
+<p class="admin-crumbs"><a class="admin-link" href="{{base}}/admin/series">{{t "Series"}}</a> / <a class="admin-link" href="{{base}}/admin/series/{{.Body.ID}}">{{.Body.Form.Title}}</a></p>
+<h1 class="admin-title">{{t "Delete the series “%s”?" .Body.Form.Title}}</h1>
+<section class="admin-card">
+<p class="admin-help">{{t "The series disappears from the site."}}{{with .Body.Photos}} {{tn "Its %d photo stays online, outside this series.|Its %d photos stay online, outside this series." (len .)}}{{end}}</p>
+<form method="post" action="{{base}}/admin/series/{{.Body.ID}}/delete" class="admin-actions">
+<input type="hidden" name="csrf" value="{{.CSRF}}">
+<button class="btn btn--danger" type="submit">{{t "Delete the series"}}</button>
+<a class="admin-link" href="{{base}}/admin/series/{{.Body.ID}}">{{t "Cancel"}}</a>
+</form>
+</section>
+{{end}}
