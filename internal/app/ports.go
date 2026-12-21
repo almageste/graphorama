@@ -259,9 +259,26 @@ type OrderRepository interface {
 	List(ctx context.Context, portfolio domain.PortfolioID) ([]domain.Order, error)
 	// FindByID returns ErrOrderNotFound if the order is missing.
 	FindByID(ctx context.Context, portfolio domain.PortfolioID, id domain.OrderID) (domain.Order, error)
+	// FindByPayment returns the order born from a payment (provider and reference), or
+	// ErrOrderNotFound.
+	FindByPayment(ctx context.Context, portfolio domain.PortfolioID, provider, ref string) (domain.Order, error)
 	// UpdateStatus saves the new state of o (status and dates), only if the order still has status
 	// from: otherwise ErrOrderChanged (two tabs, two people).
 	UpdateStatus(ctx context.Context, o domain.Order, from domain.OrderStatus) error
+	// MarkNotified records that the order email was sent to the recipient (F-41, F-42);
+	// ErrOrderNotFound if the order is missing.
+	MarkNotified(ctx context.Context, portfolio domain.PortfolioID, id domain.OrderID, to domain.OrderRecipient, at time.Time) error
+	// ClaimNotification atomically claims the sending of the email to the recipient: true if the
+	// email has not been sent yet and no other send is in progress (or its claim dates from before
+	// staleBefore, interrupted send). Two simultaneous notifications thus send a single email.
+	// ErrOrderNotFound if the order is missing.
+	ClaimNotification(ctx context.Context, portfolio domain.PortfolioID, id domain.OrderID, to domain.OrderRecipient, at, staleBefore time.Time) (bool, error)
+	// HoldForCheckout prevents the photo and the product of an open payment from being deleted
+	// until until (ErrCheckoutOpen on deletion): otherwise a settled payment could no longer have
+	// an order. ErrPhotoNotFound or ErrProductNotFound if they are missing.
+	HoldForCheckout(ctx context.Context, portfolio domain.PortfolioID, photo domain.PhotoID, product domain.ProductID, until time.Time) error
+	// ReleaseNotification releases the claim after a failed send, so that it can be retried.
+	ReleaseNotification(ctx context.Context, portfolio domain.PortfolioID, id domain.OrderID, to domain.OrderRecipient) error
 }
 
 // APITokenRepository stores the API tokens (S-04), by their hash only.
@@ -293,6 +310,9 @@ var (
 	ErrFileKeyInUse     = errors.New("file already used by another photo")
 	ErrAPITokenNotFound = errors.New("API token not found")
 	ErrPhotoHasOrders   = errors.New("photo tied to orders: hide it instead of deleting it")
+	// ErrCheckoutOpen: a payment can still be settled for this photo or product (payment page
+	// open); the deletion waits for it to expire.
+	ErrCheckoutOpen = errors.New("a payment may be in progress: hide the photo or withdraw the product from sale, then delete it in 40 minutes")
 )
 
 // TagSuggestionRepository keeps the AI tag suggestions (F-27, F-36, F-37).
@@ -584,4 +604,144 @@ type PasswordHasher interface {
 	Hash(password string) (string, error)
 	// Verify compares in constant time; an unreadable hash is an error, not a refusal.
 	Verify(hash, password string) (bool, error)
+}
+
+// ---- Payment (F-40, F-41, F-45, S-06) ----
+//
+// Payment is optional: without a provider, the photo page has no “Order” button. The amount is
+// always computed by the server from the catalog, never read from the form. Card data stays with
+// the provider (S-08).
+
+// CheckoutItem is an item of the payment page: a photo in one size.
+type CheckoutItem struct {
+	Photo   domain.PhotoID
+	Product domain.ProductID
+	// Label is the label displayed on the payment page: “Winter Lake · Print 30 × 40”.
+	Label string
+	// ImageURL is optional: public (watermarked) thumbnail displayed on the payment page.
+	ImageURL        string
+	Quantity        int
+	UnitAmountCents int
+}
+
+// CheckoutRequest describes a purchase: one or more items (cart, Q-03), one currency.
+type CheckoutRequest struct {
+	Portfolio domain.PortfolioID
+	Items     []CheckoutItem
+	Currency  string
+	// SuccessURL and CancelURL are the return addresses on the gallery.
+	SuccessURL, CancelURL string
+	// ExpiresAt: the payment page can no longer be paid after it (at least 30 minutes at Stripe);
+	// the order thus stays possible as long as the payment is.
+	ExpiresAt time.Time
+	// Locale is the language of the payment page: that of the portfolio (F-55).
+	Locale domain.Locale
+}
+
+// CheckoutSession is a payment page open at the provider.
+type CheckoutSession struct {
+	// Ref identifies the payment at the provider; the order takes it over (PaymentRef).
+	Ref string
+	URL string
+}
+
+// PaymentItem is a paid item: it comes back as CheckoutItem gave it.
+type PaymentItem struct {
+	Photo           domain.PhotoID
+	Product         domain.ProductID
+	Quantity        int
+	UnitAmountCents int
+}
+
+// Payment is a payment confirmed by the provider, after checking its signature. Portfolio and Items
+// come back as CheckoutRequest gave them; AmountCents is the amount actually collected.
+type Payment struct {
+	Provider, Ref               string
+	Portfolio                   domain.PortfolioID
+	Items                       []PaymentItem
+	AmountCents                 int
+	Currency                    string
+	CustomerName, CustomerEmail string
+	Shipping                    domain.Address
+}
+
+// PaymentProvider opens payment pages and reads the provider's notifications.
+type PaymentProvider interface {
+	// Name is the name of the provider, recorded in the order (“stripe”).
+	Name() string
+	// CreateCheckout opens a payment page; ErrPaymentUnavailable if the provider is unreachable or
+	// refuses the request.
+	CreateCheckout(ctx context.Context, req CheckoutRequest) (CheckoutSession, error)
+	// ParseWebhook checks the signature of a notification, then reads it (S-06). It returns paid =
+	// true for a confirmed payment, false for an event with no follow-up (pending payment, other
+	// event type). ErrInvalidWebhook if the signature is missing, wrong or too old;
+	// ErrUnexpectedPayment if the notification is properly signed but its content is unreadable or
+	// unexpected.
+	ParseWebhook(payload []byte, signature string) (p Payment, paid bool, err error)
+}
+
+var (
+	// ErrPaymentUnavailable: payment provider unreachable or failing.
+	ErrPaymentUnavailable = errors.New("payment unavailable at the moment")
+	// ErrInvalidWebhook: notification not signed by the provider, replayed or unreadable.
+	ErrInvalidWebhook = errors.New("payment notification refused")
+	// ErrUnexpectedPayment: genuine notification with unexpected content (zero quantity, unreadable
+	// object); to be looked into, it is not a forgery.
+	ErrUnexpectedPayment = errors.New("payment notification with unexpected content")
+)
+
+// ---- E-mail (F-41, F-42) ------------------------------------------------------------------
+//
+// Email is optional: without a provider, notifications go to the log and the admin shows the orders
+// to process.
+
+// Email is a plain text message (UTF-8): no HTML, no remote image, no tracker.
+type Email struct {
+	To      []string
+	ReplyTo string
+	Subject string
+	Text    string
+}
+
+// Mailer sends emails.
+type Mailer interface {
+	// Send sends the message. ErrInvalidEmail if an address or the subject is invalid (line break,
+	// control character); ErrMailUnavailable if the server refuses or does not reply.
+	Send(ctx context.Context, m Email) error
+	// Delivers tells whether messages are really sent (false for the log).
+	Delivers() bool
+}
+
+var (
+	ErrInvalidEmail    = errors.New("invalid email")
+	ErrMailUnavailable = errors.New("email cannot be sent at the moment")
+)
+
+// CheckEmail checks a message before it is sent: at least one recipient, simple addresses
+// (“name@domain”, without a display name or a line break) and a one-line subject. Nothing can thus
+// add a header or a recipient (header injection).
+func CheckEmail(m Email) error {
+	if len(m.To) == 0 || len(m.To) > 10 {
+		return fmt.Errorf("%d recipients: %w", len(m.To), ErrInvalidEmail)
+	}
+	addrs := append([]string{}, m.To...)
+	if m.ReplyTo != "" {
+		addrs = append(addrs, m.ReplyTo)
+	}
+	for _, a := range addrs {
+		if _, err := domain.NormalizeEmail(a); err != nil || strings.TrimSpace(a) != a {
+			return fmt.Errorf("address %s: %w", MaskEmail(a), ErrInvalidEmail)
+		}
+		// A Unicode address (“élodie@…”) requires SMTPUTF8, which many servers lack: an explicit
+		// refusal rather than a lost email.
+		for _, c := range a {
+			if c > 0x7e {
+				return fmt.Errorf("address %s: non-ASCII characters not supported: %w", MaskEmail(a), ErrInvalidEmail)
+			}
+		}
+	}
+	if strings.TrimSpace(m.Subject) == "" || len(m.Subject) > 250 || strings.ContainsAny(m.Subject, "\r\n") || domain.CheckText(m.Subject, false) != nil {
+		return fmt.Errorf("subject: %w", ErrInvalidEmail)
+	}
+	return nil
 }

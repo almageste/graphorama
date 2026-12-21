@@ -55,10 +55,19 @@ func ruleFor(pkg string) (rule, bool) {
 		return rule{internal: []string{"internal/app"}, thirdParty: []string{"golang.org/x/crypto/argon2"}, testOnly: []string{"internal/contracttest"}}, true
 	case pkg == "internal/adapters/markdown":
 		return rule{thirdParty: []string{"github.com/yuin/goldmark"}}, true
+	case pkg == "internal/adapters/stripe":
+		// Stripe HTTP API with the standard library; the tests go through the fake Stripe.
+		return rule{internal: appAndDomain, testOnly: []string{"internal/contracttest", "internal/adapters/stripe/stripetest"}}, true
+	case pkg == "internal/adapters/stripe/stripetest":
+		// Fake Stripe: standard library only, no Graphorama logic.
+		return rule{}, true
 	case pkg == "internal/demo":
 		return rule{internal: appAndDomain, testOnly: []string{"internal/app/memory"}}, true
 	case strings.HasPrefix(pkg, "internal/adapters/"):
 		return rule{internal: appAndDomain, testOnly: []string{"internal/contracttest", "internal/app/memory"}}, true
+	case pkg == "tools/fake-stripe":
+		// Development tool: the fake Stripe only, never in the server image.
+		return rule{internal: []string{"internal/adapters/stripe/stripetest"}}, true
 	case pkg == "internal/archtest", pkg == "themes":
 		return rule{}, true
 	case strings.HasPrefix(pkg, "cmd/"):

@@ -414,6 +414,19 @@ a.section-head__aside { color: var(--color-text); }
 .format { display: flex; justify-content: space-between; align-items: center; gap: 1rem; min-height: 4rem; padding: .625rem 1rem; border: 1px solid var(--color-rule); font-size: .9375rem; }
 .format__name { font-weight: 500; }
 .format__price { font-variant-numeric: tabular-nums; white-space: nowrap; }
+/* Online order (F-40): a choice of formats, a quantity. */
+fieldset.formats { margin: 0; padding: 0; border: 0; min-width: 0; }
+.format--choice { cursor: pointer; transition: border-color .35s, box-shadow .35s; }
+.format--choice .format__name { flex: 1; }
+.format__radio { flex: none; width: 1.125rem; height: 1.125rem; margin: 0; accent-color: var(--color-text); }
+.format--choice:has(:checked) { border-color: var(--color-text); box-shadow: inset 0 0 0 1px var(--color-text); }
+.format--choice:has(:focus-visible) { outline: 2px solid var(--color-text); outline-offset: 2px; }
+.format--off { cursor: default; color: var(--color-muted); }
+.quantity { display: flex; justify-content: space-between; align-items: center; gap: 1rem; margin-top: 1.5rem; }
+.quantity__label { font-size: .875rem; color: var(--color-muted); }
+.quantity__input { width: 5.5rem; min-height: 44px; padding: 0 .75rem; border: 1px solid var(--color-border); border-radius: 999px; background: transparent; color: var(--color-text); font: inherit; font-variant-numeric: tabular-nums; text-align: center; }
+.purchase__error { margin: 0 0 1.25rem; padding: .75rem 1rem; border-left: 3px solid var(--color-accent); background: var(--color-band); font-size: .875rem; line-height: 1.5; }
+.purchase .purchase__secure { margin: .875rem 0 0; }
 
 .related { display: grid; grid-template-columns: repeat(auto-fill, minmax(min(17.5rem, 100%), 1fr)); gap: 2.5rem; margin-top: 2rem; }
 .related .ph { aspect-ratio: 4 / 3; }
@@ -487,6 +500,41 @@ a.section-head__aside { color: var(--color-text); }
 .text-page__head { max-width: 50rem; }
 .prose--page { margin-top: 2.5rem; font-size: 1.0625rem; line-height: 1.7; animation-delay: .12s; }
 .message { padding-block: clamp(3rem, 8vw, 6rem); display: flex; flex-direction: column; gap: 1.5rem; align-items: flex-start; }
+/* "Thank you" page after the payment (F-40). */
+.thanks { padding-block: clamp(3rem, 8vw, 4.5rem) clamp(3rem, 8vw, 6rem); display: flex; flex-direction: column; align-items: center; text-align: center; }
+.thanks__check { display: flex; align-items: center; justify-content: center; width: 4rem; height: 4rem; border-radius: 50%; background: var(--color-text); color: var(--color-background); }
+.thanks__title { margin-top: 2rem; animation-delay: .1s; }
+.thanks__lead { margin-top: 1.25rem; max-width: 56ch; animation-delay: .18s; }
+.thanks__order { display: flex; flex-direction: column; gap: 1.25rem; width: 100%; max-width: 40rem; margin-top: 3rem; padding: 1.5rem; border: 1px solid var(--color-rule); background: var(--color-surface); text-align: left; animation-delay: .26s; }
+.thanks__items { list-style: none; margin: 0; padding: 0; display: flex; flex-direction: column; gap: 1.25rem; }
+.thanks__item { display: flex; flex-wrap: wrap; align-items: center; gap: 1.5rem; }
+.thanks__summary { display: flex; flex-wrap: wrap; justify-content: space-between; align-items: baseline; gap: 1rem; padding-top: 1.25rem; border-top: 1px solid var(--color-rule); }
+.thanks__image img { display: block; width: 10rem; height: 6.75rem; object-fit: cover; background: var(--color-image); }
+.thanks__detail { flex: 1 1 13rem; display: flex; flex-direction: column; gap: .375rem; }
+.thanks__photo { font-family: var(--font-headings); font-size: 1.625rem; }
+.thanks__meta { font-size: .875rem; color: var(--color-muted); }
+.thanks__total { font-size: 1.25rem; font-variant-numeric: tabular-nums; }
+.thanks__actions { display: flex; flex-wrap: wrap; justify-content: center; gap: 1rem; margin-top: 2.5rem; animation-delay: .34s; }
+.button--ghost { border: 1px solid var(--color-border); background: transparent; color: var(--color-text); }
+/* Cart (Q-03): menu link, adding from the photo page, "Cart" page. */
+.site-cart__count:not(:empty) { margin-left: .375rem; font-variant-numeric: tabular-nums; color: var(--color-muted); }
+.purchase__add { margin-top: .75rem; }
+.purchase__added { margin: 0 0 1.25rem; padding: .75rem 1rem; border-left: 3px solid var(--color-text); background: var(--color-band); font-size: .875rem; line-height: 1.5; }
+.cart { padding-block: clamp(2.5rem, 6vw, 4rem) clamp(3rem, 8vw, 6rem); max-width: 56rem; }
+.cart__title { margin-bottom: 2rem; }
+.cart__items { list-style: none; margin: 0; padding: 0; border-top: 1px solid var(--color-rule); }
+.cart__item { display: flex; flex-wrap: wrap; align-items: center; gap: 1rem 1.5rem; padding-block: 1.5rem; border-bottom: 1px solid var(--color-rule); }
+.cart__image img { display: block; width: 8rem; height: 5.375rem; object-fit: cover; background: var(--color-image); }
+.cart__detail { flex: 1 1 14rem; display: flex; flex-direction: column; gap: .375rem; }
+.cart__photo { font-family: var(--font-headings); font-size: 1.5rem; }
+.cart__meta { font-size: .875rem; color: var(--color-muted); }
+.cart__actions { display: flex; flex-wrap: wrap; align-items: center; gap: .5rem 1.25rem; margin-top: .375rem; }
+.cart__form { display: flex; align-items: center; gap: .75rem; }
+.cart__quantity select { font: inherit; font-size: .9375rem; padding: .375rem .5rem; border: 1px solid var(--color-border); background: var(--color-background); color: var(--color-text); }
+.cart__update, .cart__remove { border: 0; padding: 0; background: none; font: inherit; font-size: .875rem; color: var(--color-muted); cursor: pointer; text-decoration: underline; text-underline-offset: .2em; }
+.cart__amount { margin-left: auto; font-size: 1.125rem; font-variant-numeric: tabular-nums; }
+.cart__summary { display: flex; flex-direction: column; align-items: stretch; gap: 1rem; max-width: 22rem; margin: 2rem 0 0 auto; }
+.cart__total { display: flex; justify-content: space-between; align-items: baseline; gap: 1rem; margin: 0; }
 
 /* Tablets: two columns rather than a single very wide one. */
 @media (max-width: 60rem) {

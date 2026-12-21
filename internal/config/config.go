@@ -59,7 +59,40 @@ type Config struct {
 	Storage StorageDriver
 	Local   Local
 	S3      S3
+
+	// Stripe is online payment (F-40); disabled if SecretKey is empty.
+	Stripe Stripe
+	// SMTP sends the order emails (F-41, F-42); disabled if Host is empty.
+	SMTP SMTP
 }
+
+// SMTP configures email sending.
+type SMTP struct {
+	Host string
+	// Port is 0 if SMTP_PORT is empty: the adapter chooses according to TLS (587 by default).
+	Port               int
+	TLS                string // starttls (default), tls or none
+	Username, Password string
+	// From is the sender (MAIL_FROM): “Name <address>” or “address”.
+	From string
+}
+
+// Enabled reports whether an SMTP server is configured.
+func (s SMTP) Enabled() bool { return s.Host != "" }
+
+// Stripe configures payment through Stripe Checkout.
+type Stripe struct {
+	SecretKey     string
+	WebhookSecret string
+	// ShippingCountries are the delivery countries offered (STRIPE_SHIPPING_COUNTRIES, FR by
+	// default).
+	ShippingCountries []string
+	// APIURL replaces the Stripe API (local fake Stripe); empty in production.
+	APIURL string
+}
+
+// Enabled reports whether online payment is configured.
+func (s Stripe) Enabled() bool { return s.SecretKey != "" }
 
 type DefaultPortfolio struct {
 	Slug      string
@@ -230,6 +263,44 @@ func Load(lookup Lookup) (Config, error) {
 		}
 	default:
 		fail("STORAGE_DRIVER must be local or s3 (got %q)", driver)
+	}
+
+	c.Stripe = Stripe{
+		SecretKey: get("STRIPE_SECRET_KEY"), WebhookSecret: get("STRIPE_WEBHOOK_SECRET"),
+		ShippingCountries: splitList(get("STRIPE_SHIPPING_COUNTRIES")), APIURL: get("STRIPE_API_URL"),
+	}
+	switch {
+	case c.Stripe.SecretKey == "" && (c.Stripe.WebhookSecret != "" || len(c.Stripe.ShippingCountries) > 0 || c.Stripe.APIURL != ""):
+		fail("STRIPE_WEBHOOK_SECRET, STRIPE_SHIPPING_COUNTRIES and STRIPE_API_URL require STRIPE_SECRET_KEY: set it or remove them")
+	case c.Stripe.SecretKey != "" && c.Stripe.WebhookSecret == "":
+		fail("STRIPE_SECRET_KEY also requires STRIPE_WEBHOOK_SECRET (whsec_…, given by Stripe when the webhook is created): without it, no order would be recorded")
+	case strings.HasPrefix(c.Stripe.SecretKey, "sk_live_") || strings.HasPrefix(c.Stripe.SecretKey, "rk_live_"):
+		if !strings.HasPrefix(c.PublicBaseURL, "https://") {
+			fail("a live Stripe key (sk_live_…) requires an https site (PUBLIC_BASE_URL)")
+		}
+		if c.Stripe.APIURL != "" {
+			fail("STRIPE_API_URL is only for testing: remove it with a live Stripe key")
+		}
+	}
+
+	c.SMTP = SMTP{Host: get("SMTP_HOST"), TLS: get("SMTP_TLS"), Username: get("SMTP_USERNAME"), Password: get("SMTP_PASSWORD"), From: get("MAIL_FROM")}
+	if v := get("SMTP_PORT"); v != "" {
+		p, err := strconv.Atoi(v)
+		if err != nil || p < 1 || p > 65535 {
+			fail("SMTP_PORT must be an integer between 1 and 65535 (got %q)", v)
+		}
+		c.SMTP.Port = p
+	}
+	switch {
+	case c.SMTP.Host == "" && (c.SMTP.Port != 0 || c.SMTP.TLS != "" || c.SMTP.Username != "" || c.SMTP.Password != "" || c.SMTP.From != ""):
+		fail("SMTP_PORT, SMTP_TLS, SMTP_USERNAME, SMTP_PASSWORD and MAIL_FROM require SMTP_HOST: set it or remove them")
+	case c.SMTP.Host != "" && c.SMTP.From == "":
+		fail("SMTP_HOST also requires MAIL_FROM, the sender of the emails (for example “Alex's gallery <gallery@example.com>”)")
+	case c.SMTP.Host != "" && (c.SMTP.Username == "") != (c.SMTP.Password == ""):
+		fail("SMTP_USERNAME and SMTP_PASSWORD go together")
+	}
+	if c.SMTP.TLS != "" && c.SMTP.TLS != "starttls" && c.SMTP.TLS != "tls" && c.SMTP.TLS != "none" {
+		fail("SMTP_TLS must be starttls, tls or none (got %q)", c.SMTP.TLS)
 	}
 
 	if err := errors.Join(errs...); err != nil {

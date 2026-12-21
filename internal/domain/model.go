@@ -111,10 +111,9 @@ type Order struct {
 	ID          OrderID
 	PortfolioID PortfolioID
 	// Number is the number of the order within the portfolio (1, 2…), given when it is recorded.
-	Number      int
-	PhotoID     PhotoID
-	ProductID   ProductID
-	Quantity    int
+	Number int
+	// Items are the items of the order (cart, Q-03), in the order of the cart.
+	Items       []OrderItem
 	AmountCents int
 	Currency    string
 	Status      OrderStatus
@@ -126,6 +125,20 @@ type Order struct {
 	CreatedAt                   time.Time
 	SentToLabAt, ShippedAt      *time.Time
 	CancelledAt                 *time.Time
+	// AdminNotifiedAt and CustomerNotifiedAt date the sending of the order emails to the
+	// photographer and to the buyer (F-41, F-42); nil until they are sent.
+	AdminNotifiedAt, CustomerNotifiedAt *time.Time
+}
+
+// OrderItem is an item of an order: a photo in one size, in one or more copies. The title and the
+// label are those at the time of purchase (history).
+type OrderItem struct {
+	PhotoID         PhotoID
+	ProductID       ProductID
+	Quantity        int
+	UnitAmountCents int
+	PhotoTitle      string
+	ProductLabel    string
 }
 
 // Address is a delivery address.

@@ -6,11 +6,19 @@
 </div>
 <div class="admin-split">
 <section class="admin-card admin-order">
-<div class="admin-order__item">
-{{if .Body.Thumb}}<img src="{{.Body.Thumb}}" alt="" width="96" height="64">{{end}}
-<div><p class="admin-order__title">{{if .Body.PhotoID}}<a class="admin-link" href="{{base}}/admin/photos/{{.Body.PhotoID}}">{{.Body.PhotoTitle}}</a>{{else}}{{.Body.PhotoTitle}}{{end}}</p>
-<p class="admin-muted">{{.Body.Product}} · {{tn "%d copy|%d copies" .Body.Quantity}} · {{.Body.Amount}}</p></div>
-</div>
+<ul class="admin-order__items">{{range .Body.Items}}
+<li class="admin-order__item">
+{{if .Thumb}}<img src="{{.Thumb}}" alt="" width="96" height="64">{{end}}
+<div><p class="admin-order__title">{{if .PhotoID}}<a class="admin-link" href="{{base}}/admin/photos/{{.PhotoID}}">{{.PhotoTitle}}</a>{{else}}{{.PhotoTitle}}{{end}}</p>
+<p class="admin-muted">{{.Product}} · {{tn "%d copy|%d copies" .Quantity}} × {{.Unit}}</p>
+{{if .HasPrintFile}}<form method="post" action="{{base}}/admin/orders/{{$.Body.ID}}/file" class="admin-order__file">
+<input type="hidden" name="csrf" value="{{$.CSRF}}"><input type="hidden" name="item" value="{{.Index}}">
+<button class="btn btn--secondary" type="submit">{{t "Download the print file"}}</button>
+</form>{{end}}</div>
+</li>{{end}}
+</ul>
+<p class="admin-order__total"><span class="admin-label">{{t "Total paid"}}</span> {{.Body.Amount}}</p>
+<p class="admin-muted">{{t "Print files: private link, created on click and valid for 15 minutes."}}</p>
 <div class="admin-order__block">
 <h2 class="admin-label">{{t "Delivery"}}</h2>
 <p>{{range $i, $l := .Body.Shipping}}{{if $i}}<br>{{end}}{{$l}}{{else}}<span class="admin-muted">{{t "No address given"}}</span>{{end}}</p>
@@ -20,17 +28,22 @@
 <h2 class="admin-label">{{t "Payment"}}</h2>
 <p class="admin-muted">{{.Body.PaymentProvider}} · {{.Body.PaymentRef}}</p>
 </div>
+{{with .Body.Emails}}<div class="admin-order__block">
+<h2 class="admin-label">{{t "Emails"}}</h2>
+<ul class="admin-order__emails">{{range .}}
+<li><span class="chip chip--{{if .Sent}}published{{else}}pending{{end}}">{{if .Sent}}{{t "Sent"}}{{else}}{{t "To send"}}{{end}}</span> {{.Label}}<br><span class="admin-muted">{{.When}}</span></li>{{end}}
+</ul>
+{{if $.Body.CanResend}}<form method="post" action="{{base}}/admin/orders/{{$.Body.ID}}/emails">
+<input type="hidden" name="csrf" value="{{$.CSRF}}">
+<button class="btn btn--secondary" type="submit">{{t "Send the missing emails"}}</button>
+</form>{{end}}
+</div>{{end}}
 </section>
 <section class="admin-card admin-order">
 <h2 class="admin-subtitle">{{t "Progress"}}</h2>
 <ol class="admin-steps">{{range .Body.Steps}}
 <li class="admin-steps__item{{if .Done}} is-done{{end}}"><span class="admin-steps__dot" aria-hidden="true"></span><span><span class="admin-steps__label">{{.Label}}</span><br><span class="admin-muted">{{if .Done}}{{.When}}{{else}}{{t "Upcoming"}}{{end}}</span></span></li>{{end}}
 </ol>
-{{if .Body.HasPrintFile}}<form method="post" action="{{base}}/admin/orders/{{.Body.ID}}/file" class="admin-order__file">
-<input type="hidden" name="csrf" value="{{.CSRF}}">
-<button class="btn btn--secondary" type="submit">{{t "Download the print file"}}</button>
-<p class="admin-muted">{{t "Private link, created on click and valid for 15 minutes."}}</p>
-</form>{{end}}
 {{range .Body.Actions}}<form method="post" action="{{base}}/admin/orders/{{$.Body.ID}}/status">
 <input type="hidden" name="csrf" value="{{$.CSRF}}"><input type="hidden" name="from" value="{{$.Body.Status}}"><input type="hidden" name="to" value="{{.To}}">
 <button class="btn{{if .Danger}} btn--secondary btn--danger-text{{end}} admin-order__action" type="submit">{{.Label}}</button>

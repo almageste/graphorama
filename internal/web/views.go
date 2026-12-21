@@ -30,6 +30,8 @@ type PortfolioView struct {
 	// custom CSS), empty if it has none (F-62).
 	ThemeName string
 	StyleURL  string
+	// HasCart shows the “Cart” link of the menu (online sales open, Q-03).
+	HasCart bool
 }
 
 type Link struct {
@@ -88,8 +90,15 @@ type TechItem struct {
 }
 
 type ProductView struct {
+	ID    string
 	Label string
 	Price string
+	// PriceCents serves the total shown next to the button (optional JavaScript).
+	PriceCents int
+	// Online reports whether this format can be ordered online (price of at least €0.50).
+	Online bool
+	// Checked is the format chosen by default: the first orderable one.
+	Checked bool
 }
 
 type HomeView struct {
@@ -135,6 +144,19 @@ type PhotoView struct {
 	Prev      *Link
 	Next      *Link
 	Related   []PhotoCard
+	// CanSell is true when a payment method is configured and at least one format can be ordered
+	// online (capability, SPEC §6).
+	CanSell bool
+	// Slug identifies the photo in the order form.
+	Slug string
+	// PaymentBy names the payment provider (“Stripe”).
+	PaymentBy string
+	// MaxQuantity is the maximum quantity of an order.
+	MaxQuantity int
+	// PurchaseError explains why the order could not be opened.
+	PurchaseError string
+	// CartNotice confirms the addition to the cart.
+	CartNotice string
 }
 
 // ---- Conversion -------------------------------------------------------------------------

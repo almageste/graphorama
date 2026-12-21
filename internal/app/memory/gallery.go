@@ -6,6 +6,7 @@ import (
 	"fmt"
 	"slices"
 	"sync"
+	"time"
 
 	"github.com/almageste/graphorama/internal/app"
 	"github.com/almageste/graphorama/internal/domain"
@@ -22,6 +23,10 @@ type galleryData struct {
 	photoProducts map[domain.PhotoID][]domain.ProductID
 	// orders: orders (OrderRepository); an ordered product or photo stays.
 	orders []domain.Order
+	// notifyClaims: claims for sending order emails (“id/recipient”).
+	notifyClaims map[string]time.Time
+	// holds: open payments, which prevent their photo and product from being deleted.
+	holds []checkoutHold
 }
 
 // Gallery groups the in-memory gallery repositories, which share their data.
@@ -415,8 +420,11 @@ func (r *ProductRepository) Delete(_ context.Context, pid domain.PortfolioID, id
 	if p, ok := r.d.products[id]; !ok || p.PortfolioID != pid {
 		return app.ErrProductNotFound
 	}
-	if slices.ContainsFunc(r.d.orders, func(o domain.Order) bool { return o.ProductID == id }) {
+	if slices.ContainsFunc(r.d.orders, func(o domain.Order) bool { return o.HasProduct(id) }) {
 		return app.ErrProductHasOrders
+	}
+	if r.d.held(func(h checkoutHold) bool { return h.product == id }) {
+		return app.ErrCheckoutOpen
 	}
 	delete(r.d.products, id)
 	for photo, ids := range r.d.photoProducts {
@@ -471,8 +479,11 @@ func (r *PhotoRepository) Delete(_ context.Context, pid domain.PortfolioID, id d
 	if err := r.photoOf(pid, id); err != nil {
 		return err
 	}
-	if slices.ContainsFunc(r.d.orders, func(o domain.Order) bool { return o.PhotoID == id }) {
+	if slices.ContainsFunc(r.d.orders, func(o domain.Order) bool { return o.HasPhoto(id) }) {
 		return app.ErrPhotoHasOrders
+	}
+	if r.d.held(func(h checkoutHold) bool { return h.photo == id }) {
+		return app.ErrCheckoutOpen
 	}
 	delete(r.d.photos, id)
 	delete(r.d.photoTags, id)
@@ -510,4 +521,17 @@ func (r *TagRepository) List(_ context.Context, pid domain.PortfolioID) ([]domai
 	}
 	slices.SortFunc(out, func(a, b domain.Tag) int { return cmp.Or(cmp.Compare(a.Slug, b.Slug), cmp.Compare(a.ID, b.ID)) })
 	return out, nil
+}
+
+// checkoutHold: open payment for a photo and a product until until.
+type checkoutHold struct {
+	photo   domain.PhotoID
+	product domain.ProductID
+	until   time.Time
+}
+
+// held tells whether a payment still open matches (call with the lock held).
+func (d *galleryData) held(match func(checkoutHold) bool) bool {
+	now := time.Now()
+	return slices.ContainsFunc(d.holds, func(h checkoutHold) bool { return h.until.After(now) && match(h) })
 }

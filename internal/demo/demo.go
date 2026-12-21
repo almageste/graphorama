@@ -326,11 +326,17 @@ func (d Deps) seedOrders(ctx context.Context, p domain.Portfolio, photos []domai
 	now := d.Clock.Now().UTC()
 	for i, c := range demoOrders {
 		created := now.Add(-time.Duration(c.daysAgo) * 24 * time.Hour)
-		o := domain.Order{ID: domain.OrderID(d.IDs.NewID()), PortfolioID: p.ID, PhotoID: photos[i%len(photos)], ProductID: products[i%len(products)],
-			Quantity: 1 + i%2, Currency: "EUR", Status: domain.OrderPaid, PaymentProvider: "demo", PaymentRef: fmt.Sprintf("demo-%s-%d", p.ID, i),
+		ph, pr := photos[i%len(photos)], products[i%len(products)]
+		photo, _ := d.Photos.FindByID(ctx, p.ID, ph)
+		product, _ := d.Products.FindByID(ctx, p.ID, pr)
+		item := domain.OrderItem{PhotoID: ph, ProductID: pr, Quantity: 1 + i%2, UnitAmountCents: prices[i%len(prices)],
+			PhotoTitle: photo.Title, ProductLabel: product.Label}
+		o := domain.Order{ID: domain.OrderID(d.IDs.NewID()), PortfolioID: p.ID, Items: []domain.OrderItem{item}, Currency: "EUR", Status: domain.OrderPaid, PaymentProvider: "demo", PaymentRef: fmt.Sprintf("demo-%s-%d", p.ID, i),
 			CustomerName: c.name, CustomerEmail: "client@example.com", CreatedAt: created,
 			Shipping: domain.Address{Name: c.name, Line1: "1 Example Street", PostalCode: c.postal, City: c.city, Country: "France"}}
-		o.AmountCents = prices[i%len(prices)] * o.Quantity
+		o.AmountCents = item.UnitAmountCents * item.Quantity
+		// Made-up orders: no email to send.
+		o.AdminNotifiedAt, o.CustomerNotifiedAt = &created, &created
 		var err error
 		switch c.status {
 		case domain.OrderSentToLab:

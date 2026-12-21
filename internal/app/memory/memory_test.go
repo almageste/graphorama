@@ -112,3 +112,42 @@ func TestOrdersContract(t *testing.T) {
 		return contracttest.GalleryRepos{Portfolios: &memory.PortfolioRepository{}, Photos: g.Photos, Series: g.Series, Tags: g.Tags, Products: g.Products}, g.Orders
 	})
 }
+
+// paymentSim drives the in-memory payment provider for the contract suite.
+type paymentSim struct{ p *memory.PaymentProvider }
+
+func (s paymentSim) Pay(_ *testing.T, ref string, b contracttest.Buyer) ([]byte, string) {
+	return s.p.Notify("paid", ref, b.Name, b.Email, b.Shipping)
+}
+func (s paymentSim) Pending(_ *testing.T, ref string, b contracttest.Buyer) ([]byte, string) {
+	return s.p.Notify("pending", ref, b.Name, b.Email, b.Shipping)
+}
+func (s paymentSim) Unrelated(*testing.T) ([]byte, string) {
+	return s.p.Notify("refund", "", "", "", domain.Address{})
+}
+func (s paymentSim) SetDown(down bool) { s.p.Down = down }
+
+func TestPaymentProviderContract(t *testing.T) {
+	contracttest.PaymentProvider(t, func(*testing.T) (app.PaymentProvider, contracttest.PaymentSimulator) {
+		p := &memory.PaymentProvider{}
+		return p, paymentSim{p}
+	})
+}
+
+type mailBox struct{ m *memory.Mailer }
+
+func (b mailBox) Received() []contracttest.ReceivedMail {
+	var out []contracttest.ReceivedMail
+	for _, e := range b.m.Sent() {
+		out = append(out, contracttest.ReceivedMail{To: e.To, Raw: memory.Raw(e)})
+	}
+	return out
+}
+func (b mailBox) SetDown(down bool) { b.m.Down = down }
+
+func TestMailerContract(t *testing.T) {
+	contracttest.Mailer(t, func(*testing.T) (app.Mailer, contracttest.MailBox) {
+		m := &memory.Mailer{}
+		return m, mailBox{m}
+	})
+}

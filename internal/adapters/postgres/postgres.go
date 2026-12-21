@@ -122,3 +122,17 @@ func isForeignKeyViolation(err error) bool {
 	var pgErr *pgconn.PgError
 	return errors.As(err, &pgErr) && pgErr.Code == "23503"
 }
+
+// foreignKeyConstraint returns the name of the violated foreign key, empty otherwise.
+func foreignKeyConstraint(err error) string {
+	var pgErr *pgconn.PgError
+	if errors.As(err, &pgErr) && pgErr.Code == "23503" {
+		return pgErr.ConstraintName
+	}
+	return ""
+}
+
+// heldByCheckout: the deletion runs into an open payment (checkout_holds table).
+func heldByCheckout(err error) bool {
+	return strings.HasPrefix(foreignKeyConstraint(err), "checkout_holds_")
+}

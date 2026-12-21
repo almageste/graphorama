@@ -1,0 +1,25 @@
+{{define "subject"}}Your order {{.Reference}}: {{.Short}}{{end}}
+{{define "body"}}Hello{{with .CustomerName}} {{.}}{{end}},
+
+Thank you for your order on {{.PortfolioName}}. The payment is confirmed.
+
+Order     {{.Reference}}, {{.Date}}
+{{range .Items}}
+Photo     {{.PhotoTitle}}{{with .PhotoURL}}
+          {{.}}{{end}}
+Size      {{.Product}}
+Quantity  {{.Quantity}} at {{.Unit}}
+{{end}}
+Total     {{.Total}}
+
+Delivery to
+{{range .Address}}  {{.}}
+{{end}}
+{{if gt (len .Items) 1}}The prints are made{{else}}The print is made{{end}} from the original file and ordered from the lab within a few
+days.
+{{if .CanReply}}
+Any question? Just reply to this email.
+{{end}}
+-- 
+{{.PortfolioName}}
+{{end}}

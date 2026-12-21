@@ -186,3 +186,94 @@ func TestUnknownDriver(t *testing.T) {
 		t.Fatal("unknown driver accepted")
 	}
 }
+
+func TestStripe(t *testing.T) {
+	vars := minimal()
+	if c, err := Load(env(vars)); err != nil || c.Stripe.Enabled() {
+		t.Fatalf("payment enabled by default: %+v, %v", c.Stripe, err)
+	}
+	vars["STRIPE_SECRET_KEY"] = "sk_test_abc"
+	vars["STRIPE_WEBHOOK_SECRET"] = "whsec_abc"
+	vars["STRIPE_SHIPPING_COUNTRIES"] = "FR, BE"
+	c, err := Load(env(vars))
+	if err != nil || !c.Stripe.Enabled() || strings.Join(c.Stripe.ShippingCountries, "|") != "FR|BE" {
+		t.Fatalf("%+v, %v", c.Stripe, err)
+	}
+	for name, change := range map[string]map[string]string{
+		"key without webhook secret": {"STRIPE_WEBHOOK_SECRET": ""},
+		"webhook secret without key": {"STRIPE_SECRET_KEY": ""},
+		"live key on an http site":   {"STRIPE_SECRET_KEY": "sk_live_abc"},
+		"live key and fake Stripe":   {"STRIPE_SECRET_KEY": "sk_live_abc", "PUBLIC_BASE_URL": "https://photos.example.com", "STRIPE_API_URL": "http://localhost:12111"},
+	} {
+		v := minimal()
+		v["STRIPE_SECRET_KEY"], v["STRIPE_WEBHOOK_SECRET"] = "sk_test_abc", "whsec_abc"
+		for k, x := range change {
+			v[k] = x
+		}
+		if _, err := Load(env(v)); err == nil || !strings.Contains(err.Error(), "STRIPE") && !strings.Contains(err.Error(), "Stripe") {
+			t.Errorf("%s: %v", name, err)
+		}
+	}
+}
+
+func TestSMTP(t *testing.T) {
+	if c, err := Load(env(minimal())); err != nil || c.SMTP.Enabled() {
+		t.Fatalf("email enabled by default: %+v, %v", c.SMTP, err)
+	}
+	vars := minimal()
+	vars["SMTP_HOST"], vars["SMTP_PORT"], vars["SMTP_USERNAME"], vars["SMTP_PASSWORD"] = "sandbox.smtp.mailtrap.io", "2525", "u", "p"
+	vars["MAIL_FROM"] = "Galerie <galerie@example.com>"
+	c, err := Load(env(vars))
+	if err != nil || !c.SMTP.Enabled() || c.SMTP.Port != 2525 || c.SMTP.From != "Galerie <galerie@example.com>" {
+		t.Fatalf("%+v, %v", c.SMTP, err)
+	}
+	for name, change := range map[string]map[string]string{
+		"without sender":     {"MAIL_FROM": ""},
+		"without a server":   {"SMTP_HOST": ""},
+		"password alone":     {"SMTP_USERNAME": ""},
+		"invalid port":       {"SMTP_PORT": "smtp"},
+		"unknown encryption": {"SMTP_TLS": "ssl"},
+	} {
+		v := map[string]string{}
+		for k, x := range vars {
+			v[k] = x
+		}
+		for k, x := range change {
+			v[k] = x
+		}
+		if _, err := Load(env(v)); err == nil {
+			t.Errorf("%s: accepted", name)
+		}
+	}
+}
+
+func TestBasePath(t *testing.T) {
+	for _, tc := range []struct {
+		base, want, publicURL string
+		ok                    bool
+	}{
+		{"", "", "", true},
+		{"/gallery", "/gallery", "", true},
+		{"/gallery/", "/gallery", "", true},
+		{"/photos/alex-2026", "/photos/alex-2026", "", true},
+		{"gallery", "", "", false},
+		{"/Galerie", "", "", false},
+		{"/a b", "", "", false},
+		{"/../x", "", "", false},
+		{"//evil.fr", "", "", false},
+		// The subfolder is set with BASE_PATH, never in PUBLIC_BASE_URL.
+		{"", "", "https://photos.example.com/gallery", false},
+		{"", "", "https://photos.example.com/?x=1", false},
+		{"/gallery", "/gallery", "https://photos.example.com/", true},
+	} {
+		vars := minimal()
+		vars["BASE_PATH"] = tc.base
+		if tc.publicURL != "" {
+			vars["PUBLIC_BASE_URL"] = tc.publicURL
+		}
+		c, err := Load(env(vars))
+		if tc.ok != (err == nil) || (tc.ok && c.BasePath != tc.want) {
+			t.Errorf("BASE_PATH=%q PUBLIC_BASE_URL=%q: %q, %v", tc.base, tc.publicURL, c.BasePath, err)
+		}
+	}
+}

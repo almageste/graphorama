@@ -10,6 +10,7 @@ import (
 	"fmt"
 	"io"
 	"net/http"
+	"path"
 	"strings"
 	"time"
 
@@ -191,7 +192,9 @@ func (s PrivateStore) SignedGetURL(ctx context.Context, key string, ttl time.Dur
 		return "", err
 	}
 	req, err := s.presign.PresignGetObject(ctx,
-		&s3.GetObjectInput{Bucket: aws.String(s.bucket), Key: aws.String(key)},
+		// The file is downloaded (attachment) instead of opening in a tab.
+		&s3.GetObjectInput{Bucket: aws.String(s.bucket), Key: aws.String(key),
+			ResponseContentDisposition: aws.String(`attachment; filename="` + path.Base(key) + `"`)},
 		s3.WithPresignExpires(ttl))
 	if err != nil {
 		return "", err

@@ -208,6 +208,9 @@ func (s *server) adminProductForm(w http.ResponseWriter, r *http.Request, a admi
 	if r.URL.Query().Get("error") == "orders" {
 		msg = a.T("This product is part of orders: it stays in the catalog for the record. Untick “For sale” to remove it from the photos.")
 	}
+	if r.URL.Query().Get("error") == "payment" {
+		msg = a.T("A visitor opened the payment of this product less than 40 minutes ago: untick “For sale” now and delete it later.")
+	}
 	s.productPage(w, r, a, http.StatusOK, productForm(a.translator, p, priceInput(a.translator, p.PriceCents)), msg)
 }
 
@@ -238,6 +241,8 @@ func (s *server) adminProductDelete(w http.ResponseWriter, r *http.Request, a ad
 	switch {
 	case err == nil:
 		s.redirect(w, r, "/admin/products?ok=deleted", http.StatusSeeOther)
+	case errors.Is(err, app.ErrCheckoutOpen):
+		s.redirect(w, r, "/admin/products/"+id+"?error=payment", http.StatusSeeOther)
 	case errors.Is(err, app.ErrProductHasOrders):
 		s.redirect(w, r, "/admin/products/"+id+"?error=orders", http.StatusSeeOther)
 	default:

@@ -8,14 +8,18 @@ import (
 	"testing"
 	"time"
 
+	"github.com/almageste/graphorama/internal/app"
+	"github.com/almageste/graphorama/internal/app/memory"
 	"github.com/almageste/graphorama/internal/domain"
+	"github.com/almageste/graphorama/themes"
 )
 
 // order saves a paid order, as payment will (J4).
 func (f *adminFixture) order(t *testing.T, photo domain.PhotoID, product domain.ProductID, ref string) domain.Order {
 	t.Helper()
-	o, err := f.gallery.Orders.Create(context.Background(), domain.Order{ID: domain.OrderID("o-" + ref), PortfolioID: f.alpha.ID, PhotoID: photo,
-		ProductID: product, Quantity: 1, AmountCents: 6500, Currency: "EUR", Status: domain.OrderPaid, PaymentProvider: "stripe", PaymentRef: ref,
+	o, err := f.gallery.Orders.Create(context.Background(), domain.Order{ID: domain.OrderID("o-" + ref), PortfolioID: f.alpha.ID,
+		Items:       []domain.OrderItem{{PhotoID: photo, ProductID: product, Quantity: 1, UnitAmountCents: 6500}},
+		AmountCents: 6500, Currency: "EUR", Status: domain.OrderPaid, PaymentProvider: "stripe", PaymentRef: ref,
 		CustomerName: "Camille R.", CustomerEmail: "camille@example.com", CreatedAt: f.clock.Now(),
 		Shipping: domain.Address{Name: "Camille R.", Line1: "12 rue des Lilas", PostalCode: "35000", City: "Rennes", Country: "France"}})
 	if err != nil {
@@ -102,9 +106,17 @@ func TestAdminOrderPrintFile(t *testing.T) {
 	if rec := b.do("GET", "/admin/orders/"+string(first.ID)+"/file", nil); rec.Code == http.StatusSeeOther {
 		t.Error("the link is only created by POST")
 	}
-	rec := b.do("POST", "/admin/orders/"+string(first.ID)+"/file", url.Values{"csrf": {csrf}})
+	rec := b.do("POST", "/admin/orders/"+string(first.ID)+"/file", url.Values{"csrf": {csrf}, "item": {"0"}})
 	if rec.Code != http.StatusSeeOther || rec.Header().Get("Location") != "memory://print/alpha/lac-print.jpg?expires-in=900" {
 		t.Errorf("signed link: %d %s", rec.Code, rec.Header().Get("Location"))
+	}
+	// Item number missing, unreadable or out of range: error, never the first file by default (cart
+	// QA, B6).
+	for _, article := range []string{"", "abc", "1e0", " 1", "-1", "9"} {
+		rec := b.do("POST", "/admin/orders/"+string(first.ID)+"/file", url.Values{"csrf": {csrf}, "item": {article}})
+		if loc := rec.Header().Get("Location"); rec.Code != http.StatusSeeOther || loc != "/admin/orders/"+string(first.ID)+"?error=file" {
+			t.Errorf("item %q: %d %s", article, rec.Code, loc)
+		}
 	}
 	if rec := b.do("POST", "/admin/orders/"+string(first.ID)+"/file", nil); rec.Code != http.StatusForbidden {
 		t.Errorf("without token: %d", rec.Code)
@@ -117,7 +129,8 @@ func TestAdminOrdersIsolation(t *testing.T) {
 	ctx := context.Background()
 	// An order of another portfolio.
 	_ = f.gallery.Products.Save(ctx, domain.Product{ID: "pr-b", PortfolioID: "p-beta", Kind: domain.ProductPrint, Label: "B", Provider: "manual", Currency: "EUR", Active: true})
-	other, err := f.gallery.Orders.Create(ctx, domain.Order{ID: "o-beta", PortfolioID: "p-beta", PhotoID: "ph-beta", ProductID: "pr-b", Quantity: 1,
+	other, err := f.gallery.Orders.Create(ctx, domain.Order{ID: "o-beta", PortfolioID: "p-beta",
+		Items:    []domain.OrderItem{{PhotoID: "ph-beta", ProductID: "pr-b", Quantity: 1}},
 		Currency: "EUR", Status: domain.OrderPaid, PaymentProvider: "stripe", PaymentRef: "cs_b", CustomerName: "Secret", CreatedAt: f.clock.Now()})
 	if err != nil {
 		t.Fatal(err)
@@ -136,8 +149,78 @@ func TestAdminOrdersIsolation(t *testing.T) {
 		t.Error("order of beta changed")
 	}
 	// Ordered photo: deletion refused, clear message.
-	rec := b.do("POST", "/admin/photos/"+string(first.PhotoID)+"/delete", url.Values{"csrf": {csrf}})
+	rec := b.do("POST", "/admin/photos/"+string(first.Items[0].PhotoID)+"/delete", url.Values{"csrf": {csrf}})
 	if rec.Code == http.StatusSeeOther {
 		t.Error("ordered photo deleted")
+	}
+}
+
+func TestAdminOrderEmails(t *testing.T) {
+	mailer := &memory.Mailer{}
+	f := newAdminFixture(t, func(o *Options) {
+		mt, err := NewMailTemplates(themes.Default())
+		if err != nil {
+			t.Fatal(err)
+		}
+		ord := o.Admin.Orders
+		o.NotifyOrder = &app.NotifyOrder{Mailer: mailer, Templates: mt, Portfolios: o.Portfolios.Portfolios, Users: o.Admin.Auth.Users,
+			Orders: ord.Orders, Photos: ord.Photos, Products: ord.Products, Clock: ord.Clock}
+	})
+	first, _ := f.seedOrders(t)
+	b := f.browser(t, "alpha.test")
+	csrf := b.signIn()
+	body := b.do("GET", "/admin/orders/"+string(first.ID), nil).Body.String()
+	for _, want := range []string{"Notification à l&#39;administration", "Confirmation à l&#39;acheteur", "Non envoyé", "Envoyer les e-mails manquants"} {
+		if !strings.Contains(body, want) {
+			t.Errorf("page: missing %q", want)
+		}
+	}
+	mailer.Down = true
+	if loc := b.do("POST", "/admin/orders/"+string(first.ID)+"/emails", url.Values{"csrf": {csrf}}).Header().Get("Location"); !strings.HasSuffix(loc, "?error=emails") {
+		t.Errorf("outage: %s", loc)
+	}
+	mailer.Down = false
+	if loc := b.do("POST", "/admin/orders/"+string(first.ID)+"/emails", url.Values{"csrf": {csrf}}).Header().Get("Location"); !strings.HasSuffix(loc, "?ok=emails") {
+		t.Errorf("sending: %s", loc)
+	}
+	// Without a notification address, the email goes to the members of the portfolio.
+	if sent := mailer.Sent(); len(sent) != 2 || sent[0].To[0] != "alex@example.com" || sent[1].To[0] != "camille@example.com" {
+		t.Errorf("emails: %+v", sent)
+	}
+	body = b.do("GET", "/admin/orders/"+string(first.ID)+"?ok=emails", nil).Body.String()
+	if !strings.Contains(body, "E-mails envoyés.") || strings.Contains(body, "Envoyer les e-mails manquants") || strings.Count(body, "Envoyé le 19 décembre 2026") != 2 {
+		t.Errorf("after sending:\n%s", body)
+	}
+	// Nothing left to send: the message does not claim that an email went out.
+	if loc := b.do("POST", "/admin/orders/"+string(first.ID)+"/emails", url.Values{"csrf": {csrf}}).Header().Get("Location"); !strings.HasSuffix(loc, "?ok=none") {
+		t.Errorf("nothing to send: %s", loc)
+	}
+	if rec := b.do("POST", "/admin/orders/"+string(first.ID)+"/emails", url.Values{"csrf": {"fake"}}); rec.Code != http.StatusForbidden {
+		t.Errorf("without CSRF token: %d", rec.Code)
+	}
+}
+
+func TestAdminReturnsToRequestedPageAfterLogin(t *testing.T) {
+	f := newAdminFixture(t)
+	first, _ := f.seedOrders(t)
+	b := f.browser(t, "alpha.test")
+	// Link of an order email, opened while signed out.
+	if loc := b.do("GET", "/admin/orders/"+string(first.ID), nil).Header().Get("Location"); loc != "/admin/login" {
+		t.Fatalf("redirect: %s", loc)
+	}
+	if b.do("POST", "/admin/login", url.Values{"email": {"alex@example.com"}, "password": {f.admin.Password}}).Code != http.StatusSeeOther {
+		t.Fatal("mot de passe")
+	}
+	rec := b.do("POST", "/admin/login/code", url.Values{"code": {f.code(t)}})
+	if loc := rec.Header().Get("Location"); loc != "/admin/orders/"+string(first.ID) {
+		t.Errorf("after signing in: %s", loc)
+	}
+	if b.next != nil {
+		t.Error("page to reopen not forgotten")
+	}
+	for _, bad := range []string{"//pirate.exemple/admin", "/admin/../x", "/admin\\pirate", "/other", "/admin/x?a=<b>"} {
+		if returnPathPattern.MatchString(bad) {
+			t.Errorf("path accepted: %s", bad)
+		}
 	}
 }

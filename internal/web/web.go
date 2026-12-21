@@ -16,6 +16,7 @@ import (
 	"mime"
 	"net/http"
 	"net/url"
+	"path"
 	"regexp"
 	"slices"
 	"strings"
@@ -59,6 +60,26 @@ type Options struct {
 	Gallery    app.Gallery
 	Images     ImageURLs
 	Markdown   Markdown
+	// Checkout enables online sales (“Order” button, POST /checkout, F-40); nil: prices are shown
+	// without a way to buy.
+	Checkout *app.StartCheckout
+	// Cart enables the cart (“Cart” page, Q-03); it requires Checkout.
+	Cart *app.ShowCart
+	// PaymentWebhook receives the notifications of the payment provider (F-41); nil: none.
+	PaymentWebhook *PaymentWebhook
+	// NotifyOrder sends the emails of an order (F-41, F-42): when the payment is received, and from
+	// the order page in the admin; nil: no email.
+	NotifyOrder *app.NotifyOrder
+	// Background runs a task after the response (emails of an order, to answer the payment provider
+	// quickly). nil: the task runs before the response (tests).
+	Background func(task func())
+	// Thanks prepares the summary of the “Thank you” page; nil: message only.
+	Thanks *app.ShowThanks
+	// PaymentBy names the payment provider on the photo page (“Stripe”).
+	PaymentBy string
+	// CheckoutOrigin is the origin of the payment pages, added to form-action in the CSP: the
+	// “Order” form is redirected there.
+	CheckoutOrigin string
 	// PublicFiles serves /media/ (web files) when storage is local; nil with S3.
 	PublicFiles FileReader
 	// PrivateFiles serves /files/ (print files, signed URLs) when storage is local; nil with S3.
@@ -91,6 +112,8 @@ type server struct {
 	admin       map[domain.Locale]map[string]*template.Template
 	// csp is the content security policy, computed at startup.
 	csp string
+	// checkoutLimiter limits the opening of payments per client (QA J4, B7).
+	checkoutLimiter *rateLimiter
 }
 
 // NewHandler builds the HTTP router.
@@ -98,7 +121,8 @@ func NewHandler(opts Options) (http.Handler, error) {
 	if opts.Logger == nil {
 		opts.Logger = slog.New(slog.DiscardHandler)
 	}
-	s := &server{opts: opts, themes: map[string]*themeSet{}, csp: contentSecurityPolicy(opts.Images)}
+	s := &server{opts: opts, themes: map[string]*themeSet{}, csp: contentSecurityPolicy(opts.Images, opts.CheckoutOrigin),
+		checkoutLimiter: newRateLimiter(checkoutRateLimit, checkoutRateWindow)}
 	translators, err := loadTranslators(opts.Theme, nil)
 	if err != nil {
 		return nil, err
@@ -143,6 +167,7 @@ func NewHandler(opts Options) (http.Handler, error) {
 	}
 	s.registerAPI(mux)
 	s.registerAdmin(mux)
+	s.registerCheckout(mux)
 	mux.HandleFunc("GET /{$}", s.withPortfolio(s.home))
 	mux.HandleFunc("GET /series", s.withPortfolio(s.firstSeries))
 	mux.HandleFunc("GET /series/{slug}", s.withPortfolio(s.series))
@@ -178,7 +203,10 @@ func (s *server) securityHeaders(next http.Handler) http.Handler {
 // contentSecurityPolicy only allows the images of the site and of its image storage (B5 of the J2
 // audit: an image from another site, inserted in a Markdown page, is not shown, because it would
 // allow tracking visitors). A list of allowed origins may be added later.
-func contentSecurityPolicy(images ImageURLs) string {
+//
+// checkout, optional, is the origin of the payment pages: the “Order” form is redirected to it,
+// which form-action must allow.
+func contentSecurityPolicy(images ImageURLs, checkout string) string {
 	img := "'self' data:"
 	if images != nil {
 		if u, err := images.PublicURL("csp/origine.jpg"); err == nil {
@@ -187,7 +215,11 @@ func contentSecurityPolicy(images ImageURLs) string {
 			}
 		}
 	}
-	return "default-src 'self'; img-src " + img + "; style-src 'self'; script-src 'self'; object-src 'none'; base-uri 'self'; form-action 'self'; frame-ancestors 'none'"
+	form := "'self'"
+	if u, err := url.Parse(checkout); err == nil && u.Host != "" && (u.Scheme == "https" || u.Scheme == "http") {
+		form += " " + u.Scheme + "://" + u.Host
+	}
+	return "default-src 'self'; img-src " + img + "; style-src 'self'; script-src 'self'; object-src 'none'; base-uri 'self'; form-action " + form + "; frame-ancestors 'none'"
 }
 
 func cache(value string, next http.Handler) http.Handler {
@@ -263,6 +295,8 @@ func (s *server) files(w http.ResponseWriter, r *http.Request) {
 		s.fileError(w, r, err)
 		return
 	}
+	// Print file: downloaded (attachment), not shown in a tab.
+	w.Header().Set("Content-Disposition", `attachment; filename="`+path.Base(key)+`"`)
 	serveJPEG(w, body, "private, no-store")
 }
 
@@ -304,6 +338,8 @@ type pageData struct {
 	Nav string
 	// Static is the path of the theme's static files (“/theme”), filled when rendering.
 	Static string
+	// NoStore forbids caching the page (page specific to a visitor).
+	NoStore bool
 }
 
 func init() {
@@ -316,7 +352,7 @@ func init() {
 func samplePageBodies() map[string]any {
 	return map[string]any{
 		"home": HomeView{}, "series": SeriesView{}, "photo": PhotoView{},
-		"browse": BrowseView{}, "text": TextPageView{}, "message": nil,
+		"browse": BrowseView{}, "text": TextPageView{}, "message": nil, "thanks": ThanksView{Confirmed: true, Items: []ThanksItem{{}}}, "cart": CartView{Items: []CartItemView{{Image: &ImageView{}}}},
 	}
 }
 
@@ -405,6 +441,7 @@ func (s *server) publicView(p *domain.Portfolio) *PortfolioView {
 		if style := s.styleURL(*p); style != "" {
 			v.StyleURL = s.path(style)
 		}
+		v.HasCart = s.opts.Cart != nil && s.opts.Checkout != nil
 	}
 	return v
 }
@@ -422,7 +459,7 @@ func (s *server) render(w http.ResponseWriter, r *http.Request, status int, page
 		return
 	}
 	w.Header().Set("Content-Type", "text/html; charset=utf-8")
-	if status >= 400 {
+	if status >= 400 || data.NoStore {
 		w.Header().Set("Cache-Control", "no-store")
 	} else {
 		// Public pages: short lifetime, a publication shows in less than a minute (P-02).

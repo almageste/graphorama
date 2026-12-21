@@ -5,6 +5,7 @@ import (
 	"context"
 	"fmt"
 	"slices"
+	"time"
 
 	"github.com/almageste/graphorama/internal/app"
 	"github.com/almageste/graphorama/internal/domain"
@@ -21,12 +22,18 @@ var _ app.OrderRepository = (*OrderRepository)(nil)
 func (r *OrderRepository) Create(_ context.Context, o domain.Order) (domain.Order, error) {
 	r.d.mu.Lock()
 	defer r.d.mu.Unlock()
-	if p, ok := r.d.photos[o.PhotoID]; !ok || p.PortfolioID != o.PortfolioID {
-		return o, fmt.Errorf("order: %w", app.ErrPhotoNotFound)
+	if len(o.Items) == 0 {
+		return o, domain.ErrEmptyOrder
 	}
-	if p, ok := r.d.products[o.ProductID]; !ok || p.PortfolioID != o.PortfolioID {
-		return o, fmt.Errorf("order: %w", app.ErrPhotoNotFound)
+	for _, it := range o.Items {
+		if p, ok := r.d.photos[it.PhotoID]; !ok || p.PortfolioID != o.PortfolioID {
+			return o, fmt.Errorf("order: %w", app.ErrPhotoNotFound)
+		}
+		if p, ok := r.d.products[it.ProductID]; !ok || p.PortfolioID != o.PortfolioID {
+			return o, fmt.Errorf("order: %w", app.ErrPhotoNotFound)
+		}
 	}
+	o.Items = slices.Clone(o.Items)
 	n := 0
 	for _, x := range r.d.orders {
 		if x.PaymentProvider == o.PaymentProvider && x.PaymentRef == o.PaymentRef {
@@ -65,6 +72,81 @@ func (r *OrderRepository) FindByID(_ context.Context, pid domain.PortfolioID, id
 		}
 	}
 	return domain.Order{}, app.ErrOrderNotFound
+}
+
+func (r *OrderRepository) FindByPayment(_ context.Context, pid domain.PortfolioID, provider, ref string) (domain.Order, error) {
+	r.d.mu.Lock()
+	defer r.d.mu.Unlock()
+	for _, o := range r.d.orders {
+		if o.PortfolioID == pid && o.PaymentProvider == provider && o.PaymentRef == ref {
+			return o, nil
+		}
+	}
+	return domain.Order{}, app.ErrOrderNotFound
+}
+
+func (r *OrderRepository) MarkNotified(_ context.Context, pid domain.PortfolioID, id domain.OrderID, to domain.OrderRecipient, at time.Time) error {
+	r.d.mu.Lock()
+	defer r.d.mu.Unlock()
+	for i, o := range r.d.orders {
+		if o.PortfolioID == pid && o.ID == id {
+			at = at.UTC()
+			if to == domain.RecipientAdmin {
+				r.d.orders[i].AdminNotifiedAt = &at
+			} else {
+				r.d.orders[i].CustomerNotifiedAt = &at
+			}
+			return nil
+		}
+	}
+	return app.ErrOrderNotFound
+}
+
+func (r *OrderRepository) ClaimNotification(_ context.Context, pid domain.PortfolioID, id domain.OrderID, to domain.OrderRecipient, at, staleBefore time.Time) (bool, error) {
+	r.d.mu.Lock()
+	defer r.d.mu.Unlock()
+	for _, o := range r.d.orders {
+		if o.PortfolioID == pid && o.ID == id {
+			if o.NotifiedAt(to) != nil {
+				return false, nil
+			}
+			key := string(id) + "/" + string(to)
+			if c, ok := r.d.notifyClaims[key]; ok && !c.Before(staleBefore) {
+				return false, nil
+			}
+			if r.d.notifyClaims == nil {
+				r.d.notifyClaims = map[string]time.Time{}
+			}
+			r.d.notifyClaims[key] = at
+			return true, nil
+		}
+	}
+	return false, app.ErrOrderNotFound
+}
+
+func (r *OrderRepository) HoldForCheckout(_ context.Context, pid domain.PortfolioID, photo domain.PhotoID, product domain.ProductID, until time.Time) error {
+	r.d.mu.Lock()
+	defer r.d.mu.Unlock()
+	if p, ok := r.d.photos[photo]; !ok || p.PortfolioID != pid {
+		return app.ErrPhotoNotFound
+	}
+	if p, ok := r.d.products[product]; !ok || p.PortfolioID != pid {
+		return app.ErrProductNotFound
+	}
+	r.d.holds = append(r.d.holds, checkoutHold{photo: photo, product: product, until: until})
+	return nil
+}
+
+func (r *OrderRepository) ReleaseNotification(_ context.Context, pid domain.PortfolioID, id domain.OrderID, to domain.OrderRecipient) error {
+	r.d.mu.Lock()
+	defer r.d.mu.Unlock()
+	for _, o := range r.d.orders {
+		if o.PortfolioID == pid && o.ID == id {
+			delete(r.d.notifyClaims, string(id)+"/"+string(to))
+			return nil
+		}
+	}
+	return app.ErrOrderNotFound
 }
 
 func (r *OrderRepository) UpdateStatus(_ context.Context, o domain.Order, from domain.OrderStatus) error {

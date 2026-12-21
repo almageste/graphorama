@@ -3,6 +3,7 @@ package web
 import (
 	"errors"
 	"net/http"
+	"strconv"
 	"strings"
 	"time"
 	_ "time/tzdata" // time zone of the admin, even on an image without a time zone database
@@ -39,6 +40,14 @@ type AdminOrderRow struct {
 	Status, StatusLabel, Chip                                   string
 }
 
+// AdminOrderItem is an item of an order page.
+type AdminOrderItem struct {
+	Index                                     int
+	PhotoID, PhotoTitle, Thumb, Product, Unit string
+	Quantity                                  int
+	HasPrintFile                              bool
+}
+
 type AdminOrdersView struct {
 	Orders    []AdminOrderRow
 	Filters   []StatusFilter
@@ -63,8 +72,17 @@ type AdminOrderView struct {
 	Shipping                           []string
 	Steps                              []OrderStep
 	Actions                            []OrderAction
-	HasPrintFile                       bool
-	PhotoID                            string
+	Items                              []AdminOrderItem
+	// Emails describes the emails of the order (F-41, F-42); empty when email is not configured.
+	Emails []OrderEmail
+	// CanResend offers to send the emails that have not gone out.
+	CanResend bool
+}
+
+// OrderEmail is the state of an email of the order.
+type OrderEmail struct {
+	Label, When string
+	Sent        bool
 }
 
 func (s *server) registerAdminOrders(admin *http.ServeMux) {
@@ -75,23 +93,46 @@ func (s *server) registerAdminOrders(admin *http.ServeMux) {
 	admin.HandleFunc("GET /admin/orders/{id}", s.withAdmin(s.adminOrder))
 	admin.HandleFunc("POST /admin/orders/{id}/status", s.withAdmin(s.adminOrderMove))
 	admin.HandleFunc("POST /admin/orders/{id}/file", s.withAdmin(s.adminOrderPrintFile))
+	if s.opts.NotifyOrder != nil {
+		admin.HandleFunc("POST /admin/orders/{id}/emails", s.withAdmin(s.adminOrderEmails))
+	}
 }
 
 func (s *server) orderRow(tr *translator, v app.OrderView) AdminOrderRow {
 	o := v.Order
-	r := AdminOrderRow{ID: string(o.ID), Ref: o.Reference(), PhotoTitle: v.Photo.Title, Product: v.Product.Label, Quantity: o.Quantity,
+	r := AdminOrderRow{ID: string(o.ID), Ref: o.Reference(), Quantity: o.Pieces(),
 		Amount: tr.Price(o.AmountCents, o.Currency), Customer: o.CustomerName, Date: tr.Date(o.CreatedAt.In(adminZone)),
 		Status: string(o.Status), StatusLabel: tr.T(orderStatusLabels[o.Status]), Chip: orderChips[o.Status]}
-	if v.Photo.WebKeyPrefix != "" {
-		r.Thumb = s.thumb(v.Photo.WebKeyPrefix, domain.WebWidths[0])
-	}
-	if r.PhotoTitle == "" {
-		r.PhotoTitle = tr.T("Deleted photo")
-	}
-	if r.Product == "" {
-		r.Product = tr.T("Deleted product")
+	if len(v.Items) > 0 {
+		first := s.orderItem(tr, 0, v.Items[0])
+		r.PhotoTitle, r.Product, r.Thumb = first.PhotoTitle, first.Product, first.Thumb
+		if n := len(v.Items) - 1; n > 0 {
+			// Cart: the first item, then the number of others.
+			if n == 1 {
+				r.PhotoTitle = tr.T("%s and one more", r.PhotoTitle)
+			} else {
+				r.PhotoTitle = tr.T("%s and %d more", r.PhotoTitle, n)
+			}
+			r.Product = tr.N("%d item|%d items", len(v.Items))
+		}
 	}
 	return r
+}
+
+// orderItem prepares an item: title and label at the time of purchase, current thumbnail and file.
+func (s *server) orderItem(tr *translator, i int, it app.OrderItemView) AdminOrderItem {
+	out := AdminOrderItem{Index: i, PhotoTitle: it.PhotoTitle, Product: it.ProductLabel, Quantity: it.Quantity,
+		Unit: tr.Price(it.UnitAmountCents, "EUR"), PhotoID: string(it.Photo.ID), HasPrintFile: it.Photo.PrintKey != ""}
+	if it.Photo.WebKeyPrefix != "" {
+		out.Thumb = s.thumb(it.Photo.WebKeyPrefix, domain.WebWidths[0])
+	}
+	if out.PhotoTitle == "" {
+		out.PhotoTitle = it.Photo.Title
+	}
+	if out.Product == "" {
+		out.Product = it.Product.Label
+	}
+	return out
 }
 
 func (s *server) adminOrders(w http.ResponseWriter, r *http.Request, a adminRequest) {
@@ -122,8 +163,12 @@ func (s *server) adminOrders(w http.ResponseWriter, r *http.Request, a adminRequ
 
 func (s *server) orderView(tr *translator, v app.OrderView) AdminOrderView {
 	o := v.Order
-	out := AdminOrderView{AdminOrderRow: s.orderRow(tr, v), Email: o.CustomerEmail, PaymentProvider: o.PaymentProvider, PaymentRef: o.PaymentRef,
-		HasPrintFile: v.Photo.PrintKey != "", PhotoID: string(v.Photo.ID)}
+	out := AdminOrderView{AdminOrderRow: s.orderRow(tr, v), Email: o.CustomerEmail, PaymentProvider: o.PaymentProvider, PaymentRef: o.PaymentRef}
+	for i, it := range v.Items {
+		item := s.orderItem(tr, i, it)
+		item.Unit = tr.Price(it.UnitAmountCents, o.Currency)
+		out.Items = append(out.Items, item)
+	}
 	out.Date = tr.Time(o.CreatedAt)
 	a := o.Shipping
 	for _, line := range []string{a.Name, a.Line1, a.Line2, strings.TrimSpace(a.PostalCode + " " + a.City), a.Country} {
@@ -142,6 +187,24 @@ func (s *server) orderView(tr *translator, v app.OrderView) AdminOrderView {
 		out.Steps = append(out.Steps, step(tr.T("Cancelled"), o.CancelledAt))
 	} else {
 		out.Steps = append(out.Steps, step(tr.T("Shipped"), o.ShippedAt))
+	}
+	if s.opts.NotifyOrder != nil {
+		for _, e := range []struct {
+			to    domain.OrderRecipient
+			label string
+		}{{domain.RecipientAdmin, tr.T("Notification to the administration")}, {domain.RecipientCustomer, tr.T("Confirmation to the buyer")}} {
+			m := OrderEmail{Label: e.label, When: tr.T("Not sent")}
+			if at := o.NotifiedAt(e.to); at != nil {
+				m.Sent, m.When = true, tr.T("Sent on %s", tr.Time(*at))
+			} else {
+				out.CanResend = true
+				if !s.opts.NotifyOrder.Mailer.Delivers() {
+					m.When = tr.T("Not sent: no email server is configured")
+				}
+			}
+			out.Emails = append(out.Emails, m)
+		}
+		out.CanResend = out.CanResend && s.opts.NotifyOrder.Mailer.Delivers()
 	}
 	for _, next := range o.NextStatuses() {
 		switch next {
@@ -166,12 +229,22 @@ func (s *server) adminOrder(w http.ResponseWriter, r *http.Request, a adminReque
 	switch r.URL.Query().Get("ok") {
 	case "status":
 		data.Notice = a.T("Status updated.")
+	case "emails":
+		data.Notice = a.T("Emails sent.")
+	case "none":
+		data.Notice = a.T("No email went out: one is already being sent, or no email server is configured (emails are only written to the log).")
 	}
 	switch r.URL.Query().Get("error") {
 	case "changed":
 		data.Error = a.T("The order changed in the meantime (another tab?): here is its current state.")
 	case "file":
 		data.Error = a.T("This photo no longer has a print file.")
+	case "emails":
+		data.Error = a.T("The email server refused the message or does not respond. Try again later.")
+	case "emails-admin":
+		data.Error = a.T("Your email could not be sent: check the notification address (Settings), then try again.")
+	case "emails-customer":
+		data.Error = a.T("The email to the buyer cannot be sent: their address is refused. Write to them from your own mailbox.")
 	}
 	s.renderAdmin(w, r, http.StatusOK, "order", data)
 }
@@ -202,7 +275,12 @@ func (s *server) adminOrderMove(w http.ResponseWriter, r *http.Request, a adminR
 // link) and redirects to it.
 func (s *server) adminOrderPrintFile(w http.ResponseWriter, r *http.Request, a adminRequest) {
 	id := r.PathValue("id")
-	url, err := s.opts.Admin.Orders.PrintFileURL(r.Context(), a.Portfolio.ID, domain.OrderID(id))
+	// An unreadable number means an item that does not exist: never the first one by default.
+	item, err := strconv.Atoi(r.PostFormValue("item"))
+	if err != nil {
+		item = -1
+	}
+	url, err := s.opts.Admin.Orders.PrintFileURL(r.Context(), a.Portfolio.ID, domain.OrderID(id), item)
 	switch {
 	case err == nil:
 		s.redirect(w, r, url, http.StatusSeeOther)
@@ -210,5 +288,33 @@ func (s *server) adminOrderPrintFile(w http.ResponseWriter, r *http.Request, a a
 		s.redirect(w, r, "/admin/orders/"+id+"?error=file", http.StatusSeeOther)
 	default:
 		s.orderError(w, r, a, err)
+	}
+}
+
+// adminOrderEmails sends the emails of the order that have not gone out.
+func (s *server) adminOrderEmails(w http.ResponseWriter, r *http.Request, a adminRequest) {
+	id := r.PathValue("id")
+	res, err := s.opts.NotifyOrder.Execute(r.Context(), a.Portfolio.ID, domain.OrderID(id), s.baseURL)
+	back := "/admin/orders/" + id
+	if errors.Is(err, app.ErrOrderNotFound) {
+		s.orderError(w, r, a, err)
+		return
+	}
+	if err != nil {
+		s.opts.Logger.ErrorContext(r.Context(), "order emails", "order", id, "err", err)
+	}
+	// One message per cause, to know what to fix.
+	badAddress := func(e error) bool { return errors.Is(e, app.ErrNoRecipient) || errors.Is(e, app.ErrInvalidEmail) }
+	switch {
+	case badAddress(res.Failed[domain.RecipientAdmin]):
+		s.redirect(w, r, back+"?error=emails-admin", http.StatusSeeOther)
+	case badAddress(res.Failed[domain.RecipientCustomer]):
+		s.redirect(w, r, back+"?error=emails-customer", http.StatusSeeOther)
+	case err != nil:
+		s.redirect(w, r, back+"?error=emails", http.StatusSeeOther)
+	case len(res.Sent) == 0:
+		s.redirect(w, r, back+"?ok=none", http.StatusSeeOther)
+	default:
+		s.redirect(w, r, back+"?ok=emails", http.StatusSeeOther)
 	}
 }

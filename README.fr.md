@@ -26,6 +26,7 @@
 - des tags suggérés par IA à l'envoi (un service en ligne, ou un modèle local avec Ollama), qui reprennent votre vocabulaire et ne sont publiés qu'après votre validation ;
 - une photo peut figurer dans plusieurs séries ;
 - une administration dans le navigateur, protégée par mot de passe et code à usage unique ([comptes et sécurité](docs/fr/admin.md)) : photos, tags, séries, formats et prix, commandes, réglages, apparence (couleurs, polices, CSS), validation des tags suggérés ;
+- la vente de tirages par carte bancaire avec Stripe, avec un panier sans compte : la commande est enregistrée au paiement, le photographe et l'acheteur reçoivent un e-mail ([vendre des tirages](docs/fr/sales.md)) ;
 - 20 photos de démonstration pour essayer sans rien publier ;
 - un serveur qui démarre avec une base PostgreSQL et un stockage sur disque ou compatible S3 ;
 - une galerie à la racine d'un domaine ou dans un sous-dossier d'un site existant (`https://exemple.fr/galerie`) ;

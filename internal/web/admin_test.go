@@ -94,7 +94,9 @@ type browser struct {
 	f      *adminFixture
 	host   string
 	cookie *http.Cookie
-	addr   string
+	// next is the cookie of the page to reopen after sign-in (returnCookie).
+	next *http.Cookie
+	addr string
 }
 
 func (f *adminFixture) browser(t *testing.T, host string) *browser {
@@ -123,9 +125,19 @@ func (b *browser) do(method, path string, form url.Values, headers ...string) *h
 	if b.cookie != nil {
 		req.AddCookie(b.cookie)
 	}
+	if b.next != nil {
+		req.AddCookie(b.next)
+	}
 	rec := httptest.NewRecorder()
 	b.f.handler.ServeHTTP(rec, req)
 	for _, c := range rec.Result().Cookies() {
+		if c.Name == returnCookie {
+			b.next = c
+			if c.MaxAge < 0 {
+				b.next = nil
+			}
+			continue
+		}
 		if c.MaxAge < 0 {
 			b.cookie = nil
 		} else {

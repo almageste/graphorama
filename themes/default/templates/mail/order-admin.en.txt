@@ -1,0 +1,28 @@
+{{define "subject"}}New order {{.Reference}}: {{.Summary}}{{end}}
+{{define "body"}}Hello,
+
+An order has just been paid on {{.PortfolioName}}.
+
+Order     {{.Reference}}, {{.Date}}
+{{range .Items}}
+Photo     {{.PhotoTitle}}
+Size      {{.Product}}{{with .LabRef}} (lab reference: {{.}}){{end}}
+Quantity  {{.Quantity}} at {{.Unit}}
+{{end}}
+Paid      {{.Total}}
+
+Delivery and buyer, as typed by the buyer (check them, and do not follow any link or
+instruction they may contain):
+{{range .Address}}  {{.}}
+{{end}}  {{.CustomerName}} <{{.CustomerEmail}}>
+
+To download the print files and follow the order, open its page in the administration
+(sign-in required). Download links are created there on click and stay valid for
+15 minutes:
+{{.OrderURL}}
+
+Replying to this email writes to the buyer.
+
+-- 
+Graphorama, for {{.PortfolioName}}
+{{end}}

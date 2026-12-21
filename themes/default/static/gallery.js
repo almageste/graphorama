@@ -88,3 +88,41 @@ if (viewer && typeof viewer.showModal === "function") {
   image.addEventListener("click", () => viewer.close());
   if (new URLSearchParams(window.location.search).has("fullscreen")) open();
 }
+
+// Order (F-40): the button shows the total for the chosen format and quantity.
+for (const form of document.querySelectorAll("[data-checkout]")) {
+  const total = form.querySelector("[data-checkout-total]");
+  const quantity = form.querySelector('input[name="quantity"]');
+  const euros = new Intl.NumberFormat(document.documentElement.lang, { style: "currency", currency: "EUR", minimumFractionDigits: 0, maximumFractionDigits: 2 });
+  const update = () => {
+    const chosen = form.querySelector('input[name="product"]:checked');
+    const n = Number(quantity.value);
+    total.textContent = chosen && Number.isInteger(n) && n >= 1 && n <= Number(quantity.max)
+      ? " · " + euros.format((Number(chosen.dataset.price) * n) / 100) : "";
+  };
+  form.addEventListener("input", update);
+  update();
+}
+
+// Cart (Q-03): number of prints next to the menu link. The page stays the same for every
+// visitor (cacheable): the number is asked from the server, which only counts the prints that
+// can still be ordered, and only if the browser has a cart. The quantity of an item is saved
+// as soon as it changes.
+{
+  const counters = document.querySelectorAll("[data-cart-count]");
+  if (counters.length > 0 && document.cookie.split("; ").some((c) => c.startsWith("graphorama_cart="))) {
+    // Subfolder of the gallery (BASE_PATH, F-54), set by the template on <html data-base>.
+    const base = document.documentElement.dataset.base || "";
+    fetch(base + "/cart/count", { credentials: "same-origin", cache: "no-store" })
+      .then((response) => (response.ok ? response.json() : null))
+      .then((data) => {
+        if (!data) return;
+        for (const el of counters) el.textContent = data.prints > 0 ? String(data.prints) : "";
+      })
+      .catch(() => {});
+  }
+  for (const form of document.querySelectorAll("[data-cart-quantity]")) {
+    form.querySelector(".cart__update").hidden = true;
+    form.querySelector("select").addEventListener("change", () => form.requestSubmit());
+  }
+}

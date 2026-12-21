@@ -12,11 +12,38 @@ import (
 // ErrNoPrintFile: the ordered photo has no (or no longer a) print file.
 var ErrNoPrintFile = errors.New("no print file for this photo")
 
-// OrderView is an order with its photo and its product (empty if they are gone).
+// OrderView is an order with, for each item, its current photo and product (empty if they are gone;
+// the title and label of the purchase stay in the item).
 type OrderView struct {
-	Order   domain.Order
+	Order domain.Order
+	Items []OrderItemView
+}
+
+// OrderItemView is an item with its photo and its product.
+type OrderItemView struct {
+	domain.OrderItem
 	Photo   domain.Photo
 	Product domain.Product
+}
+
+// orderView completes the items; photos and products serve as a cache between orders.
+func orderView(ctx context.Context, photosRepo PhotoRepository, productsRepo ProductRepository, pid domain.PortfolioID, o domain.Order,
+	photos map[domain.PhotoID]domain.Photo, products map[domain.ProductID]domain.Product) OrderView {
+	v := OrderView{Order: o, Items: make([]OrderItemView, len(o.Items))}
+	for i, it := range o.Items {
+		ph, ok := photos[it.PhotoID]
+		if !ok {
+			ph, _ = photosRepo.FindByID(ctx, pid, it.PhotoID)
+			photos[it.PhotoID] = ph
+		}
+		pr, ok := products[it.ProductID]
+		if !ok {
+			pr, _ = productsRepo.FindByID(ctx, pid, it.ProductID)
+			products[it.ProductID] = pr
+		}
+		v.Items[i] = OrderItemView{OrderItem: it, Photo: ph, Product: pr}
+	}
+	return v
 }
 
 // ManageOrders groups the use cases of orders.
@@ -44,12 +71,7 @@ func (uc ManageOrders) List(ctx context.Context, pid domain.PortfolioID) ([]Orde
 	photos := map[domain.PhotoID]domain.Photo{}
 	out := make([]OrderView, len(orders))
 	for i, o := range orders {
-		ph, ok := photos[o.PhotoID]
-		if !ok {
-			ph, _ = uc.Photos.FindByID(ctx, pid, o.PhotoID)
-			photos[o.PhotoID] = ph
-		}
-		out[i] = OrderView{Order: o, Photo: ph, Product: byID[o.ProductID]}
+		out[i] = orderView(ctx, uc.Photos, uc.Products, pid, o, photos, byID)
 	}
 	return out, nil
 }
@@ -59,10 +81,7 @@ func (uc ManageOrders) Find(ctx context.Context, pid domain.PortfolioID, id doma
 	if err != nil {
 		return OrderView{}, err
 	}
-	v := OrderView{Order: o}
-	v.Photo, _ = uc.Photos.FindByID(ctx, pid, o.PhotoID)
-	v.Product, _ = uc.Products.FindByID(ctx, pid, o.ProductID)
-	return v, nil
+	return orderView(ctx, uc.Photos, uc.Products, pid, o, map[domain.PhotoID]domain.Photo{}, map[domain.ProductID]domain.Product{}), nil
 }
 
 // ToProcess counts the paid orders not yet sent to the lab (menu badge).
@@ -94,14 +113,17 @@ func (uc ManageOrders) Move(ctx context.Context, pid domain.PortfolioID, id doma
 	return moved, uc.Orders.UpdateStatus(ctx, moved, from)
 }
 
-// PrintFileURL creates, at click time, a signed link of MaxSignedURLTTL to the print file
-// of the ordered photo (S-01): the link is never stored nor displayed in advance.
-func (uc ManageOrders) PrintFileURL(ctx context.Context, pid domain.PortfolioID, id domain.OrderID) (string, error) {
+// PrintFileURL creates, at click time, a signed link of MaxSignedURLTTL to the print file of item
+// number item (0, 1…) of the order (S-01): the link is never stored nor displayed in advance.
+func (uc ManageOrders) PrintFileURL(ctx context.Context, pid domain.PortfolioID, id domain.OrderID, item int) (string, error) {
 	o, err := uc.Orders.FindByID(ctx, pid, id)
 	if err != nil {
 		return "", err
 	}
-	p, err := uc.Photos.FindByID(ctx, pid, o.PhotoID)
+	if item < 0 || item >= len(o.Items) {
+		return "", ErrNoPrintFile
+	}
+	p, err := uc.Photos.FindByID(ctx, pid, o.Items[item].PhotoID)
 	if err != nil || p.PrintKey == "" || uc.PrintFiles == nil {
 		return "", ErrNoPrintFile
 	}

@@ -10,6 +10,7 @@ import (
 	"net"
 	"net/http"
 	"net/netip"
+	"regexp"
 	"strings"
 	"time"
 
@@ -59,8 +60,9 @@ func adminPages(tr *translator) map[string]any {
 		"products":      AdminProductsView{Products: []AdminProductRow{{Active: true}, {}}, Form: productForm(tr, domain.Product{}, "")},
 		"product":       productForm(tr, domain.Product{}, ""),
 		"orders":        AdminOrdersView{Orders: []AdminOrderRow{{Thumb: "x"}}, Filters: []StatusFilter{{}}},
-		"order":         AdminOrderView{Shipping: []string{"x"}, Steps: []OrderStep{{Done: true}, {}}, Actions: []OrderAction{{}, {Danger: true}}, HasPrintFile: true},
-		"settings":      SettingsView{Positions: []Option{{}}},
+		"order": AdminOrderView{Shipping: []string{"x"}, Steps: []OrderStep{{Done: true}, {}}, Actions: []OrderAction{{}, {Danger: true}},
+			Items: []AdminOrderItem{{Thumb: "x", PhotoID: "p", HasPrintFile: true}, {}}},
+		"settings": SettingsView{Positions: []Option{{}}},
 		"appearance": AppearanceView{Themes: []Option{{}, {}}, Gallery: []Option{{}}, Photo: []Option{{}}, Colors: []ColorField{{}},
 			Fonts: []FontField{{Options: []Option{{}}}}, Removed: []string{"x"}, HasStyle: true},
 		"tokens":      TokensView{Tokens: []TokenRow{{Usable: true}, {}}, Validities: []Option{{}}, NewSecret: "gra_x"},
@@ -264,6 +266,8 @@ func (s *server) withAdmin(next func(http.ResponseWriter, *http.Request, adminRe
 		who, err := s.opts.Admin.Auth.Execute(r.Context(), p.ID, s.sessionSecret(r))
 		if errors.Is(err, app.ErrSessionNotFound) {
 			if r.Method == http.MethodGet || r.Method == http.MethodHead {
+				// Link of an order email, for example: the user comes back to it after signing in.
+				s.rememberReturnPath(w, r.URL.RequestURI())
 				s.redirect(w, r, "/admin/login", http.StatusSeeOther)
 				return
 			}
@@ -351,6 +355,35 @@ func (s *server) adminMessage(w http.ResponseWriter, r *http.Request, status int
 
 // ---- Sign-in ------------------------------------------------------------------------------
 
+// returnCookie keeps the requested admin page during sign-in.
+const returnCookie = "graphorama_return"
+
+// returnPathPattern only allows an admin path of this site: no other host (“//example.com”,
+// “/\example.com”), no scheme, which rules out any open redirect.
+var returnPathPattern = regexp.MustCompile(`^/admin(/[A-Za-z0-9_-]+)*/?(\?[A-Za-z0-9=&_-]*)?$`)
+
+func (s *server) rememberReturnPath(w http.ResponseWriter, path string) {
+	if !returnPathPattern.MatchString(path) || path == "/admin" {
+		return
+	}
+	http.SetCookie(w, &http.Cookie{Name: returnCookie, Value: path, Path: s.cookiePath("/admin"), MaxAge: 900,
+		HttpOnly: true, Secure: s.opts.HTTPS, SameSite: http.SameSiteLaxMode})
+}
+
+// takeReturnPath returns the page to open after sign-in (“/admin” by default) and forgets the one
+// that was kept.
+func (s *server) takeReturnPath(w http.ResponseWriter, r *http.Request) string {
+	c, err := r.Cookie(returnCookie)
+	if err != nil {
+		return "/admin"
+	}
+	http.SetCookie(w, &http.Cookie{Name: returnCookie, Path: s.cookiePath("/admin"), MaxAge: -1, HttpOnly: true, Secure: s.opts.HTTPS, SameSite: http.SameSiteLaxMode})
+	if !returnPathPattern.MatchString(c.Value) {
+		return "/admin"
+	}
+	return c.Value
+}
+
 func (s *server) loginPage(p domain.Portfolio, title string, body LoginView) adminData {
 	return adminData{Title: title + " · " + s.tr(p).T("Administration"), Portfolio: portfolioView(&p), Body: body}
 }
@@ -412,7 +445,7 @@ func (s *server) adminCode(w http.ResponseWriter, r *http.Request, p domain.Port
 	secret, sess, err := s.opts.Admin.Login.TOTP(r.Context(), p.ID, s.sessionSecret(r), r.PostFormValue("code"), s.clientAddr(r))
 	if err == nil {
 		s.setSession(w, secret, sess.ExpiresAt.Sub(sess.CreatedAt))
-		s.redirect(w, r, "/admin", http.StatusSeeOther)
+		s.redirect(w, r, s.takeReturnPath(w, r), http.StatusSeeOther)
 		return
 	}
 	data := s.loginPage(p, s.tr(p).T("Sign-in code"), LoginView{})

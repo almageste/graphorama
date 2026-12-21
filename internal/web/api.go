@@ -114,7 +114,7 @@ func (s *server) apiError(w http.ResponseWriter, r *http.Request, err error) {
 	switch {
 	case errors.Is(err, app.ErrPhotoNotFound):
 		status = http.StatusNotFound
-	case errors.Is(err, app.ErrDuplicateSlug), errors.Is(err, app.ErrPhotoHasOrders), errors.Is(err, app.ErrImageChanged),
+	case errors.Is(err, app.ErrDuplicateSlug), errors.Is(err, app.ErrPhotoHasOrders), errors.Is(err, app.ErrCheckoutOpen), errors.Is(err, app.ErrImageChanged),
 		errors.Is(err, app.ErrFileKeyInUse):
 		status = http.StatusConflict
 	case errors.Is(err, app.ErrInvalidUpload), errors.Is(err, app.ErrMissingFile), errors.Is(err, app.ErrPrintFileRequired),

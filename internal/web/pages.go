@@ -142,11 +142,16 @@ func (s *server) photo(w http.ResponseWriter, r *http.Request, p domain.Portfoli
 	}
 	ph, tr := page.Photo, s.tr(p)
 	view := PhotoView{
-		Title:   ph.Title,
-		Date:    tr.Date(ph.DisplayDate()),
-		DateISO: ph.DisplayDate().Format("2006-01-02"),
-		Year:    photoYear(ph),
-		Tech:    techItems(tr, ph.Technical),
+		Title:         ph.Title,
+		Date:          tr.Date(ph.DisplayDate()),
+		DateISO:       ph.DisplayDate().Format("2006-01-02"),
+		Year:          photoYear(ph),
+		Tech:          techItems(tr, ph.Technical),
+		Slug:          ph.Slug,
+		PurchaseError: purchaseError(tr, r.URL.Query().Get("purchase")),
+		CartNotice:    cartNotice(tr, r.URL.Query().Get("cart")),
+		PaymentBy:     s.opts.PaymentBy,
+		MaxQuantity:   domain.MaxOrderQuantity,
 	}
 	if view.Image, err = s.image(ph, photoSizes, 1200, true); err != nil {
 		s.serverError(w, r, err)
@@ -174,7 +179,11 @@ func (s *server) photo(w http.ResponseWriter, r *http.Request, p domain.Portfoli
 		view.Tags = append(view.Tags, Link{URL: s.path(tagURL(t.Slug)), Label: t.Label})
 	}
 	for _, pr := range page.Products {
-		view.Products = append(view.Products, ProductView{Label: pr.Label, Price: tr.Price(pr.PriceCents, pr.Currency)})
+		view.Products = append(view.Products, ProductView{ID: string(pr.ID), Label: pr.Label, Price: tr.Price(pr.PriceCents, pr.Currency),
+			PriceCents: pr.PriceCents, Online: s.opts.Checkout != nil && pr.SoldOnline()})
+		if last := &view.Products[len(view.Products)-1]; last.Online && !view.CanSell {
+			last.Checked, view.CanSell = true, true
+		}
 	}
 	if page.Prev != nil {
 		view.Prev = &Link{URL: s.path(photoURLIn(*page.Prev, inSeries)), Label: page.Prev.Title}

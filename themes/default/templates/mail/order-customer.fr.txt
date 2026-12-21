@@ -1,0 +1,25 @@
+{{define "subject"}}Votre commande {{.Reference}} : {{.Short}}{{end}}
+{{define "body"}}Bonjour{{with .CustomerName}} {{.}}{{end}},
+
+Merci pour votre commande sur {{.PortfolioName}}. Le paiement est confirmé.
+
+Commande  {{.Reference}}, le {{.Date}}
+{{range .Items}}
+Photo     {{.PhotoTitle}}{{with .PhotoURL}}
+          {{.}}{{end}}
+Format    {{.Product}}
+Quantité  {{.Quantity}} à {{.Unit}}
+{{end}}
+Total     {{.Total}}
+
+Livraison à
+{{range .Address}}  {{.}}
+{{end}}
+{{if gt (len .Items) 1}}Les tirages sont réalisés{{else}}Le tirage est réalisé{{end}} à partir du fichier original et commandé au laboratoire sous
+quelques jours.
+{{if .CanReply}}
+Une question ? Répondez simplement à cet e-mail.
+{{end}}
+-- 
+{{.PortfolioName}}
+{{end}}

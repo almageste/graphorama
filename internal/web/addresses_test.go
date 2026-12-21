@@ -1,6 +1,7 @@
 package web
 
 import (
+	"net/http"
 	"os"
 	"path/filepath"
 	"regexp"
@@ -31,7 +32,19 @@ func TestAddressesAreEnglish(t *testing.T) {
 			continue // folder (fonts)
 		}
 		for _, m := range french.FindAllString(string(b), -1) {
+			if f == "checkout.go" && m == `/merci"` {
+				continue // return address of the payments opened before the translation
+			}
 			t.Errorf("%s: %s", f, m)
 		}
+	}
+}
+
+// A payment opened before the addresses were translated comes back to the former address.
+func TestFormerPaymentReturnAddress(t *testing.T) {
+	f, _ := salesFixture(t)
+	w := get(f.handler, "localhost", "/merci?commande=cs_1&panier=vide")
+	if w.Code != http.StatusSeeOther || w.Header().Get("Location") != "/thanks?cart=empty&order=cs_1" {
+		t.Errorf("%d %q", w.Code, w.Header().Get("Location"))
 	}
 }

@@ -411,6 +411,9 @@ func (s *server) adminPhotoDelete(w http.ResponseWriter, r *http.Request, a admi
 	switch {
 	case err == nil:
 		s.redirect(w, r, "/admin/photos?ok=deleted", http.StatusSeeOther)
+	case errors.Is(err, app.ErrCheckoutOpen):
+		s.adminMessage(w, r, http.StatusConflict, a, "Cannot delete right now",
+			"A visitor opened the payment of this photo less than 40 minutes ago: if they pay, the order must be recorded. Hide it now and delete it later.")
 	case errors.Is(err, app.ErrPhotoHasOrders):
 		s.adminMessage(w, r, http.StatusConflict, a, "Cannot delete", "This photo is part of orders: hide it instead of deleting it.")
 	default:

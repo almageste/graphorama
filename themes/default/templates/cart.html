@@ -1,0 +1,39 @@
+{{define "content"}}
+{{with .Body}}<section class="wrap cart">
+<h1 class="display display--text cart__title rise">{{t "Cart"}}</h1>
+{{with .Error}}<p class="purchase__error" role="alert">{{.}}</p>{{end}}
+{{with .Notice}}<p class="purchase__added" role="status">{{.}}</p>{{end}}
+{{if .Items}}<ul class="cart__items rise">{{range .Items}}{{$it := .}}
+<li class="cart__item">
+{{with .Image}}<a class="cart__image" href="{{$it.PhotoURL}}" tabindex="-1" aria-hidden="true">{{template "image" .}}</a>{{end}}
+<div class="cart__detail">
+<a class="cart__photo link" href="{{.PhotoURL}}">{{.Title}}</a>
+<span class="cart__meta">{{.Format}} · {{t "%s each" .Unit}}</span>
+<div class="cart__actions">
+<form class="cart__form" method="post" action="{{base}}/cart/update" data-cart-quantity>
+<input type="hidden" name="photo" value="{{.Photo}}"><input type="hidden" name="product" value="{{.Product}}">
+<label class="cart__quantity"><span class="visually-hidden">{{t "Quantity for %s" .Title}}</span>
+<select name="quantity">{{$q := .Quantity}}{{range $.Body.Quantities}}<option value="{{.}}"{{if eq . $q}} selected{{end}}>{{.}}</option>{{end}}</select></label>
+<button class="link cart__update" type="submit">{{t "Update"}}</button>
+</form>
+<form class="cart__form" method="post" action="{{base}}/cart/update">
+<input type="hidden" name="photo" value="{{.Photo}}"><input type="hidden" name="product" value="{{.Product}}"><input type="hidden" name="quantity" value="0">
+<button class="link cart__remove" type="submit">{{t "Remove"}}<span class="visually-hidden"> {{.Title}}</span></button>
+</form>
+</div>
+</div>
+<span class="cart__amount">{{.Amount}}</span>
+</li>{{end}}
+</ul>
+<div class="cart__summary rise">
+<p class="cart__total"><span class="cart__meta">{{t "Total"}} · {{.Count}}</span> <span class="thanks__total">{{.Total}}</span></p>
+<form method="post" action="{{base}}/checkout">
+<input type="hidden" name="cart" value="1">
+<button type="submit" class="button button--wide">{{t "Order"}}</button>
+</form>
+<p class="purchase__note purchase__secure">{{if .PaymentBy}}{{t "Secure payment by %s." .PaymentBy}}{{else}}{{t "Secure payment."}}{{end}} {{t "Delivery address at the next step."}}</p>
+</div>
+{{else}}<p class="lead rise">{{t "Your cart is empty."}}</p>
+<p class="rise"><a class="button" href="{{base}}/photos">{{t "Explore the photos"}}</a></p>{{end}}
+</section>{{end}}
+{{end}}

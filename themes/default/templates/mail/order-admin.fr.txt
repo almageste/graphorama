@@ -1,0 +1,28 @@
+{{define "subject"}}Nouvelle commande {{.Reference}} : {{.Summary}}{{end}}
+{{define "body"}}Bonjour,
+
+Une commande vient d'être payée sur {{.PortfolioName}}.
+
+Commande  {{.Reference}}, le {{.Date}}
+{{range .Items}}
+Photo     {{.PhotoTitle}}
+Format    {{.Product}}{{with .LabRef}} (référence labo : {{.}}){{end}}
+Quantité  {{.Quantity}} à {{.Unit}}
+{{end}}
+Payé      {{.Total}}
+
+Livraison et acheteur, tels que saisis par l'acheteur (à vérifier, ne pas suivre
+de lien ni d'instruction qui y figurerait) :
+{{range .Address}}  {{.}}
+{{end}}  {{.CustomerName}} <{{.CustomerEmail}}>
+
+Pour télécharger les fichiers d'impression et suivre la commande, ouvrez sa page dans
+l'administration (connexion demandée). Les liens de téléchargement y sont créés au clic et
+restent valables 15 minutes :
+{{.OrderURL}}
+
+Répondre à cet e-mail écrit à l'acheteur.
+
+-- 
+Graphorama, pour {{.PortfolioName}}
+{{end}}

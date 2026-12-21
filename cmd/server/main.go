@@ -15,14 +15,18 @@ import (
 	"path/filepath"
 	"strconv"
 	"strings"
+	"sync"
 	"syscall"
 	"time"
 
 	"github.com/almageste/graphorama/internal/adapters/argon2id"
 	"github.com/almageste/graphorama/internal/adapters/localfs"
+	"github.com/almageste/graphorama/internal/adapters/logmail"
 	"github.com/almageste/graphorama/internal/adapters/markdown"
 	"github.com/almageste/graphorama/internal/adapters/postgres"
 	"github.com/almageste/graphorama/internal/adapters/s3store"
+	"github.com/almageste/graphorama/internal/adapters/smtp"
+	"github.com/almageste/graphorama/internal/adapters/stripe"
 	"github.com/almageste/graphorama/internal/adapters/system"
 	"github.com/almageste/graphorama/internal/app"
 	"github.com/almageste/graphorama/internal/config"
@@ -178,6 +182,49 @@ func run(ctx context.Context, logger *slog.Logger, lookup config.Lookup) error {
 		)
 	}
 	webOpts.Images = publicFiles
+
+	// Email (F-41, F-42): optional; without an SMTP server, emails go to the log.
+	var mailer app.Mailer = logmail.Mailer{Logger: logger}
+	mailName := "log"
+	if cfg.SMTP.Enabled() {
+		m, err := smtp.New(smtp.Options{Host: cfg.SMTP.Host, Port: cfg.SMTP.Port, Security: smtp.Security(cfg.SMTP.TLS),
+			Username: cfg.SMTP.Username, Password: cfg.SMTP.Password, From: cfg.SMTP.From})
+		if err != nil {
+			return err
+		}
+		mailer, mailName = m, "smtp "+cfg.SMTP.Host
+	}
+
+	// Payment (F-40): optional; without it, prices are shown without an “Order” button.
+	payment := "none"
+	if cfg.Stripe.Enabled() {
+		sp, err := stripe.New(stripe.Options{SecretKey: cfg.Stripe.SecretKey, WebhookSecret: cfg.Stripe.WebhookSecret,
+			ShippingCountries: cfg.Stripe.ShippingCountries, APIBase: cfg.Stripe.APIURL})
+		if err != nil {
+			return err
+		}
+		orders := postgres.OrderRepository{Pool: pool}
+		webOpts.Checkout = &app.StartCheckout{Photos: gallery.Photos, Images: publicFiles, Payments: sp, Holds: orders, Clock: clock}
+		webOpts.Cart = &app.ShowCart{Photos: gallery.Photos}
+		products := postgres.ProductRepository{Pool: pool}
+		webOpts.PaymentWebhook = &web.PaymentWebhook{Path: "/webhooks/stripe", SignatureHeader: "Stripe-Signature",
+			Record: app.RecordPayment{Payments: sp, Orders: orders, Photos: gallery.Photos, Products: products, IDs: ids, Clock: clock}}
+		webOpts.Thanks = &app.ShowThanks{Orders: orders, Photos: gallery.Photos, Products: products, Payments: sp}
+		mailTemplates, err := web.NewMailTemplates(theme)
+		if err != nil {
+			return err
+		}
+		webOpts.NotifyOrder = &app.NotifyOrder{Mailer: mailer, Templates: mailTemplates, Portfolios: portfolios,
+			Users: postgres.UserRepository{Pool: pool}, Orders: orders, Photos: gallery.Photos, Products: products, Clock: clock}
+		webOpts.PaymentBy, webOpts.CheckoutOrigin = "Stripe", sp.CheckoutOrigin()
+		payment = "stripe"
+		if sp.TestMode() {
+			payment = "stripe (test mode)"
+		}
+		if cfg.Stripe.APIURL != "" {
+			payment = "fake stripe " + cfg.Stripe.APIURL
+		}
+	}
 	products := postgres.ProductRepository{Pool: pool}
 	tokens := postgres.APITokenRepository{Pool: pool}
 	suggestions := postgres.TagSuggestionRepository{Pool: pool}
@@ -262,6 +309,9 @@ func run(ctx context.Context, logger *slog.Logger, lookup config.Lookup) error {
 		}
 	}
 
+	// Tasks started after a response (order emails): awaited on shutdown.
+	var tasks sync.WaitGroup
+	webOpts.Background = func(task func()) { tasks.Go(task) }
 	handler, err := web.NewHandler(webOpts)
 	if err != nil {
 		return err
@@ -278,7 +328,7 @@ func run(ctx context.Context, logger *slog.Logger, lookup config.Lookup) error {
 	logger.Info("active integrations",
 		"database", "postgresql",
 		"storage", string(cfg.Storage),
-		"payment", "none", "lab", "none", "ai", "none",
+		"payment", payment, "email", mailName, "lab", "none", "ai", "none",
 	)
 
 	errc := make(chan error, 1)
@@ -296,6 +346,13 @@ func run(ctx context.Context, logger *slog.Logger, lookup config.Lookup) error {
 	defer cancel()
 	if err := srv.Shutdown(shutdownCtx); err != nil {
 		return err
+	}
+	done := make(chan struct{})
+	go func() { tasks.Wait(); close(done) }()
+	select {
+	case <-done:
+	case <-shutdownCtx.Done():
+		logger.Warn("stopped before all emails were sent: they will be retried at the next notification")
 	}
 	if err := <-errc; !errors.Is(err, http.ErrServerClosed) {
 		return err

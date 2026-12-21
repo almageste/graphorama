@@ -97,3 +97,21 @@ func ParsePrice(s string) (int, error) {
 	}
 	return cents, nil
 }
+
+// Online sales (F-40).
+const (
+	// MaxOrderQuantity bounds the quantity of an item (a photo in one size): beyond it, the
+	// photographer prefers to be contacted (series of prints, lab delays).
+	MaxOrderQuantity = 10
+	// MaxCartLines bounds the number of items in a cart, hence in an order (Q-03).
+	MaxCartLines = 20
+	// MinOnlinePriceCents is the smallest amount a card payment accepts (€0.50 at Stripe): a
+	// cheaper product stays displayed, without online purchase.
+	MinOnlinePriceCents = 50
+)
+
+// ErrInvalidQuantity: quantity outside 1 to MaxOrderQuantity.
+var ErrInvalidQuantity = errors.New("invalid quantity")
+
+// SoldOnline tells whether an active product can be paid for online.
+func (p Product) SoldOnline() bool { return p.Active && p.PriceCents >= MinOnlinePriceCents }

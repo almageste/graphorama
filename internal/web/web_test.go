@@ -240,6 +240,10 @@ func TestSignedFiles(t *testing.T) {
 	if w.Code != http.StatusOK || w.Body.String() != "print" || w.Header().Get("Cache-Control") != "private, no-store" {
 		t.Fatalf("code %d, cache %q", w.Code, w.Header().Get("Cache-Control"))
 	}
+	// Downloaded, never shown in a tab (the browser's viewer would otherwise have the site's CSP).
+	if got := w.Header().Get("Content-Disposition"); got != `attachment; filename="print.jpg"` {
+		t.Errorf("Content-Disposition: %q", got)
+	}
 	for _, target := range []string{
 		"/files/order/print.jpg",
 		"/files/order/print.jpg?expires=1&signature=bad",

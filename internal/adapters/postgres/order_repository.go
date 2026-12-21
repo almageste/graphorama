@@ -19,9 +19,9 @@ type OrderRepository struct{ Pool *pgxpool.Pool }
 
 var _ app.OrderRepository = OrderRepository{}
 
-const orderColumns = `id, portfolio_id, number, photo_id, product_id, quantity, amount_cents, currency, status,
+const orderColumns = `id, portfolio_id, number, amount_cents, currency, status,
 	payment_provider, payment_ref, customer_name, customer_email, shipping_address, coalesce(print_provider_ref, ''),
-	created_at, sent_to_lab_at, shipped_at, cancelled_at`
+	created_at, sent_to_lab_at, shipped_at, cancelled_at, admin_notified_at, customer_notified_at`
 
 func utcPtr(t *time.Time) *time.Time {
 	if t == nil {
@@ -34,9 +34,9 @@ func utcPtr(t *time.Time) *time.Time {
 func scanOrder(row pgx.Row) (domain.Order, error) {
 	var o domain.Order
 	var addr []byte
-	err := row.Scan(&o.ID, &o.PortfolioID, &o.Number, &o.PhotoID, &o.ProductID, &o.Quantity, &o.AmountCents, &o.Currency, &o.Status,
+	err := row.Scan(&o.ID, &o.PortfolioID, &o.Number, &o.AmountCents, &o.Currency, &o.Status,
 		&o.PaymentProvider, &o.PaymentRef, &o.CustomerName, &o.CustomerEmail, &addr, &o.PrintProviderRef,
-		&o.CreatedAt, &o.SentToLabAt, &o.ShippedAt, &o.CancelledAt)
+		&o.CreatedAt, &o.SentToLabAt, &o.ShippedAt, &o.CancelledAt, &o.AdminNotifiedAt, &o.CustomerNotifiedAt)
 	if err != nil {
 		return o, err
 	}
@@ -47,12 +47,16 @@ func scanOrder(row pgx.Row) (domain.Order, error) {
 	}
 	o.CreatedAt = o.CreatedAt.UTC()
 	o.SentToLabAt, o.ShippedAt, o.CancelledAt = utcPtr(o.SentToLabAt), utcPtr(o.ShippedAt), utcPtr(o.CancelledAt)
+	o.AdminNotifiedAt, o.CustomerNotifiedAt = utcPtr(o.AdminNotifiedAt), utcPtr(o.CustomerNotifiedAt)
 	return o, nil
 }
 
 // Create numbers the order under an advisory lock specific to the portfolio: two simultaneous
 // payments do not get the same number.
 func (r OrderRepository) Create(ctx context.Context, o domain.Order) (domain.Order, error) {
+	if len(o.Items) == 0 {
+		return o, domain.ErrEmptyOrder
+	}
 	addr, err := json.Marshal(o.Shipping)
 	if err != nil {
 		return o, err
@@ -63,14 +67,27 @@ func (r OrderRepository) Create(ctx context.Context, o domain.Order) (domain.Ord
 			return err
 		}
 		saved, err = scanOrder(tx.QueryRow(ctx, `
-			INSERT INTO orders (id, portfolio_id, number, photo_id, product_id, quantity, amount_cents, currency, status,
-				payment_provider, payment_ref, customer_name, customer_email, shipping_address, print_provider_ref, created_at)
-			VALUES ($1, $2, (SELECT coalesce(max(number), 0) + 1 FROM orders WHERE portfolio_id = $2), $3, $4, $5, $6, $7, $8,
-				$9, $10, $11, $12, $13, $14, $15)
+			INSERT INTO orders (id, portfolio_id, number, amount_cents, currency, status,
+				payment_provider, payment_ref, customer_name, customer_email, shipping_address, print_provider_ref, created_at,
+				admin_notified_at, customer_notified_at)
+			VALUES ($1, $2, (SELECT coalesce(max(number), 0) + 1 FROM orders WHERE portfolio_id = $2), $3, $4, $5,
+				$6, $7, $8, $9, $10, $11, $12, $13, $14)
 			RETURNING `+orderColumns,
-			o.ID, o.PortfolioID, o.PhotoID, o.ProductID, o.Quantity, o.AmountCents, o.Currency, o.Status,
-			o.PaymentProvider, o.PaymentRef, o.CustomerName, o.CustomerEmail, addr, nullIfZero(o.PrintProviderRef), o.CreatedAt))
-		return err
+			o.ID, o.PortfolioID, o.AmountCents, o.Currency, o.Status,
+			o.PaymentProvider, o.PaymentRef, o.CustomerName, o.CustomerEmail, addr, nullIfZero(o.PrintProviderRef), o.CreatedAt,
+			o.AdminNotifiedAt, o.CustomerNotifiedAt))
+		if err != nil {
+			return err
+		}
+		for i, it := range o.Items {
+			if _, err := tx.Exec(ctx, `INSERT INTO order_items (portfolio_id, order_id, position, photo_id, product_id, quantity,
+				unit_amount_cents, photo_title, product_label) VALUES ($1, $2, $3, $4, $5, $6, $7, $8, $9)`,
+				o.PortfolioID, o.ID, i, it.PhotoID, it.ProductID, it.Quantity, it.UnitAmountCents, it.PhotoTitle, it.ProductLabel); err != nil {
+				return err
+			}
+		}
+		saved.Items = append([]domain.OrderItem(nil), o.Items...)
+		return nil
 	})
 	switch {
 	case isUniqueViolation(err):
@@ -79,6 +96,49 @@ func (r OrderRepository) Create(ctx context.Context, o domain.Order) (domain.Ord
 		return o, fmt.Errorf("order: %w", app.ErrPhotoNotFound)
 	}
 	return saved, err
+}
+
+// withItems completes the orders with their items, in one query.
+func (r OrderRepository) withItems(ctx context.Context, pid domain.PortfolioID, orders []domain.Order) ([]domain.Order, error) {
+	if len(orders) == 0 {
+		return orders, nil
+	}
+	ids := make([]string, len(orders))
+	index := map[domain.OrderID]int{}
+	for i, o := range orders {
+		ids[i], index[o.ID] = string(o.ID), i
+	}
+	rows, err := r.Pool.Query(ctx, `SELECT order_id, photo_id, product_id, quantity, unit_amount_cents, photo_title, product_label
+		FROM order_items WHERE portfolio_id = $1 AND order_id = ANY($2::uuid[]) ORDER BY order_id, position`, pid, ids)
+	if err != nil {
+		return nil, err
+	}
+	defer rows.Close()
+	for rows.Next() {
+		var id domain.OrderID
+		var it domain.OrderItem
+		if err := rows.Scan(&id, &it.PhotoID, &it.ProductID, &it.Quantity, &it.UnitAmountCents, &it.PhotoTitle, &it.ProductLabel); err != nil {
+			return nil, err
+		}
+		if i, ok := index[id]; ok {
+			orders[i].Items = append(orders[i].Items, it)
+		}
+	}
+	return orders, rows.Err()
+}
+
+func (r OrderRepository) one(ctx context.Context, pid domain.PortfolioID, o domain.Order, err error) (domain.Order, error) {
+	if errors.Is(err, pgx.ErrNoRows) {
+		return domain.Order{}, app.ErrOrderNotFound
+	}
+	if err != nil {
+		return o, err
+	}
+	out, err := r.withItems(ctx, pid, []domain.Order{o})
+	if err != nil {
+		return o, err
+	}
+	return out[0], nil
 }
 
 func (r OrderRepository) List(ctx context.Context, pid domain.PortfolioID) ([]domain.Order, error) {
@@ -95,7 +155,11 @@ func (r OrderRepository) List(ctx context.Context, pid domain.PortfolioID) ([]do
 		}
 		out = append(out, o)
 	}
-	return out, rows.Err()
+	if err := rows.Err(); err != nil {
+		return nil, err
+	}
+	rows.Close()
+	return r.withItems(ctx, pid, out)
 }
 
 func (r OrderRepository) FindByID(ctx context.Context, pid domain.PortfolioID, id domain.OrderID) (domain.Order, error) {
@@ -103,10 +167,94 @@ func (r OrderRepository) FindByID(ctx context.Context, pid domain.PortfolioID, i
 		return domain.Order{}, app.ErrOrderNotFound
 	}
 	o, err := scanOrder(r.Pool.QueryRow(ctx, `SELECT `+orderColumns+` FROM orders WHERE portfolio_id = $1 AND id = $2`, pid, id))
-	if errors.Is(err, pgx.ErrNoRows) {
+	return r.one(ctx, pid, o, err)
+}
+
+func (r OrderRepository) FindByPayment(ctx context.Context, pid domain.PortfolioID, provider, ref string) (domain.Order, error) {
+	if !isUUID(string(pid)) {
 		return domain.Order{}, app.ErrOrderNotFound
 	}
-	return o, err
+	o, err := scanOrder(r.Pool.QueryRow(ctx, `SELECT `+orderColumns+` FROM orders
+		WHERE portfolio_id = $1 AND payment_provider = $2 AND payment_ref = $3`, pid, provider, ref))
+	return r.one(ctx, pid, o, err)
+}
+
+func (r OrderRepository) MarkNotified(ctx context.Context, pid domain.PortfolioID, id domain.OrderID, to domain.OrderRecipient, at time.Time) error {
+	if !isUUID(string(pid)) || !isUUID(string(id)) {
+		return app.ErrOrderNotFound
+	}
+	column := "customer_notified_at"
+	if to == domain.RecipientAdmin {
+		column = "admin_notified_at"
+	}
+	ct, err := r.Pool.Exec(ctx, `UPDATE orders SET `+column+` = $3 WHERE portfolio_id = $1 AND id = $2`, pid, id, at.UTC())
+	if err == nil && ct.RowsAffected() == 0 {
+		err = app.ErrOrderNotFound
+	}
+	return err
+}
+
+func notifyColumns(to domain.OrderRecipient) (sent, claimed string) {
+	if to == domain.RecipientAdmin {
+		return "admin_notified_at", "admin_notify_claimed_at"
+	}
+	return "customer_notified_at", "customer_notify_claimed_at"
+}
+
+func (r OrderRepository) ClaimNotification(ctx context.Context, pid domain.PortfolioID, id domain.OrderID, to domain.OrderRecipient, at, staleBefore time.Time) (bool, error) {
+	if !isUUID(string(pid)) || !isUUID(string(id)) {
+		return false, app.ErrOrderNotFound
+	}
+	sent, claimed := notifyColumns(to)
+	// A single statement: PostgreSQL locks the row, the second simultaneous query reads the updated
+	// row again and does not claim it.
+	ct, err := r.Pool.Exec(ctx, `UPDATE orders SET `+claimed+` = $3
+		WHERE portfolio_id = $1 AND id = $2 AND `+sent+` IS NULL AND (`+claimed+` IS NULL OR `+claimed+` < $4)`,
+		pid, id, at.UTC(), staleBefore.UTC())
+	if err != nil {
+		return false, err
+	}
+	if ct.RowsAffected() == 1 {
+		return true, nil
+	}
+	if _, err := r.FindByID(ctx, pid, id); err != nil {
+		return false, err
+	}
+	return false, nil
+}
+
+func (r OrderRepository) HoldForCheckout(ctx context.Context, pid domain.PortfolioID, photo domain.PhotoID, product domain.ProductID, until time.Time) error {
+	if !isUUID(string(photo)) {
+		return app.ErrPhotoNotFound
+	}
+	if !isUUID(string(product)) {
+		return app.ErrProductNotFound
+	}
+	_, err := r.Pool.Exec(ctx, `INSERT INTO checkout_holds (portfolio_id, photo_id, product_id, expires_at) VALUES ($1, $2, $3, $4)
+		ON CONFLICT (portfolio_id, photo_id, product_id) DO UPDATE SET expires_at = greatest(checkout_holds.expires_at, excluded.expires_at)`,
+		pid, photo, product, until.UTC())
+	if isForeignKeyViolation(err) {
+		if c := foreignKeyConstraint(err); c == "checkout_holds_product_id_portfolio_id_fkey" {
+			return app.ErrProductNotFound
+		}
+		return app.ErrPhotoNotFound
+	}
+	return err
+}
+
+func (r OrderRepository) ReleaseNotification(ctx context.Context, pid domain.PortfolioID, id domain.OrderID, to domain.OrderRecipient) error {
+	if !isUUID(string(pid)) || !isUUID(string(id)) {
+		return app.ErrOrderNotFound
+	}
+	sent, claimed := notifyColumns(to)
+	ct, err := r.Pool.Exec(ctx, `UPDATE orders SET `+claimed+` = NULL WHERE portfolio_id = $1 AND id = $2 AND `+sent+` IS NULL`, pid, id)
+	if err != nil {
+		return err
+	}
+	if ct.RowsAffected() == 0 {
+		_, err = r.FindByID(ctx, pid, id)
+	}
+	return err
 }
 
 func (r OrderRepository) UpdateStatus(ctx context.Context, o domain.Order, from domain.OrderStatus) error {

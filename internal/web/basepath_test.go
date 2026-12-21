@@ -7,21 +7,11 @@ import (
 	"regexp"
 	"strings"
 	"testing"
-
-	"github.com/almageste/graphorama/internal/app/memory"
 )
 
 const testBase = "/gallery"
 
 func atBase(o *Options) { o.BasePath = testBase }
-
-// baseFixture is the gallery of pages_test in the subfolder.
-func baseFixture(t *testing.T) fixture {
-	t.Helper()
-	f := newFixtureWith(t, func(o *Options, _ memory.Gallery) { atBase(o) }, portfolio(t, "p1", "alex", "Photos d'Alex"))
-	seedGallery(t, f)
-	return f
-}
 
 // urlAttr finds the addresses written in the HTML, the Atom feed and the sitemap.
 var urlAttr = regexp.MustCompile(`(?:href|src|action|formaction|content|data-base|data-src)="([^"]*)"|<loc>([^<]*)</loc>|<id>([^<]*)</id>`)
@@ -87,10 +77,10 @@ func crawl(t *testing.T, visit func(path string) *httptest.ResponseRecorder, sta
 }
 
 func TestBasePathPublicSite(t *testing.T) {
-	f := baseFixture(t)
+	f, pay := salesFixture(t, atBase)
 	seen := crawl(t, func(p string) *httptest.ResponseRecorder { return get(f.handler, "localhost", p) },
 		testBase+"/", testBase+"/feed.xml", testBase+"/sitemap.xml")
-	for _, want := range []string{testBase + "/photos/lac", testBase + "/series/alpes", testBase + "/photos", testBase + "/theme/style.css"} {
+	for _, want := range []string{testBase + "/photos/lac", testBase + "/series/alpes", testBase + "/photos", testBase + "/theme/style.css", testBase + "/cart"} {
 		if !seen[want] {
 			t.Errorf("%s was not reached by the crawl (%d pages seen)", want, len(seen))
 		}
@@ -99,10 +89,27 @@ func TestBasePathPublicSite(t *testing.T) {
 		!strings.Contains(body, "Sitemap: https://photos.alex.fr/gallery/sitemap.xml") {
 		t.Errorf("robots.txt :\n%s", body)
 	}
+
+	// Cart: the redirect and the cookie stay in the subfolder.
+	w := postForm(f.handler, testBase+"/cart/add", url.Values{"photo": {"lac"}, "product": {"pr2"}, "quantity": {"1"}}, nil)
+	c := cartCookieOf(w)
+	if w.Code != http.StatusSeeOther || w.Header().Get("Location") != testBase+"/photos/lac?cart=added#purchase" || c == nil || c.Path != testBase {
+		t.Fatalf("adding to the cart: %d %q %+v", w.Code, w.Header().Get("Location"), c)
+	}
+
+	// Payment: the return addresses given to the provider carry the subfolder.
+	w = postForm(f.handler, testBase+"/checkout", url.Values{"photo": {"lac"}, "product": {"pr2"}, "quantity": {"1"}}, map[string]string{"Sec-Fetch-Site": "same-origin"})
+	if w.Code != http.StatusSeeOther || w.Header().Get("Location") != "https://paiement.exemple/pay_1" {
+		t.Fatalf("payment: %d %q %s", w.Code, w.Header().Get("Location"), w.Body)
+	}
+	req, ok := pay.Session("pay_1")
+	if !ok || !strings.HasPrefix(req.SuccessURL, "https://photos.alex.fr/gallery/thanks?") || req.CancelURL != "https://photos.alex.fr/gallery/photos/lac#purchase" {
+		t.Errorf("return addresses: %+v", req)
+	}
 }
 
 func TestBasePathOutsidePrefix(t *testing.T) {
-	f := baseFixture(t)
+	f, _ := salesFixture(t, atBase)
 	for _, tc := range []struct {
 		target, location string
 		code             int
@@ -122,20 +129,25 @@ func TestBasePathOutsidePrefix(t *testing.T) {
 			t.Errorf("%s: %d %q, want %d %q", tc.target, w.Code, w.Header().Get("Location"), tc.code, tc.location)
 		}
 	}
+	// A write outside the subfolder does not redirect: it is not found.
+	if w := postForm(f.handler, "/cart/add", url.Values{"photo": {"lac"}}, nil); w.Code != http.StatusNotFound {
+		t.Errorf("POST outside the subfolder: %d", w.Code)
+	}
 }
 
 func TestBasePathAdmin(t *testing.T) {
 	f := newAdminFixture(t, atBase)
 	f.seedPhotos(t)
 	b := f.browser(t, "alpha.test")
-	if rec := b.do("GET", testBase+"/admin/photos", nil); rec.Code != http.StatusSeeOther || rec.Header().Get("Location") != testBase+"/admin/login" {
-		t.Fatalf("access without a session: %d %q", rec.Code, rec.Header().Get("Location"))
+	if rec := b.do("GET", testBase+"/admin/photos", nil); rec.Code != http.StatusSeeOther || rec.Header().Get("Location") != testBase+"/admin/login" ||
+		b.next == nil || b.next.Path != testBase+"/admin" || b.next.Value != "/admin/photos" {
+		t.Fatalf("access without a session: %d %q %+v", rec.Code, rec.Header().Get("Location"), b.next)
 	}
 	if rec := b.do("POST", testBase+"/admin/login", url.Values{"email": {"alex@example.com"}, "password": {f.admin.Password}}); rec.Code != http.StatusSeeOther || rec.Header().Get("Location") != testBase+"/admin/login/code" {
 		t.Fatalf("password: %d %q", rec.Code, rec.Header().Get("Location"))
 	}
 	rec := b.do("POST", testBase+"/admin/login/code", url.Values{"code": {f.code(t)}})
-	if rec.Code != http.StatusSeeOther || rec.Header().Get("Location") != testBase+"/admin" || b.cookie == nil || b.cookie.Path != testBase {
+	if rec.Code != http.StatusSeeOther || rec.Header().Get("Location") != testBase+"/admin/photos" || b.cookie == nil || b.cookie.Path != testBase {
 		t.Fatalf("code: %d %q %+v", rec.Code, rec.Header().Get("Location"), b.cookie)
 	}
 	seen := crawl(t, func(p string) *httptest.ResponseRecorder {

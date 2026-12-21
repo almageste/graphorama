@@ -130,8 +130,10 @@ func TestPostgres(t *testing.T) {
 		if err != nil {
 			t.Fatal(err)
 		}
-		if _, err := pool.Exec(ctx, `INSERT INTO orders (portfolio_id, number, photo_id, product_id, amount_cents, currency, payment_provider,
-			payment_ref, customer_name, customer_email, shipping_address) VALUES ($1, 1, $2, $3, 6500, 'EUR', 'stripe', 'cs_1', 'A', 'a@b.fr', '{}')`,
+		if _, err := pool.Exec(ctx, `WITH o AS (INSERT INTO orders (portfolio_id, number, amount_cents, currency, payment_provider,
+			payment_ref, customer_name, customer_email, shipping_address) VALUES ($1, 1, 6500, 'EUR', 'stripe', 'cs_1', 'A', 'a@b.fr', '{}') RETURNING id)
+			INSERT INTO order_items (portfolio_id, order_id, position, photo_id, product_id, quantity, unit_amount_cents, photo_title, product_label)
+			SELECT $1, o.id, 0, $2, $3, 1, 6500, 'X', 'A3' FROM o`,
 			pid, photo, product); err != nil {
 			t.Fatal(err)
 		}

@@ -552,8 +552,13 @@ func (r ProductRepository) Delete(ctx context.Context, pid domain.PortfolioID, i
 	if !isUUID(string(id)) {
 		return app.ErrProductNotFound
 	}
+	if err := purgeExpiredHolds(ctx, r.Pool, pid); err != nil {
+		return err
+	}
 	ct, err := r.Pool.Exec(ctx, `DELETE FROM products WHERE portfolio_id = $1 AND id = $2`, pid, id)
 	switch {
+	case heldByCheckout(err):
+		return app.ErrCheckoutOpen
 	case isForeignKeyViolation(err):
 		return app.ErrProductHasOrders
 	case err != nil:
@@ -610,8 +615,13 @@ func (r PhotoRepository) Delete(ctx context.Context, pid domain.PortfolioID, id 
 	if !isUUID(string(id)) {
 		return fmt.Errorf("photo %s: %w", id, app.ErrPhotoNotFound)
 	}
+	if err := purgeExpiredHolds(ctx, r.Pool, pid); err != nil {
+		return err
+	}
 	tag, err := r.Pool.Exec(ctx, `DELETE FROM photos WHERE portfolio_id = $1 AND id = $2`, pid, id)
 	switch {
+	case heldByCheckout(err):
+		return fmt.Errorf("photo %s: %w", id, app.ErrCheckoutOpen)
 	case isForeignKeyViolation(err):
 		return fmt.Errorf("photo %s: %w", id, app.ErrPhotoHasOrders)
 	case err != nil:
@@ -662,4 +672,10 @@ func isUUID(s string) bool {
 		}
 	}
 	return true
+}
+
+// purgeExpiredHolds removes the expired payments, which no longer prevent deletion.
+func purgeExpiredHolds(ctx context.Context, pool *pgxpool.Pool, pid domain.PortfolioID) error {
+	_, err := pool.Exec(ctx, `DELETE FROM checkout_holds WHERE portfolio_id = $1 AND expires_at <= now()`, pid)
+	return err
 }
