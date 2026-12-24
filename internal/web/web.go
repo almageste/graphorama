@@ -114,6 +114,10 @@ type server struct {
 	csp string
 	// checkoutLimiter limits the opening of payments per client (QA J4, B7).
 	checkoutLimiter *rateLimiter
+	// requestLimiter bounds the rate of each client over the whole site (B12).
+	requestLimiter *rateLimiter
+	// health keeps the last /healthz report for a few seconds (B12).
+	health healthCache
 }
 
 // NewHandler builds the HTTP router.
@@ -122,7 +126,8 @@ func NewHandler(opts Options) (http.Handler, error) {
 		opts.Logger = slog.New(slog.DiscardHandler)
 	}
 	s := &server{opts: opts, themes: map[string]*themeSet{}, csp: contentSecurityPolicy(opts.Images, opts.CheckoutOrigin),
-		checkoutLimiter: newRateLimiter(checkoutRateLimit, checkoutRateWindow)}
+		checkoutLimiter: newRateLimiter(checkoutRateLimit, checkoutRateWindow),
+		requestLimiter:  newRateLimiter(requestRateLimit, requestRateWindow)}
 	translators, err := loadTranslators(opts.Theme, nil)
 	if err != nil {
 		return nil, err
@@ -182,7 +187,7 @@ func NewHandler(opts Options) (http.Handler, error) {
 	mux.HandleFunc("/", s.withPortfolio(func(w http.ResponseWriter, r *http.Request, p domain.Portfolio) {
 		s.message(w, r, http.StatusNotFound, &p, "Page not found", "This page does not exist.")
 	}))
-	return s.securityHeaders(withBasePath(opts.BasePath, mux)), nil
+	return s.securityHeaders(s.limitRequests(withBasePath(opts.BasePath, mux))), nil
 }
 
 func (s *server) securityHeaders(next http.Handler) http.Handler {
@@ -230,7 +235,7 @@ func cache(value string, next http.Handler) http.Handler {
 }
 
 func (s *server) healthz(w http.ResponseWriter, r *http.Request) {
-	report := s.opts.Health.Execute(r.Context())
+	report := s.health.get(func() app.HealthReport { return s.opts.Health.Execute(r.Context()) })
 	w.Header().Set("Content-Type", "application/json")
 	w.Header().Set("Cache-Control", "no-store")
 	if !report.OK {

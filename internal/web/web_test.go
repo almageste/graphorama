@@ -126,6 +126,9 @@ func get(h http.Handler, host, target string) *httptest.ResponseRecorder {
 }
 
 func TestHealthz(t *testing.T) {
+	ttl := healthTTL
+	healthTTL = 0
+	t.Cleanup(func() { healthTTL = ttl })
 	f := newFixture(t)
 	w := get(f.handler, "localhost", "/healthz")
 	if w.Code != http.StatusOK || w.Header().Get("Cache-Control") != "no-store" {

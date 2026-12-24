@@ -166,6 +166,18 @@ func TestS3(t *testing.T) {
 			t.Error("a missing bucket passes the probe")
 		}
 	})
+
+	t.Run("the probe reads the probe object when there is one", func(t *testing.T) {
+		if _, err := client.PutObject(ctx, &s3.PutObjectInput{Bucket: aws.String("web"), Key: aws.String(ProbeKey), Body: strings.NewReader("ok")}); err != nil {
+			t.Fatal(err)
+		}
+		t.Cleanup(func() {
+			_, _ = client.DeleteObject(ctx, &s3.DeleteObjectInput{Bucket: aws.String("web"), Key: aws.String(ProbeKey)})
+		})
+		if err := (HealthProbe{ProbeName: "web", Client: client, Bucket: "web"}).Check(ctx); err != nil {
+			t.Error(err)
+		}
+	})
 }
 
 // recorder keeps the headers of the last request.

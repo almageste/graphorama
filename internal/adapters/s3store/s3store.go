@@ -202,6 +202,10 @@ func (s PrivateStore) SignedGetURL(ctx context.Context, key string, ttl time.Dur
 	return req.URL, nil
 }
 
+// ProbeKey is the probe object that the deployment puts in each bucket. The probe reads it instead
+// of listing the bucket: the site's key does not need the list permission (B11).
+const ProbeKey = "_probe/healthz"
+
 // HealthProbe checks that a bucket can be reached with the server's key.
 type HealthProbe struct {
 	ProbeName string
@@ -211,8 +215,14 @@ type HealthProbe struct {
 
 func (p HealthProbe) Name() string { return p.ProbeName }
 
+// Check reads the probe object; without one (local environment, tests), it falls back to
+// HeadBucket, which requires the list permission.
 func (p HealthProbe) Check(ctx context.Context) error {
-	_, err := p.Client.HeadBucket(ctx, &s3.HeadBucketInput{Bucket: aws.String(p.Bucket)})
+	_, err := p.Client.HeadObject(ctx, &s3.HeadObjectInput{Bucket: aws.String(p.Bucket), Key: aws.String(ProbeKey)})
+	if err == nil || !isNotFound(err) {
+		return err
+	}
+	_, err = p.Client.HeadBucket(ctx, &s3.HeadBucketInput{Bucket: aws.String(p.Bucket)})
 	return err
 }
 

@@ -31,6 +31,20 @@ jobs:
       # The integration tests start PostgreSQL and an S3 server with Testcontainers.
       - run: go test -race ./...
 
+  # Known vulnerabilities of the dependencies and the standard library (B14). Not blocking for
+  # now: an alert shows in the log, and Dependabot suggests the updates.
+  vuln:
+    name: Known vulnerabilities (govulncheck)
+    runs-on: ubuntu-latest
+    timeout-minutes: 10
+    continue-on-error: true
+    steps:
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+      - uses: actions/setup-go@d8cbb8045d7f43706b9177cceb36c1f91a6644d5 # v7.1.0
+        with:
+          go-version-file: go.mod
+      - run: go run golang.org/x/vuln/cmd/govulncheck@v1.11.0 ./...
+
   image:
     name: Container image and startup
     runs-on: ubuntu-latest

@@ -5,6 +5,7 @@ import (
 	"errors"
 	"fmt"
 	"io/fs"
+	"maps"
 	"regexp"
 	"strings"
 	"testing"
@@ -359,5 +360,39 @@ func TestMigrationsWithoutTemporaryTables(t *testing.T) {
 		if temporary.Match(b) {
 			t.Errorf("%s creates a temporary table", name)
 		}
+	}
+}
+
+// Migration 0014 renames the design tokens and the font keys in saved appearances (F-62).
+func TestMigrationEnglishTokens(t *testing.T) {
+	pool := startPostgres(t)
+	ctx := context.Background()
+	b, err := migrationFiles.ReadFile("migrations/0014_english_design_tokens.sql")
+	if err != nil {
+		t.Fatal(err)
+	}
+	const id = "00000000-0000-4000-8000-000000000001"
+	if _, err := pool.Exec(ctx, `INSERT INTO portfolios (id, slug, name, settings) VALUES ($1, 'p', 'P', $2),
+		('00000000-0000-4000-8000-000000000002', 'q', 'Q', '{"tagline": "Untouched"}')`, id, `{"tagline": "--couleur-fond",
+		"tokens": {"--couleur-fond": "#eeece6", "--police-titres": "systeme", "--police": "chasse-fixe", "--other": "georgia"},
+		"custom_css": ":root { --couleur-texte-doux: #333; --couleur-texte: #111; }\n.x { color: var(--couleur-texte); --police-x: 1; }\n#achat, #contenu a, #achats { margin: 0; }"}`); err != nil {
+		t.Fatal(err)
+	}
+	if _, err := pool.Exec(ctx, string(b)); err != nil {
+		t.Fatal(err)
+	}
+	p, err := PortfolioRepository{Pool: pool}.FindByID(ctx, id)
+	if err != nil {
+		t.Fatal(err)
+	}
+	want := map[string]string{"--color-background": "#eeece6", "--font-headings": "system", "--font-body": "monospace", "--other": "georgia"}
+	if !maps.Equal(p.Settings.Tokens, want) {
+		t.Errorf("tokens: %v", p.Settings.Tokens)
+	}
+	if css := ":root { --color-text-soft: #333; --color-text: #111; }\n.x { color: var(--color-text); --police-x: 1; }\n#purchase, #content a, #achats { margin: 0; }"; p.Settings.CustomCSS != css {
+		t.Errorf("custom CSS: %q", p.Settings.CustomCSS)
+	}
+	if p.Settings.Tagline != "--couleur-fond" {
+		t.Errorf("text typed by the photographer changed: %q", p.Settings.Tagline)
 	}
 }
