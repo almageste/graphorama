@@ -28,7 +28,7 @@ func (s *server) home(w http.ResponseWriter, r *http.Request, p domain.Portfolio
 		}
 		return photoYear(ph)
 	}
-	view := HomeView{SeriesCount: tr.N("%d series|%d series", len(page.Series))}
+	view := HomeView{SeriesCount: tr.N("%d series|%d series", len(page.Series)), DefaultIntro: defaultIntro(tr, len(page.Series))}
 	if len(page.Series) > 0 {
 		view.SeriesURL = s.path(seriesURL(page.Series[0].Series.Slug))
 	}
@@ -207,4 +207,9 @@ func (s *server) photo(w http.ResponseWriter, r *http.Request, p domain.Portfoli
 
 func (s *server) notFound(w http.ResponseWriter, r *http.Request, p domain.Portfolio) {
 	s.message(w, r, http.StatusNotFound, &p, "Page not found", "This page does not exist or is no longer published.")
+}
+
+// defaultIntro is the presentation of a site that has not written its own.
+func defaultIntro(tr *translator, series int) string {
+	return tr.N("%d series, growing with each outing.|%d series, growing with each outing.", series)
 }

@@ -1,0 +1,23 @@
+# Checks the documentation site (F-58) when a PR changes one of its sources. site.yml publishes it.
+name: Documentation check
+
+on:
+  pull_request:
+    paths: [docs/**, site/**, brand/**, tools/install/install.sh, .github/workflows/docs.yml]
+
+permissions:
+  contents: read
+
+concurrency:
+  group: docs-${{ github.ref }}
+  cancel-in-progress: true
+
+jobs:
+  docs:
+    name: Documentation site
+    runs-on: ubuntu-latest
+    timeout-minutes: 10
+    steps:
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+      - name: Build, then check the links, the two languages and the search
+        run: docker run --rm -v "$PWD:/repo" -w /repo/site -e ASTRO_TELEMETRY_DISABLED=1 "$(docker build -q site/builder)" sh -c "npm ci --no-audit --no-fund && npm run build"

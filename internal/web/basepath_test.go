@@ -80,7 +80,11 @@ func TestBasePathPublicSite(t *testing.T) {
 	f, pay := salesFixture(t, atBase)
 	seen := crawl(t, func(p string) *httptest.ResponseRecorder { return get(f.handler, "localhost", p) },
 		testBase+"/", testBase+"/feed.xml", testBase+"/sitemap.xml")
-	for _, want := range []string{testBase + "/photos/lac", testBase + "/series/alpes", testBase + "/photos", testBase + "/theme/style.css", testBase + "/cart"} {
+	style := styleSheetLink.FindString(get(f.handler, "localhost", testBase+"/").Body.String())
+	if !strings.HasPrefix(style, testBase+"/theme/v-") {
+		t.Fatalf("style.css: address %q", style)
+	}
+	for _, want := range []string{testBase + "/photos/lac", testBase + "/series/alpes", testBase + "/photos", style, testBase + "/cart"} {
 		if !seen[want] {
 			t.Errorf("%s was not reached by the crawl (%d pages seen)", want, len(seen))
 		}

@@ -1,0 +1,47 @@
+# Container image, startup with docker compose, and self-hosted installation (Q-03, F-56): only when
+# a PR changes what they are made of. Can also be run by hand, from any branch.
+name: Packaging
+
+on:
+  pull_request:
+    paths:
+      - Dockerfile
+      - .dockerignore
+      - compose.yaml
+      - go.mod
+      - go.sum
+      - cmd/server/**
+      - internal/config/**
+      - internal/adapters/postgres/migrations/**
+      - tools/install/**
+      - .github/workflows/packaging.yml
+  workflow_dispatch:
+
+permissions:
+  contents: read
+
+concurrency:
+  group: packaging-${{ github.ref }}
+  cancel-in-progress: true
+
+jobs:
+  install:
+    name: Container image and self-hosted installation
+    runs-on: ubuntu-latest
+    timeout-minutes: 15
+    steps:
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+      - name: Start the application and its database with docker compose
+        run: docker compose up --build --detach --wait --wait-timeout 120
+      - name: Check /healthz and the home page
+        run: |
+          curl --fail --silent http://localhost:8080/healthz
+          curl --fail --silent http://localhost:8080/ | grep '<span class="site-name__owner">My portfolio</span>'
+      - name: Logs on failure
+        if: failure()
+        run: docker compose logs
+      # The same image, not built a second time.
+      - run: docker tag "$(docker compose images --quiet app)" graphorama:ci
+      - run: docker compose down --volumes
+      - name: Install, back up, restore and update for real
+        run: sudo bash tools/install/test.sh

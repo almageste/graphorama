@@ -20,14 +20,15 @@ type CreateAPIToken struct {
 }
 
 func (uc CreateAPIToken) Execute(ctx context.Context, pid domain.PortfolioID, label string) (domain.APIToken, string, error) {
-	return uc.WithValidity(ctx, pid, label, 0)
+	return uc.WithValidity(ctx, pid, "", label, 0)
 }
 
 // MaxTokenLabel is the maximum length of a token label.
 const MaxTokenLabel = 80
 
-// WithValidity creates a token valid for validity; 0: never expires.
-func (uc CreateAPIToken) WithValidity(ctx context.Context, pid domain.PortfolioID, label string, validity time.Duration) (domain.APIToken, string, error) {
+// WithValidity creates a token valid for validity; 0: never expires. user is the account it belongs
+// to, empty for a token created on the server.
+func (uc CreateAPIToken) WithValidity(ctx context.Context, pid domain.PortfolioID, user domain.UserID, label string, validity time.Duration) (domain.APIToken, string, error) {
 	label = strings.TrimSpace(label)
 	if label == "" {
 		return domain.APIToken{}, "", domain.ErrEmptyLabel
@@ -46,7 +47,7 @@ func (uc CreateAPIToken) WithValidity(ctx context.Context, pid domain.PortfolioI
 		return domain.APIToken{}, "", err
 	}
 	t := domain.APIToken{
-		ID: domain.APITokenID(uc.IDs.NewID()), PortfolioID: pid, Hash: domain.HashAPIToken(secret),
+		ID: domain.APITokenID(uc.IDs.NewID()), PortfolioID: pid, UserID: user, Hash: domain.HashAPIToken(secret),
 		Label: label, CreatedAt: uc.Clock.Now().UTC(),
 	}
 	if validity > 0 {
@@ -60,10 +61,12 @@ func (uc CreateAPIToken) WithValidity(ctx context.Context, pid domain.PortfolioI
 }
 
 // AuthenticateAPIToken checks a token received by the admin API and returns its portfolio. An
-// unknown, revoked, expired or malformed token always gives domain.ErrInvalidToken. The last use is
-// recorded to the minute, to limit writes.
+// unknown, revoked, expired or malformed token always gives domain.ErrInvalidToken, as does the token
+// of an account that no longer has access to the portfolio. The last use is recorded to the minute, to
+// limit writes.
 type AuthenticateAPIToken struct {
 	Tokens APITokenRepository
+	Users  UserRepository
 	Clock  Clock
 }
 
@@ -81,6 +84,13 @@ func (uc AuthenticateAPIToken) Execute(ctx context.Context, secret string) (doma
 	now := uc.Clock.Now().UTC()
 	if !t.UsableAt(now) {
 		return "", domain.ErrInvalidToken
+	}
+	if t.UserID != "" {
+		if _, err := adminRole(ctx, uc.Users, t.PortfolioID, t.UserID); errors.Is(err, ErrUserNotFound) {
+			return "", domain.ErrInvalidToken
+		} else if err != nil {
+			return "", err
+		}
 	}
 	if t.LastUsedAt == nil || now.Sub(*t.LastUsedAt) >= time.Minute {
 		if err := uc.Tokens.Touch(ctx, t.ID, now); err != nil {
@@ -115,12 +125,28 @@ func (uc APITokens) List(ctx context.Context, pid domain.PortfolioID) ([]domain.
 }
 
 // Create returns the token and its secret, shown only once.
-func (uc APITokens) Create(ctx context.Context, pid domain.PortfolioID, label string, validity time.Duration) (domain.APIToken, string, error) {
-	return CreateAPIToken(uc).WithValidity(ctx, pid, label, validity)
+func (uc APITokens) Create(ctx context.Context, pid domain.PortfolioID, user domain.UserID, label string, validity time.Duration) (domain.APIToken, string, error) {
+	return CreateAPIToken(uc).WithValidity(ctx, pid, user, label, validity)
 }
 
 func (uc APITokens) Revoke(ctx context.Context, pid domain.PortfolioID, id domain.APITokenID) error {
 	return RevokeAPIToken{Tokens: uc.Tokens, Clock: uc.Clock}.Execute(ctx, pid, id)
+}
+
+// ActiveServerTokens counts the usable tokens of a portfolio that belong to no account: withdrawing an
+// account does not stop them, the commands say so.
+func ActiveServerTokens(ctx context.Context, tokens APITokenRepository, clock Clock, pid domain.PortfolioID) (int, error) {
+	list, err := tokens.List(ctx, pid)
+	if err != nil {
+		return 0, err
+	}
+	n := 0
+	for _, t := range list {
+		if t.UserID == "" && t.UsableAt(clock.Now().UTC()) {
+			n++
+		}
+	}
+	return n, nil
 }
 
 // Now returns the time of the use case's clock (to display the state of the tokens).

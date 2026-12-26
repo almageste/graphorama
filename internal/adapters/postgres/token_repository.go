@@ -18,20 +18,23 @@ type APITokenRepository struct{ Pool *pgxpool.Pool }
 
 var _ app.APITokenRepository = APITokenRepository{}
 
-const selectToken = `SELECT id, portfolio_id, hash, label, created_at, revoked_at, expires_at, last_used_at FROM api_tokens `
+const selectToken = `SELECT id, portfolio_id, coalesce(user_id::text, ''), hash, label, created_at, revoked_at, expires_at, last_used_at FROM api_tokens `
 
 func scanToken(row pgx.Row) (domain.APIToken, error) {
 	var t domain.APIToken
-	err := row.Scan(&t.ID, &t.PortfolioID, &t.Hash, &t.Label, &t.CreatedAt, &t.RevokedAt, &t.ExpiresAt, &t.LastUsedAt)
+	err := row.Scan(&t.ID, &t.PortfolioID, &t.UserID, &t.Hash, &t.Label, &t.CreatedAt, &t.RevokedAt, &t.ExpiresAt, &t.LastUsedAt)
 	t.CreatedAt = t.CreatedAt.UTC()
 	t.RevokedAt, t.ExpiresAt, t.LastUsedAt = utcPtr(t.RevokedAt), utcPtr(t.ExpiresAt), utcPtr(t.LastUsedAt)
 	return t, err
 }
 
 func (r APITokenRepository) Create(ctx context.Context, t domain.APIToken) error {
-	_, err := r.Pool.Exec(ctx, `INSERT INTO api_tokens (id, portfolio_id, hash, label, created_at, expires_at) VALUES ($1, $2, $3, $4, $5, $6)`,
-		t.ID, t.PortfolioID, t.Hash, t.Label, t.CreatedAt, t.ExpiresAt)
+	_, err := r.Pool.Exec(ctx, `INSERT INTO api_tokens (id, portfolio_id, user_id, hash, label, created_at, expires_at) VALUES ($1, $2, nullif($3, '')::uuid, $4, $5, $6, $7)`,
+		t.ID, t.PortfolioID, string(t.UserID), t.Hash, t.Label, t.CreatedAt, t.ExpiresAt)
 	if isForeignKeyViolation(err) {
+		if foreignKeyConstraint(err) == "api_tokens_user_id_fkey" {
+			return fmt.Errorf("token %s: %w", t.ID, app.ErrUserNotFound)
+		}
 		return fmt.Errorf("token %s: %w", t.ID, app.ErrPortfolioNotFound)
 	}
 	return err
@@ -74,6 +77,15 @@ func (r APITokenRepository) Revoke(ctx context.Context, pid domain.PortfolioID, 
 		return app.ErrAPITokenNotFound
 	}
 	return nil
+}
+
+func (r APITokenRepository) RevokeForUser(ctx context.Context, user domain.UserID, pid domain.PortfolioID, at time.Time) error {
+	if !isUUID(string(user)) || (pid != "" && !isUUID(string(pid))) {
+		return nil
+	}
+	_, err := r.Pool.Exec(ctx, `UPDATE api_tokens SET revoked_at = $3
+		WHERE user_id = $1 AND ($2 = '' OR portfolio_id::text = $2) AND revoked_at IS NULL`, user, string(pid), at)
+	return err
 }
 
 func (r APITokenRepository) Touch(ctx context.Context, id domain.APITokenID, at time.Time) error {

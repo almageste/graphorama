@@ -105,6 +105,8 @@ With an AI provider configured, `push` asks a vision model to suggest 3 to 10 ta
 
 ```sh
 GRAPHORAMA_AI_KEY=…        # Scaleway Generative APIs key (hosted in France), Mistral Small 3.2 model
+# a key limited to one Scaleway project also needs the address of that project:
+# GRAPHORAMA_AI_URL=https://api.scaleway.ai/<project ID>/v1
 # or a local model with Ollama, without sending anything off the machine:
 GRAPHORAMA_AI_URL=http://localhost:11434/v1
 GRAPHORAMA_AI_MODEL=qwen2.5vl

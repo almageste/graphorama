@@ -48,12 +48,19 @@ func (uc ShowSeries) Execute(ctx context.Context, pid domain.PortfolioID, slug s
 type FirstSeries struct{ Gallery }
 
 func (uc FirstSeries) Execute(ctx context.Context, pid domain.PortfolioID) (domain.Series, error) {
-	all, err := uc.seriesSummaries(ctx, pid)
+	all, err := uc.Series.List(ctx, pid)
 	if err != nil {
 		return domain.Series{}, err
 	}
-	if len(all) == 0 {
-		return domain.Series{}, ErrSeriesNotFound
+	// The menu of every page asks for it: one photo is enough to know that a series is published.
+	for _, s := range all {
+		photos, err := uc.Photos.ListPublished(ctx, pid, PhotoFilter{SeriesID: &s.ID, Limit: 1})
+		if err != nil {
+			return domain.Series{}, err
+		}
+		if len(photos) > 0 {
+			return s, nil
+		}
 	}
-	return all[0].Series, nil
+	return domain.Series{}, ErrSeriesNotFound
 }

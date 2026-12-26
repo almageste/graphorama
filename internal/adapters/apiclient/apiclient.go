@@ -6,7 +6,6 @@ import (
 	"bytes"
 	"context"
 	"encoding/json"
-	"errors"
 	"fmt"
 	"io"
 	"net/http"
@@ -184,12 +183,17 @@ func (c *Client) Presign(ctx context.Context, req app.UploadRequest) (app.Upload
 	if err := c.do(ctx, http.MethodPost, "/api/uploads/presign", in, &out); err != nil {
 		return app.UploadPlan{}, err
 	}
+	// A server that stores the files itself signs paths, valid on whichever of its domain names.
+	if out.Print != nil {
+		out.Print.URL = app.AbsoluteURL(c.base.String(), out.Print.URL)
+	}
 	plan := app.UploadPlan{WebKeyPrefix: out.WebKeyPrefix, Web: map[int]app.SignedUpload{}, PrintKey: out.PrintKey, Print: out.Print}
 	for k, v := range out.Web {
 		w, err := strconv.Atoi(k)
 		if err != nil {
 			return app.UploadPlan{}, fmt.Errorf("width %q: %w", k, app.ErrInvalidUpload)
 		}
+		v.URL = app.AbsoluteURL(c.base.String(), v.URL)
 		plan.Web[w] = v
 	}
 	return plan, nil
@@ -401,10 +405,4 @@ func (c *Client) FetchImage(ctx context.Context, raw string) ([]byte, error) {
 		return nil, fmt.Errorf("image %s: %d", u.Path, resp.StatusCode)
 	}
 	return io.ReadAll(io.LimitReader(resp.Body, 50<<20))
-}
-
-// IsServerError lets the CLI tell a server error from a network failure.
-func IsServerError(err error) bool {
-	var ae *apiError
-	return errors.As(err, &ae)
 }

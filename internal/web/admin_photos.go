@@ -42,6 +42,8 @@ type AdminPhotosView struct {
 	Photos  []AdminPhotoRow
 	Filters []StatusFilter
 	Total   int
+	// CanUpload: photos can be uploaded from the admin (F-39).
+	CanUpload bool
 }
 
 // SeriesChoice is a series checkbox in the edit page.
@@ -128,7 +130,7 @@ func (s *server) adminPhotos(w http.ResponseWriter, r *http.Request, a adminRequ
 	}
 	filter := r.URL.Query().Get("status")
 	counts := map[string]int{"": len(list)}
-	view := AdminPhotosView{Total: len(list)}
+	view := AdminPhotosView{Total: len(list), CanUpload: s.canUpload()}
 	for _, ap := range list {
 		counts[string(ap.Photo.Status)]++
 		if filter != "" && string(ap.Photo.Status) != filter {
@@ -341,7 +343,7 @@ func (s *server) adminPhotoSave(w http.ResponseWriter, r *http.Request, a adminR
 		case errors.Is(err, domain.ErrInvalidText):
 			formErr = a.T("The text contains an invisible character that is not allowed.")
 		case errors.Is(err, app.ErrPrintFileRequired):
-			formErr = a.T("This photo has no print file: publish it again with products from the command line to put it on sale.")
+			formErr = a.T("This photo has no print file: publish it again with products from the command line, or delete it and upload it again with products, to put it on sale.")
 		case errors.Is(err, app.ErrProductNotFound):
 			formErr = a.T("One of the ticked products no longer exists: reload the page.")
 		case errors.Is(err, domain.ErrTextTooLong):

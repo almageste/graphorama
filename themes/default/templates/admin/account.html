@@ -15,4 +15,15 @@
 <button class="btn" type="submit">{{t "Change the password"}}</button>
 </form>
 </section>
+<section class="admin-card">
+<h2 class="admin-subtitle">{{t "Authenticator app"}}</h2>
+<p class="admin-help">{{t "New phone? Type your password to see the QR code that sets up another app. The codes of the current app stop working once the new one is set up."}}</p>
+<form class="admin-form" method="post" action="{{base}}/admin/account/authenticator">
+<input type="hidden" name="csrf" value="{{.CSRF}}">
+<input type="email" name="email" autocomplete="username" value="{{.Body.Email}}" hidden>
+<label for="password">{{t "Current password"}}</label>
+<input id="password" name="password" type="password" autocomplete="current-password" required>
+<button class="btn" type="submit">{{t "Show the QR code"}}</button>
+</form>
+</section>
 {{end}}

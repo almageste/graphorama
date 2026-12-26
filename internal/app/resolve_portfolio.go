@@ -13,6 +13,16 @@ type ResolvePortfolio struct {
 	Portfolios PortfolioRepository
 }
 
+// Serves tells whether a portfolio has this domain name: the web server in front asks it before it
+// requests an HTTPS certificate (F-52).
+func (uc ResolvePortfolio) Serves(ctx context.Context, host string) (bool, error) {
+	_, err := uc.Portfolios.FindByHostname(ctx, domain.NormalizeHostname(host))
+	if errors.Is(err, ErrPortfolioNotFound) {
+		return false, nil
+	}
+	return err == nil, err
+}
+
 // Execute returns ErrPortfolioNotFound if no portfolio matches.
 func (uc ResolvePortfolio) Execute(ctx context.Context, host string) (domain.Portfolio, error) {
 	if hostname := domain.NormalizeHostname(host); hostname != "" {

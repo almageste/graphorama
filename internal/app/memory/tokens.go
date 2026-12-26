@@ -76,6 +76,18 @@ func (r *APITokenRepository) Revoke(_ context.Context, pid domain.PortfolioID, i
 	return nil
 }
 
+func (r *APITokenRepository) RevokeForUser(_ context.Context, user domain.UserID, pid domain.PortfolioID, at time.Time) error {
+	r.mu.Lock()
+	defer r.mu.Unlock()
+	for id, t := range r.tokens {
+		if user != "" && t.UserID == user && (pid == "" || t.PortfolioID == pid) && t.RevokedAt == nil {
+			t.RevokedAt = &at
+			r.tokens[id] = t
+		}
+	}
+	return nil
+}
+
 func (r *APITokenRepository) Touch(_ context.Context, id domain.APITokenID, at time.Time) error {
 	r.mu.Lock()
 	defer r.mu.Unlock()

@@ -135,8 +135,7 @@ Les textes sont dans le thème, un fichier par langue (`templates/mail/order-adm
 `order-customer.fr.txt`…).
 
 Configuration : `SMTP_HOST`, `SMTP_PORT`, `SMTP_TLS`, `SMTP_USERNAME`, `SMTP_PASSWORD` et
-`MAIL_FROM` (voir `.env.example`). N'importe quel serveur SMTP convient : Scaleway
-Transactional Email, celui de votre hébergeur, ou une boîte de test comme Mailtrap ou Mailpit
+`MAIL_FROM` (voir `.env.example`). N'importe quel serveur SMTP convient : celui de votre hébergeur, ou une boîte de test comme Mailtrap ou Mailpit
 pour les essais (les e-mails y sont retenus, personne ne les reçoit).
 
 Un e-mail qui n'a pas pu partir n'empêche pas d'enregistrer la commande. La page de la commande

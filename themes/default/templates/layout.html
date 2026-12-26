@@ -18,22 +18,23 @@
 <meta property="og:image:alt" content="{{.Alt}}">
 <meta name="twitter:card" content="summary_large_image">{{end}}{{end}}
 {{if .Portfolio}}<link rel="alternate" type="application/atom+xml" title="{{t "%s, latest photos" .Portfolio.Name}}" href="{{base}}/feed.xml">{{end}}
-<link rel="icon" href="{{.Static}}/favicon.ico" sizes="16x16 24x24 32x32 48x48">
+{{if and .Portfolio .Portfolio.Icon}}{{with .Portfolio.Icon}}<link rel="icon" href="{{.URL}}" type="image/png" sizes="{{.Width}}x{{.Height}}">
+<link rel="apple-touch-icon" href="{{.URL}}">{{end}}{{else}}<link rel="icon" href="{{.Static}}/favicon.ico" sizes="16x16 24x24 32x32 48x48">
 <link rel="icon" href="{{.Static}}/favicon.svg" type="image/svg+xml">
-<link rel="apple-touch-icon" href="{{.Static}}/apple-touch-icon.png">
-<link rel="preload" href="{{.Static}}/fonts/instrument-serif.woff2" as="font" type="font/woff2" crossorigin>
-<link rel="preload" href="{{.Static}}/fonts/instrument-sans.woff2" as="font" type="font/woff2" crossorigin>
+<link rel="apple-touch-icon" href="{{.Static}}/apple-touch-icon.png">{{end}}
+{{$static := .Static}}{{range .Fonts}}<link rel="preload" href="{{$static}}/fonts/{{.}}" as="font" type="font/woff2" crossorigin>
+{{end}}<link rel="stylesheet" href="{{.Static}}/fonts.css">
 <link rel="stylesheet" href="{{.Static}}/tokens.css">
 <link rel="stylesheet" href="{{.Static}}/style.css">
-{{with .Portfolio}}{{with .StyleURL}}<link rel="stylesheet" href="{{.}}">{{end}}{{end}}
+{{with .Portfolio}}{{with .StyleURL}}<link rel="stylesheet" href="{{.}}" data-portfolio-style>{{end}}{{end}}
 <script src="{{.Static}}/gallery.js" defer></script>
 </head>
 <body class="{{.BodyClass}}">
 <a class="skip-link" href="#content">{{t "Skip to content"}}</a>
 <header class="site-header wrap fade">
-<a class="site-name" href="{{base}}/">{{if .Portfolio}}{{if .Portfolio.Kind}}<span class="site-name__owner">{{.Portfolio.Owner}}</span><span class="site-name__kind">{{.Portfolio.Kind}}</span>{{else}}<span class="site-name__owner">{{.Portfolio.Name}}</span>{{end}}{{else}}<span class="site-name__owner">Graphorama</span>{{end}}</a>
+<a class="site-name" href="{{base}}/">{{if .Portfolio}}{{if .Portfolio.Logo}}{{with .Portfolio.Logo}}<img class="site-logo site-logo--{{.Size}}" src="{{.URL}}" alt="{{$.Portfolio.Name}}" width="{{.Width}}" height="{{.Height}}">{{end}}{{else if .Portfolio.Kind}}<span class="site-name__owner">{{.Portfolio.Owner}}</span><span class="site-name__kind">{{.Portfolio.Kind}}</span>{{else}}<span class="site-name__owner">{{.Portfolio.Name}}</span>{{end}}{{else}}<span class="site-name__owner">Graphorama</span>{{end}}</a>
 {{if .Portfolio}}<nav class="site-nav" aria-label="{{t "Main navigation"}}">
-<a class="link{{if eq .Nav "series"}} is-active{{end}}" href="{{base}}/series"{{if eq .Nav "series"}} aria-current="page"{{end}}>{{t "Series"}}</a>
+{{if .Portfolio.HasSeries}}<a class="link{{if eq .Nav "series"}} is-active{{end}}" href="{{base}}/series"{{if eq .Nav "series"}} aria-current="page"{{end}}>{{t "Series"}}</a>{{end}}
 <a class="link{{if eq .Nav "explore"}} is-active{{end}}" href="{{base}}/photos"{{if eq .Nav "explore"}} aria-current="page"{{end}}>{{t "Explore"}}</a>
 {{if .Portfolio.HasAbout}}<a class="link{{if eq .Nav "about"}} is-active{{end}}" href="{{base}}/about"{{if eq .Nav "about"}} aria-current="page"{{end}}>{{t "About"}}</a>{{end}}
 {{if .Portfolio.HasContact}}<a class="link{{if eq .Nav "contact"}} is-active{{end}}" href="{{base}}/contact"{{if eq .Nav "contact"}} aria-current="page"{{end}}>{{t "Contact"}}</a>{{end}}
@@ -41,7 +42,7 @@
 </nav>
 <details class="site-menu"><summary>{{t "Menu"}}<span class="site-menu__icon" aria-hidden="true">+</span></summary>
 <nav class="site-menu__panel" aria-label="{{t "Main navigation"}}">
-<a class="link{{if eq .Nav "series"}} is-active{{end}}" href="{{base}}/series"{{if eq .Nav "series"}} aria-current="page"{{end}}>{{t "Series"}}</a>
+{{if .Portfolio.HasSeries}}<a class="link{{if eq .Nav "series"}} is-active{{end}}" href="{{base}}/series"{{if eq .Nav "series"}} aria-current="page"{{end}}>{{t "Series"}}</a>{{end}}
 <a class="link{{if eq .Nav "explore"}} is-active{{end}}" href="{{base}}/photos"{{if eq .Nav "explore"}} aria-current="page"{{end}}>{{t "Explore"}}</a>
 {{if .Portfolio.HasAbout}}<a class="link{{if eq .Nav "about"}} is-active{{end}}" href="{{base}}/about"{{if eq .Nav "about"}} aria-current="page"{{end}}>{{t "About"}}</a>{{end}}
 {{if .Portfolio.HasContact}}<a class="link{{if eq .Nav "contact"}} is-active{{end}}" href="{{base}}/contact"{{if eq .Nav "contact"}} aria-current="page"{{end}}>{{t "Contact"}}</a>{{end}}

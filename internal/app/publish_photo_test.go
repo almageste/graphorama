@@ -73,6 +73,69 @@ func TestPublishPhotoChecksWebFiles(t *testing.T) {
 	}
 }
 
+// An upload URL works for 15 minutes: it must not reach the files of a published photo, and a refused
+// file must not stay readable (S-01, S-02).
+func TestPublishPhotoLeavesUploadKeys(t *testing.T) {
+	ctx := context.Background()
+	uc, g, web := newPublisher()
+	private := uc.PrintFiles.(*memory.PrivateFileStore)
+	plan, err := app.PresignUpload{Web: web, Print: private, IDs: uc.IDs}.Execute(ctx, "p1", app.UploadRequest{Widths: domain.WebWidths, Print: true})
+	if err != nil || !strings.HasPrefix(plan.WebKeyPrefix, "uploads/p1/") || !strings.HasPrefix(plan.PrintKey, "uploads/p1/") {
+		t.Fatalf("%+v, %v", plan, err)
+	}
+	send := func() app.PhotoInput {
+		putWebFiles(t, web, plan.WebKeyPrefix, 3000, 2000)
+		_ = private.Put(ctx, plan.PrintKey, []byte("print"), app.PutOptions{})
+		return app.PhotoInput{SourceHash: "a", Title: "Lac", Width: 3000, Height: 2000, WebKeyPrefix: plan.WebKeyPrefix, PrintKey: plan.PrintKey}
+	}
+	res, err := uc.Execute(ctx, "p1", send())
+	if err != nil {
+		t.Fatal(err)
+	}
+	p := res.Photo
+	if !strings.HasPrefix(p.WebKeyPrefix, "p1/") || !strings.HasPrefix(p.PrintKey, "p1/") {
+		t.Errorf("final keys: %q, %q", p.WebKeyPrefix, p.PrintKey)
+	}
+	remaining := func() (left []string) {
+		for _, w := range domain.WebWidths {
+			if ok, _ := web.Exists(ctx, domain.WebKey(plan.WebKeyPrefix, w)); ok {
+				left = append(left, domain.WebKey(plan.WebKeyPrefix, w))
+			}
+		}
+		if ok, _ := private.Exists(ctx, plan.PrintKey); ok {
+			left = append(left, plan.PrintKey)
+		}
+		return left
+	}
+	if left := remaining(); len(left) > 0 {
+		t.Errorf("uploads kept after the publication: %v", left)
+	}
+
+	// The same URLs are used again, with an original this time: refused, and deleted.
+	in := send()
+	_ = web.Put(ctx, domain.WebKey(plan.WebKeyPrefix, 2000), memory.JPEG(3000, 2000), app.PutOptions{})
+	if _, err := uc.Execute(ctx, "p1", in); !errors.Is(err, domain.ErrInvalidWebFile) {
+		t.Errorf("original accepted: %v", err)
+	}
+	if left := remaining(); len(left) > 0 {
+		t.Errorf("refused files kept: %v", left)
+	}
+	got, _ := g.Photos.FindByID(ctx, "p1", p.ID)
+	if file, err := web.Get(ctx, domain.WebKey(got.WebKeyPrefix, 2000)); err != nil || got.WebKeyPrefix != p.WebKeyPrefix ||
+		string(file) != string(memory.JPEG(2000, 1333)) {
+		t.Errorf("published photo changed: %+v, %v", got, err)
+	}
+	if file, err := private.Get(ctx, got.PrintKey); err != nil || string(file) != "print" {
+		t.Errorf("print file: %q, %v", file, err)
+	}
+
+	// The upload of another portfolio stays out of reach.
+	in.WebKeyPrefix = "uploads/p2/x"
+	if _, err := uc.Execute(ctx, "p1", in); !errors.Is(err, app.ErrInvalidUpload) {
+		t.Errorf("upload of another portfolio: %v", err)
+	}
+}
+
 func TestPublishPhotoKeepsIdentityAndRanks(t *testing.T) {
 	ctx := context.Background()
 	uc, g, web := newPublisher()

@@ -22,16 +22,17 @@ var (
 	ErrTOTPNotEnrolled = errors.New("account without a one-time code")
 )
 
-// Attempt limits, over 15 minutes: 5 failures for an email address from one IP address, 20 for an
-// IP address, and 50 for an email address from all machines together. Someone who knows the address
-// therefore does not block its owner's sign-in from their own machine, while staying bounded; the
-// TOTP code protects against a guessed password. Beyond the limit, sign-in is refused without even
-// checking the password.
+// Attempt limits, over 15 minutes: 5 failures for an email address from one network, and 20 for a
+// network whatever the address. Nothing bounds the wrong passwords of an address from all networks
+// together: that limit would let anyone who knows the address block its owner. The TOTP code
+// protects against a guessed password, and its wrong codes are bounded for the whole account (20):
+// only someone who already has the password can reach that limit. Beyond a limit, sign-in is refused
+// without even checking the password or the code.
 const (
 	ThrottleWindow    = 15 * time.Minute
 	MaxPairFailures   = 5
 	MaxClientFailures = 20
-	MaxEmailFailures  = 50
+	MaxCodeFailures   = 20
 	// MaxPasswordChangeFailures bounds the tries at the current password in “My account”.
 	MaxPasswordChangeFailures = 5
 	// failureRetention: failures (which contain an IP address) are deleted after a day.
@@ -54,7 +55,7 @@ type Login struct {
 	Clock    Clock
 }
 
-func emailKey(email string) string          { return "email:" + email }
+func codeKey(email string) string           { return "code:" + email }
 func clientKey(client string) string        { return "client:" + client }
 func pairKey(email, client string) string   { return "pair:" + email + "|" + client }
 func passwordKey(user domain.UserID) string { return "password:" + string(user) }
@@ -103,7 +104,7 @@ func forget(ctx context.Context, t LoginThrottle, pid domain.PortfolioID, ids []
 }
 
 func loginChecks(email, client string) []throttleCheck {
-	checks := []throttleCheck{{pairKey(email, client), MaxPairFailures}, {emailKey(email), MaxEmailFailures}}
+	checks := []throttleCheck{{pairKey(email, client), MaxPairFailures}}
 	if client != "" {
 		checks = append(checks, throttleCheck{clientKey(client), MaxClientFailures})
 	}
@@ -111,8 +112,8 @@ func loginChecks(email, client string) []throttleCheck {
 }
 
 // Password checks the address and the password. On success, it opens a session awaiting the TOTP
-// code and returns its identifier (to put in the cookie). client identifies the machine (IP
-// address) for the attempt limit; if empty, only the email address counts.
+// code and returns its identifier (to put in the cookie). client identifies the network (IPv4 address
+// or IPv6 /64) for the attempt limit; if empty, only the email address counts.
 func (uc Login) Password(ctx context.Context, pid domain.PortfolioID, email, password, client string) (string, domain.AdminSession, error) {
 	email, err := domain.NormalizeEmail(email)
 	if err != nil {
@@ -144,7 +145,7 @@ func (uc Login) Password(ctx context.Context, pid domain.PortfolioID, email, pas
 	if !ok {
 		return "", domain.AdminSession{}, ErrInvalidCredentials
 	}
-	if _, err := uc.Users.MembershipOf(ctx, pid, u.ID); errors.Is(err, ErrUserNotFound) {
+	if _, err := adminRole(ctx, uc.Users, pid, u.ID); errors.Is(err, ErrUserNotFound) {
 		return "", domain.AdminSession{}, ErrInvalidCredentials
 	} else if err != nil {
 		forget(ctx, uc.Throttle, pid, ids)
@@ -189,7 +190,9 @@ func (uc Login) Pending(ctx context.Context, pid domain.PortfolioID, secret stri
 }
 
 // TOTP checks the code of the pending session. On success, the pending session is replaced with an
-// active session under a new identifier (no session fixation).
+// active session under a new identifier (no session fixation). A rescue code is accepted instead,
+// once: the new session then only opens the page that sets up a new authenticator app
+// (SessionEnrolling).
 func (uc Login) TOTP(ctx context.Context, pid domain.PortfolioID, pendingSecret, code, client string) (string, domain.AdminSession, error) {
 	pending, err := uc.Pending(ctx, pid, pendingSecret)
 	if err != nil {
@@ -203,7 +206,8 @@ func (uc Login) TOTP(ctx context.Context, pid domain.PortfolioID, pendingSecret,
 	if err != nil {
 		return "", domain.AdminSession{}, err
 	}
-	ids, err := reserve(ctx, uc.Throttle, uc.Clock, pid, loginChecks(u.Email, client))
+	ids, err := reserve(ctx, uc.Throttle, uc.Clock, pid,
+		append(loginChecks(u.Email, client), throttleCheck{codeKey(u.Email), MaxCodeFailures}))
 	if err != nil {
 		if errors.Is(err, ErrTooManyAttempts) {
 			// The password is no longer enough: it will have to be entered again once the limit has
@@ -219,6 +223,14 @@ func (uc Login) TOTP(ctx context.Context, pid domain.PortfolioID, pendingSecret,
 			return "", domain.AdminSession{}, err
 		}
 	}
+	state, life := domain.SessionActive, domain.SessionLifetime
+	if !ok {
+		if ok, err = uc.rescue(ctx, u.ID, code); err != nil {
+			forget(ctx, uc.Throttle, pid, ids)
+			return "", domain.AdminSession{}, err
+		}
+		state, life = domain.SessionEnrolling, domain.SessionEnrollLifetime
+	}
 	if !ok {
 		return "", domain.AdminSession{}, ErrInvalidCredentials
 	}
@@ -226,7 +238,7 @@ func (uc Login) TOTP(ctx context.Context, pid domain.PortfolioID, pendingSecret,
 	if err := uc.Sessions.Delete(ctx, pending.IDHash); err != nil {
 		return "", domain.AdminSession{}, err
 	}
-	secret, s, err := uc.open(ctx, pid, u.ID, domain.SessionActive, domain.SessionLifetime)
+	secret, s, err := uc.open(ctx, pid, u.ID, state, life)
 	if err != nil {
 		return "", domain.AdminSession{}, err
 	}
@@ -236,6 +248,22 @@ func (uc Login) TOTP(ctx context.Context, pid domain.PortfolioID, pendingSecret,
 	_ = uc.Throttle.DeleteBefore(ctx, uc.Clock.Now().Add(-failureRetention))
 	_ = uc.Sessions.DeleteExpired(ctx, uc.Clock.Now())
 	return secret, s, nil
+}
+
+// rescue tells whether code is the rescue code of the account, and consumes it.
+func (uc Login) rescue(ctx context.Context, id domain.UserID, code string) (bool, error) {
+	code, ok := domain.CleanCode(code)
+	if !ok {
+		return false, nil
+	}
+	hash, err := uc.Users.TryRescueCode(ctx, id, uc.Clock.Now().UTC(), domain.RescueCodeTries)
+	if err != nil || hash == "" {
+		return false, err
+	}
+	if ok, err = uc.Hasher.Verify(hash, code); err != nil || !ok {
+		return false, err
+	}
+	return uc.Users.UseRescueCode(ctx, id, hash)
 }
 
 // touchEvery: the last activity is rewritten at most once a minute.
@@ -262,7 +290,7 @@ func (uc AuthenticateAdmin) Execute(ctx context.Context, pid domain.PortfolioID,
 	if s.PortfolioID != pid || s.State != domain.SessionActive || !s.IsValidAt(now) {
 		return AdminIdentity{}, ErrSessionNotFound
 	}
-	m, err := uc.Users.MembershipOf(ctx, pid, s.UserID)
+	role, err := adminRole(ctx, uc.Users, pid, s.UserID)
 	if errors.Is(err, ErrUserNotFound) {
 		return AdminIdentity{}, ErrSessionNotFound
 	}
@@ -282,7 +310,7 @@ func (uc AuthenticateAdmin) Execute(ctx context.Context, pid domain.PortfolioID,
 		}
 		s.LastSeenAt = now.UTC()
 	}
-	return AdminIdentity{User: u, Role: m.Role, Session: s}, nil
+	return AdminIdentity{User: u, Role: role, Session: s}, nil
 }
 
 // Logout closes the session.
@@ -334,23 +362,102 @@ func (uc ChangePassword) Execute(ctx context.Context, who AdminIdentity, current
 	return uc.Sessions.DeleteForUser(ctx, who.User.ID, who.Session.IDHash)
 }
 
+// EnrollTOTP sets up a new authenticator app (S-03), after a sign-in with a rescue code or from “My
+// account”. The secret is always a new one: the one in use is never shown again.
+type EnrollTOTP struct {
+	Login Login
+}
+
+// Start opens the page from “My account”: the current password is required again, so that a session
+// left open is not enough to replace the app. The current session is replaced.
+func (uc EnrollTOTP) Start(ctx context.Context, who AdminIdentity, password string) (string, domain.AdminSession, error) {
+	pid := who.Session.PortfolioID
+	ids, err := reserve(ctx, uc.Login.Throttle, uc.Login.Clock, pid, []throttleCheck{{passwordKey(who.User.ID), MaxPasswordChangeFailures}})
+	if err != nil {
+		return "", domain.AdminSession{}, err
+	}
+	ok, err := uc.Login.Hasher.Verify(who.User.PasswordHash, password)
+	if err != nil {
+		forget(ctx, uc.Login.Throttle, pid, ids)
+		return "", domain.AdminSession{}, err
+	}
+	if !ok {
+		return "", domain.AdminSession{}, ErrInvalidCredentials
+	}
+	forget(ctx, uc.Login.Throttle, pid, ids)
+	if err := uc.Login.Sessions.Delete(ctx, who.Session.IDHash); err != nil {
+		return "", domain.AdminSession{}, err
+	}
+	return uc.Login.open(ctx, pid, who.User.ID, domain.SessionEnrolling, domain.SessionEnrollLifetime)
+}
+
+// Session returns the account that is setting up its app, or ErrSessionNotFound.
+func (uc EnrollTOTP) Session(ctx context.Context, pid domain.PortfolioID, secret string) (AdminIdentity, error) {
+	if !domain.LooksLikeSessionSecret(secret) {
+		return AdminIdentity{}, ErrSessionNotFound
+	}
+	s, err := uc.Login.Sessions.Find(ctx, domain.HashSessionSecret(secret))
+	if err != nil {
+		return AdminIdentity{}, err
+	}
+	if s.PortfolioID != pid || s.State != domain.SessionEnrolling || !s.IsValidAt(uc.Login.Clock.Now()) {
+		return AdminIdentity{}, ErrSessionNotFound
+	}
+	role, err := adminRole(ctx, uc.Login.Users, pid, s.UserID)
+	if err == nil {
+		var u domain.User
+		if u, err = uc.Login.Users.FindByID(ctx, s.UserID); err == nil {
+			return AdminIdentity{User: u, Role: role, Session: s}, nil
+		}
+	}
+	if errors.Is(err, ErrUserNotFound) {
+		err = ErrSessionNotFound
+	}
+	return AdminIdentity{}, err
+}
+
+// Confirm keeps the new secret once the app gives a right code for it, closes every session of the
+// account, and signs it in.
+func (uc EnrollTOTP) Confirm(ctx context.Context, who AdminIdentity, totpSecret, code string) (string, domain.AdminSession, error) {
+	if !domain.IsTOTPSecret(totpSecret) {
+		return "", domain.AdminSession{}, ErrInvalidCredentials
+	}
+	step, ok := domain.VerifyTOTP(totpSecret, code, uc.Login.Clock.Now(), 0)
+	if !ok {
+		return "", domain.AdminSession{}, ErrInvalidCredentials
+	}
+	if err := uc.Login.Users.SetTOTPSecret(ctx, who.User.ID, totpSecret); err != nil {
+		return "", domain.AdminSession{}, err
+	}
+	if _, err := uc.Login.Users.UseTOTPStep(ctx, who.User.ID, step); err != nil {
+		return "", domain.AdminSession{}, err
+	}
+	if err := uc.Login.Sessions.DeleteForUser(ctx, who.User.ID, ""); err != nil {
+		return "", domain.AdminSession{}, err
+	}
+	return uc.Login.open(ctx, who.Session.PortfolioID, who.User.ID, domain.SessionActive, domain.SessionLifetime)
+}
+
 // ---- Account management (graphorama-server user command) ----
 
 // NewAdmin is an account just created or reset: its secrets are shown only once.
 type NewAdmin struct {
 	User       domain.User
-	Password   string // empty if the password did not change
+	Role       domain.Role // role in the portfolio (creation only)
+	Password   string      // empty if the password did not change
 	TOTPSecret string
 }
 
 // CreateAdmin creates an admin account for a portfolio, with a password (drawn at random if empty)
 // and a TOTP secret. If the address already has an account, it is added to the portfolio without
-// changing its secrets.
+// changing its secrets. Without a role, a new member is a portfolio admin and an existing member keeps
+// its role: running the command again never downgrades anyone by accident.
 type CreateAdmin struct {
-	Users  UserRepository
-	Hasher PasswordHasher
-	IDs    IDGenerator
-	Clock  Clock
+	Portfolios PortfolioRepository
+	Users      UserRepository
+	Hasher     PasswordHasher
+	IDs        IDGenerator
+	Clock      Clock
 }
 
 func (uc CreateAdmin) Execute(ctx context.Context, pid domain.PortfolioID, email, password string, role domain.Role) (NewAdmin, bool, error) {
@@ -359,15 +466,31 @@ func (uc CreateAdmin) Execute(ctx context.Context, pid domain.PortfolioID, email
 		return NewAdmin{}, false, err
 	}
 	switch role {
-	case domain.RoleInstanceAdmin, domain.RolePortfolioAdmin:
+	case domain.RoleInstanceAdmin, domain.RolePortfolioAdmin, "":
 	default:
 		return NewAdmin{}, false, fmt.Errorf("%q: %w", role, domain.ErrInvalidRole)
 	}
 	if existing, err := uc.Users.FindByEmail(ctx, email); err == nil {
+		m, err := uc.Users.MembershipOf(ctx, pid, existing.ID)
+		switch {
+		case err != nil && !errors.Is(err, ErrUserNotFound):
+			return NewAdmin{}, false, err
+		case err == nil && role == "":
+			return NewAdmin{User: existing, Role: m.Role}, false, nil
+		case err == nil && m.Role == domain.RoleInstanceAdmin && role != domain.RoleInstanceAdmin:
+			if err := checkInstanceAdminLeft(ctx, uc.Portfolios, uc.Users, existing.ID, pid); err != nil {
+				return NewAdmin{}, false, err
+			}
+		case role == "":
+			role = domain.RolePortfolioAdmin
+		}
 		err = uc.Users.AddMembership(ctx, domain.Membership{PortfolioID: pid, UserID: existing.ID, Role: role})
-		return NewAdmin{User: existing}, false, err
+		return NewAdmin{User: existing, Role: role}, false, err
 	} else if !errors.Is(err, ErrUserNotFound) {
 		return NewAdmin{}, false, err
+	}
+	if role == "" {
+		role = domain.RolePortfolioAdmin
 	}
 	if password == "" {
 		if password, err = domain.NewPassword(); err != nil {
@@ -391,7 +514,7 @@ func (uc CreateAdmin) Execute(ctx context.Context, pid domain.PortfolioID, email
 	if err := uc.Users.AddMembership(ctx, domain.Membership{PortfolioID: pid, UserID: u.ID, Role: role}); err != nil {
 		return NewAdmin{}, false, err
 	}
-	return NewAdmin{User: u, Password: password, TOTPSecret: secret}, true, nil
+	return NewAdmin{User: u, Role: role, Password: password, TOTPSecret: secret}, true, nil
 }
 
 // ResetAdmin draws a new password and a new TOTP secret (lost phone, forgotten password) and closes
@@ -399,7 +522,9 @@ func (uc CreateAdmin) Execute(ctx context.Context, pid domain.PortfolioID, email
 type ResetAdmin struct {
 	Users    UserRepository
 	Sessions AdminSessionRepository
+	Tokens   APITokenRepository
 	Hasher   PasswordHasher
+	Clock    Clock
 }
 
 func (uc ResetAdmin) Execute(ctx context.Context, email string) (NewAdmin, error) {
@@ -432,6 +557,63 @@ func (uc ResetAdmin) Execute(ctx context.Context, email string) (NewAdmin, error
 	if err := uc.Sessions.DeleteForUser(ctx, u.ID, ""); err != nil {
 		return NewAdmin{}, err
 	}
+	if err := uc.Tokens.RevokeForUser(ctx, u.ID, "", uc.Clock.Now().UTC()); err != nil {
+		return NewAdmin{}, err
+	}
 	u.PasswordHash, u.TOTPSecret, u.TOTPLastStep = hash, secret, 0
 	return NewAdmin{User: u, Password: password, TOTPSecret: secret}, nil
+}
+
+// UnlockedAdmin is an account that received a rescue code, shown only once.
+type UnlockedAdmin struct {
+	User domain.User
+	// Password is the new password; empty if it did not change.
+	Password string
+	Code     string
+	Expires  time.Time
+}
+
+// UnlockAdmin gives an account a rescue code (S-03): with its password, it signs in once and sets up
+// a new authenticator app in the admin. With newPassword, a forgotten password is replaced too, and
+// the sessions of the account are closed. The old app keeps working until the new one is set up.
+type UnlockAdmin struct {
+	Users    UserRepository
+	Sessions AdminSessionRepository
+	Hasher   PasswordHasher
+	Clock    Clock
+}
+
+func (uc UnlockAdmin) Execute(ctx context.Context, email string, newPassword bool) (UnlockedAdmin, error) {
+	email, err := domain.NormalizeEmail(email)
+	if err != nil {
+		return UnlockedAdmin{}, err
+	}
+	u, err := uc.Users.FindByEmail(ctx, email)
+	if err != nil {
+		return UnlockedAdmin{}, err
+	}
+	out := UnlockedAdmin{User: u, Expires: uc.Clock.Now().UTC().Add(domain.RescueCodeLifetime)}
+	if out.Code, err = domain.NewRescueCode(); err != nil {
+		return UnlockedAdmin{}, err
+	}
+	codeHash, err := uc.Hasher.Hash(out.Code)
+	if err != nil {
+		return UnlockedAdmin{}, err
+	}
+	if newPassword {
+		if out.Password, err = domain.NewPassword(); err != nil {
+			return UnlockedAdmin{}, err
+		}
+		hash, err := uc.Hasher.Hash(out.Password)
+		if err != nil {
+			return UnlockedAdmin{}, err
+		}
+		if err := uc.Users.SetPassword(ctx, u.ID, hash); err != nil {
+			return UnlockedAdmin{}, err
+		}
+		if err := uc.Sessions.DeleteForUser(ctx, u.ID, ""); err != nil {
+			return UnlockedAdmin{}, err
+		}
+	}
+	return out, uc.Users.SetRescueCode(ctx, u.ID, codeHash, out.Expires)
 }

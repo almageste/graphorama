@@ -1,0 +1,19 @@
+{{define "subject"}}{{if .Rescue}}Code de secours utilisé{{else}}Nouvelle connexion{{end}} : administration de {{.PortfolioName}}{{end}}
+{{define "body"}}Bonjour,
+
+{{if .Rescue}}Un code de secours vient d'être utilisé, avec votre mot de passe, pour se connecter à
+l'administration de {{.PortfolioName}} et installer une nouvelle application d'authentification.{{else}}Votre compte vient de servir à se connecter à l'administration de {{.PortfolioName}}.{{end}}
+
+Quand            {{.Date}}{{with .Client}}
+Depuis l'adresse {{.}}{{end}}
+
+Si c'était vous, il n'y a rien à faire.
+
+Sinon, changez tout de suite votre mot de passe, ce qui ferme les autres sessions :
+{{.AccountURL}}
+Si vous ne pouvez plus vous connecter, demandez à la personne qui gère le serveur de
+réinitialiser votre compte (graphorama-server user reset).
+
+-- 
+Graphorama, pour {{.PortfolioName}}
+{{end}}

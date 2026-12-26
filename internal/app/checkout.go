@@ -191,7 +191,9 @@ func (uc StartCheckout) Execute(ctx context.Context, pid domain.PortfolioID, in 
 		ci := CheckoutItem{Photo: item.Photo.ID, Product: item.Product.ID, Label: item.Photo.Title + " · " + item.Product.Label,
 			Quantity: item.Quantity, UnitAmountCents: item.Product.PriceCents}
 		if sizes := item.Photo.WebSizes(); uc.Images != nil && len(sizes) > 0 {
-			ci.ImageURL, _ = uc.Images.PublicURL(domain.WebKey(item.Photo.WebKeyPrefix, sizes[0]))
+			if u, err := uc.Images.PublicURL(domain.WebKey(item.Photo.WebKeyPrefix, sizes[0])); err == nil {
+				ci.ImageURL = AbsoluteURL(in.BaseURL, u)
+			}
 		}
 		req.Items = append(req.Items, ci)
 	}

@@ -209,6 +209,8 @@ func (s *server) visitorTr(r *http.Request) *translator {
 //   - base, the sub-path to put before every hard-coded link: href="{{base}}/photos";
 //   - t and tn, which translate a message: {{t "Order %s" .Ref}}, {{tn "%d photo|%d photos" .Count}};
 //   - lang and ogLocale, the language of the page.
+//
+// Admin templates also have static, the folder of the static files, with its version (P-02).
 func templateFuncs(base string, tr *translator) template.FuncMap {
 	return template.FuncMap{
 		"base": func() string { return base },

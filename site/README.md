@@ -1,0 +1,42 @@
+# Documentation site
+
+[Français](README.fr.md)
+
+Turns the Markdown pages of [`docs/`](../docs) into the static site <https://graphorama.app>, with
+[Astro Starlight](https://starlight.astro.build). The search runs in the browser. Nothing is loaded
+from another site.
+
+```sh
+cd site
+npm ci
+npm run dev      # preview on http://localhost:4321
+npm run build    # writes dist/, then checks links, languages and search
+```
+
+- **Write a page**: a file in `docs/` and its translation in `docs/fr/`, with the same name. The
+  first line is the title (`# …`), then the link to the other language. Links to other pages are
+  ordinary relative links, that also work on GitHub.
+- **Menu**: `astro.config.mjs`.
+- `tools/install/install.sh` is served at `/install.sh`: the installation command depends on it.
+
+- **Words of the search**: `src/content/i18n/fr.json`, for those Starlight does not translate.
+
+## Publication
+
+Each change on `main` is published by the "Documentation site" workflow once the repository is
+public. To do once, at that moment:
+
+1. start the workflow by hand (*Actions > Documentation site > Run workflow*): it creates the
+   `gh-pages` branch;
+2. *Settings > Pages*: source "Deploy from a branch", branch `gh-pages`, folder `/`; custom domain
+   `graphorama.app`;
+3. at the registrar, replace the records of `graphorama.app` with the four `A` addresses given by the
+   [GitHub documentation](https://docs.github.com/en/pages/configuring-a-custom-domain-for-your-github-pages-site/managing-a-custom-domain-for-your-github-pages-site);
+4. back in *Settings > Pages*, tick "Enforce HTTPS" as soon as the certificate is ready: `.app`
+   addresses only work over HTTPS.
+
+The installation command also needs a first version, started by the tag `v1.0.0` (see
+`.github/workflows/release.yml`). GitHub creates its container image **private**: nobody could install
+Graphorama. Right after this first version, open the `graphorama` package in the *Packages* tab of the
+account, then *Package settings > Change visibility > Public*. Check, signed out of GitHub:
+`docker logout ghcr.io && docker pull ghcr.io/almageste/graphorama`.

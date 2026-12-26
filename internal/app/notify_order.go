@@ -34,6 +34,7 @@ type OrderMailItem struct {
 // MailTemplates formats the emails (theme templates, translatable strings).
 type MailTemplates interface {
 	OrderMail(to domain.OrderRecipient, m OrderMail) (subject, text string, err error)
+	SignInMail(m SignInMail) (subject, text string, err error)
 }
 
 // ErrNoRecipient: no address for this recipient (neither a notification address nor a member).

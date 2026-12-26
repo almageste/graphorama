@@ -4,6 +4,7 @@ import (
 	"os"
 	"strings"
 	"testing"
+	"time"
 )
 
 const secret = "0123456789abcdef0123456789abcdef"
@@ -133,13 +134,13 @@ func s3Env() map[string]string {
 	return map[string]string{
 		"DATABASE_URL":         "postgres://u:p@localhost/db",
 		"STORAGE_DRIVER":       "s3",
-		"S3_ENDPOINT":          "https://s3.fr-par.scw.cloud",
+		"S3_ENDPOINT":          "https://s3.example.com",
 		"S3_REGION":            "fr-par",
 		"S3_ACCESS_KEY_ID":     "id",
 		"S3_SECRET_ACCESS_KEY": "secret",
 		"S3_BUCKET_WEB":        "web",
 		"S3_BUCKET_PRINT":      "print",
-		"S3_PUBLIC_BASE_URL":   "https://web.s3.fr-par.scw.cloud/",
+		"S3_PUBLIC_BASE_URL":   "https://web.s3.example.com/",
 	}
 }
 
@@ -148,7 +149,7 @@ func TestS3(t *testing.T) {
 	if err != nil {
 		t.Fatal(err)
 	}
-	if c.Storage != StorageS3 || c.S3.BucketPrint != "print" || c.S3.PublicBaseURL != "https://web.s3.fr-par.scw.cloud" || c.S3.ForcePathStyle {
+	if c.Storage != StorageS3 || c.S3.BucketPrint != "print" || c.S3.PublicBaseURL != "https://web.s3.example.com" || c.S3.ForcePathStyle {
 		t.Errorf("unexpected S3 configuration: %+v", c.S3)
 	}
 }
@@ -247,6 +248,42 @@ func TestSMTP(t *testing.T) {
 	}
 }
 
+func TestAI(t *testing.T) {
+	load := func(change map[string]string) (AI, error) {
+		vars := minimal()
+		for k, v := range change {
+			vars[k] = v
+		}
+		c, err := Load(env(vars))
+		return c.AI, err
+	}
+	for name, c := range map[string]struct {
+		vars map[string]string
+		want AI
+		on   bool
+	}{
+		"nothing set": {nil, AI{}, false},
+		"key alone":   {map[string]string{"GRAPHORAMA_AI_KEY": "k"}, AI{Key: "k"}, true},
+		"local model": {map[string]string{"GRAPHORAMA_AI_URL": "http://localhost:11434/v1", "GRAPHORAMA_AI_MODEL": "m", "GRAPHORAMA_AI_TIMEOUT": "45s"},
+			AI{URL: "http://localhost:11434/v1", Model: "m", Timeout: 45 * time.Second}, true},
+		"turned off": {map[string]string{"GRAPHORAMA_AI": "off", "GRAPHORAMA_AI_KEY": "k"}, AI{}, false},
+	} {
+		if got, err := load(c.vars); err != nil || got != c.want || got.Enabled() != c.on {
+			t.Errorf("%s: %+v, %v", name, got, err)
+		}
+	}
+	for name, vars := range map[string]map[string]string{
+		"model alone":      {"GRAPHORAMA_AI_MODEL": "m"},
+		"timeout alone":    {"GRAPHORAMA_AI_TIMEOUT": "5s"},
+		"unreadable":       {"GRAPHORAMA_AI_KEY": "k", "GRAPHORAMA_AI_TIMEOUT": "soon"},
+		"longer than 50 s": {"GRAPHORAMA_AI_KEY": "k", "GRAPHORAMA_AI_TIMEOUT": "2m"},
+	} {
+		if _, err := load(vars); err == nil {
+			t.Errorf("%s: accepted", name)
+		}
+	}
+}
+
 func TestBasePath(t *testing.T) {
 	for _, tc := range []struct {
 		base, want, publicURL string
@@ -274,6 +311,15 @@ func TestBasePath(t *testing.T) {
 		c, err := Load(env(vars))
 		if tc.ok != (err == nil) || (tc.ok && c.BasePath != tc.want) {
 			t.Errorf("BASE_PATH=%q PUBLIC_BASE_URL=%q: %q, %v", tc.base, tc.publicURL, c.BasePath, err)
+		}
+	}
+}
+
+func TestSecretsKey(t *testing.T) {
+	for value, ok := range map[string]bool{"": true, strings.Repeat("a1", 16): true, "short": false, "change-me-change-me-change-me-change-me": false} {
+		got, err := SecretsKey(func(string) (string, bool) { return value, true })
+		if (err == nil) != ok || (ok && got != value) {
+			t.Errorf("%q: %q, %v", value, got, err)
 		}
 	}
 }

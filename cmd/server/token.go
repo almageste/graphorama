@@ -10,14 +10,26 @@ import (
 	"text/tabwriter"
 
 	"github.com/almageste/graphorama/internal/adapters/postgres"
+	"github.com/almageste/graphorama/internal/adapters/secretbox"
 	"github.com/almageste/graphorama/internal/adapters/system"
 	"github.com/almageste/graphorama/internal/app"
 	"github.com/almageste/graphorama/internal/config"
 	"github.com/almageste/graphorama/internal/domain"
 )
 
+// openUsers returns the accounts of the database, whose TOTP secrets are encrypted if SECRETS_KEY is
+// set (S-07).
+func openUsers(lookup config.Lookup, pool *postgres.Pool) (app.SealedUsers, error) {
+	key, err := config.SecretsKey(lookup)
+	if err != nil {
+		return app.SealedUsers{}, err
+	}
+	box, err := secretbox.New(key)
+	return app.SealedUsers{UserRepository: postgres.UserRepository{Pool: pool}, Box: box}, err
+}
+
 // openPortfolio opens the database (migrations applied) and returns the portfolio with the given
-// slug, or the first one of the instance. Administration commands only read DATABASE_URL.
+// slug, or the first one of the instance. Administration commands only read DATABASE_URL and SECRETS_KEY.
 func openPortfolio(ctx context.Context, lookup config.Lookup, slug string) (*postgres.Pool, domain.Portfolio, error) {
 	dsn, _ := lookup("DATABASE_URL")
 	if strings.TrimSpace(dsn) == "" {
@@ -81,13 +93,18 @@ func runToken(ctx context.Context, lookup config.Lookup, args []string) error {
 			return err
 		}
 		w := tabwriter.NewWriter(os.Stdout, 0, 4, 2, ' ', 0)
-		fmt.Fprintln(w, "ID\tLABEL\tCREATED ON\tSTATUS")
+		fmt.Fprintln(w, "ID\tLABEL\tCREATED IN\tCREATED ON\tSTATUS")
 		for _, t := range list {
 			state := "active"
 			if !t.IsActive() {
 				state = "revoked on " + t.RevokedAt.Format("2006-01-02")
 			}
-			fmt.Fprintf(w, "%s\t%s\t%s\t%s\n", t.ID, t.Label, t.CreatedAt.Format("2006-01-02 15:04"), state)
+			// No email address here: this list also shows in the logs of the deployment workflows.
+			from := "server"
+			if t.UserID != "" {
+				from = "admin"
+			}
+			fmt.Fprintf(w, "%s\t%s\t%s\t%s\t%s\n", t.ID, t.Label, from, t.CreatedAt.Format("2006-01-02 15:04"), state)
 		}
 		return w.Flush()
 	case "revoke":

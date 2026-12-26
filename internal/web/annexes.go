@@ -4,6 +4,7 @@ import (
 	"encoding/xml"
 	"html/template"
 	"net/http"
+	"net/url"
 	"strings"
 	"time"
 
@@ -85,7 +86,12 @@ func (s *server) origin(p domain.Portfolio) string {
 		if s.opts.HTTPS {
 			scheme = "https"
 		}
-		return scheme + "://" + p.Hostnames[0]
+		host := p.Hostnames[0]
+		// A port in PUBLIC_BASE_URL is that of every portfolio: they share the same server.
+		if u, err := url.Parse(s.opts.PublicBaseURL); err == nil && u.Port() != "" {
+			host += ":" + u.Port()
+		}
+		return scheme + "://" + host
 	}
 	if s.opts.PublicBaseURL != "" {
 		return strings.TrimSuffix(s.opts.PublicBaseURL, "/")
@@ -99,6 +105,7 @@ func (s *server) withOpenGraph(r *http.Request, data *pageData, p domain.Portfol
 	og := &OpenGraph{Type: "website", Title: data.Title, Description: data.Description, URL: s.baseURL(p) + r.URL.Path, SiteName: p.Name}
 	if photo != nil {
 		if img, err := s.image(*photo, "", domain.OpenGraphWidth, false); err == nil {
+			img.Src = app.AbsoluteURL(s.baseURL(p), img.Src)
 			og.Image = &img
 		}
 		og.Type = "article"
@@ -168,6 +175,7 @@ func (s *server) feed(w http.ResponseWriter, r *http.Request, p domain.Portfolio
 			s.serverError(w, r, err)
 			return
 		}
+		img.Src = app.AbsoluteURL(base, img.Src)
 		caption, err := s.markdown(ph.CaptionMD)
 		if err != nil {
 			s.serverError(w, r, err)

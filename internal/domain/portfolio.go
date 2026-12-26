@@ -42,7 +42,17 @@ const (
 
 // PortfolioSettings groups the texts and the appearance of a portfolio (F-08, F-34, F-61, F-62).
 type PortfolioSettings struct {
-	Tagline       string        `json:"tagline,omitempty"`
+	Tagline string `json:"tagline,omitempty"`
+	// Intro presents the site beside the tagline (F-67); empty: a sentence made from the series.
+	Intro string `json:"intro,omitempty"`
+	// Header, Logo and LogoSize set the top of the site: its name or a logo (F-67).
+	Header   Header   `json:"header,omitempty"`
+	Logo     Logo     `json:"logo,omitzero"`
+	LogoSize LogoSize `json:"logo_size,omitempty"`
+	// Icon is the picture of the browser tab and of the home screen of a phone (F-67), stored like
+	// a logo; without a file: the icon of the theme.
+	Icon Logo `json:"icon,omitzero"`
+
 	AboutMD       string        `json:"about_md,omitempty"`
 	ContactMD     string        `json:"contact_md,omitempty"`
 	GalleryLayout GalleryLayout `json:"gallery_layout,omitempty"`
@@ -50,6 +60,8 @@ type PortfolioSettings struct {
 	Watermark     Watermark     `json:"watermark,omitzero"`
 	// Theme is the name of the chosen theme (folder themes/<name>); empty: default theme (F-62).
 	Theme string `json:"theme,omitempty"`
+	// Style is the ready-made style the appearance started from (F-66); empty: none.
+	Style string `json:"style,omitempty"`
 	// Tokens overrides design tokens of the theme: CSS variable name → value (“#rrggbb” color or
 	// font key declared by the theme) (F-62).
 	Tokens map[string]string `json:"tokens,omitempty"`

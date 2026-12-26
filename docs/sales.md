@@ -127,7 +127,7 @@ The texts are in the theme, one file per language (`templates/mail/order-admin.e
 `order-customer.en.txt`…).
 
 Configuration: `SMTP_HOST`, `SMTP_PORT`, `SMTP_TLS`, `SMTP_USERNAME`, `SMTP_PASSWORD` and
-`MAIL_FROM` (see `.env.example`). Any SMTP server will do: Scaleway Transactional Email, that of
+`MAIL_FROM` (see `.env.example`). Any SMTP server will do: that of
 your hosting provider, or a test inbox such as Mailtrap or Mailpit for trials (emails are held
 there, nobody receives them).
 

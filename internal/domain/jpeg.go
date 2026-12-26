@@ -6,18 +6,17 @@ import (
 	"fmt"
 )
 
-// MaxWebHeaderBytes bounds how much of a web file's header is read. A file produced by the CLI only
-// has its tables before the image, a few kilobytes: a longer header carries metadata (EXIF with a
-// thumbnail, XMP, ICC profile).
-const MaxWebHeaderBytes = 64 << 10
+// MaxWebFileBytes bounds a web file, which is read whole before it is published. The largest size,
+// compressed, weighs a few megabytes at most: a heavier file is an original.
+const MaxWebFileBytes = 12 << 20
 
 // WebHeightTolerance is the allowed difference in height, in pixels, between a web file and the
 // height computed by HeightFor: each size is reduced from the previous one, so rounding may differ
 // by one pixel.
 const WebHeightTolerance = 2
 
-// JPEGHeader sums up the header of a JPEG, up to the start of the image data.
-type JPEGHeader struct {
+// JPEGInfo sums up a JPEG read from its first to its last byte.
+type JPEGInfo struct {
 	Width, Height int
 	// Metadata lists the metadata segments found (“APP1”… “APP15”, “COM”): EXIF and GPS, XMP, IPTC,
 	// ICC profile, comment. APP0 (JFIF) carries none.
@@ -26,22 +25,24 @@ type JPEGHeader struct {
 
 var ErrNotJPEG = errors.New("not a readable JPEG")
 
-// ParseJPEGHeader reads the header of a JPEG up to the first image data segment (SOS). head may be
-// only the start of the file, but the whole header must fit in it: otherwise the error wraps
-// ErrNotJPEG. No image is decoded (F-22: no server-side processing).
-func ParseJPEGHeader(head []byte) (JPEGHeader, error) {
-	var h JPEGHeader
-	if len(head) < 4 || head[0] != 0xFF || head[1] != 0xD8 {
+// ParseJPEG walks through the segments of a whole JPEG, those between two scans of a progressive
+// image included. The file must stop right after its end marker: a truncated file, or data added
+// after the image (another file, metadata out of reach of the readers of headers), wraps ErrNotJPEG.
+// No image is decoded (F-22: no server-side processing).
+func ParseJPEG(file []byte) (JPEGInfo, error) {
+	var h JPEGInfo
+	scans := 0
+	if len(file) < 4 || file[0] != 0xFF || file[1] != 0xD8 {
 		return h, ErrNotJPEG
 	}
 	for i := 2; ; {
-		if i+2 > len(head) {
-			return h, fmt.Errorf("incomplete header: %w", ErrNotJPEG)
+		if i+2 > len(file) {
+			return h, fmt.Errorf("truncated: %w", ErrNotJPEG)
 		}
-		if head[i] != 0xFF {
+		if file[i] != 0xFF {
 			return h, fmt.Errorf("marker expected at byte %d: %w", i, ErrNotJPEG)
 		}
-		m := head[i+1]
+		m := file[i+1]
 		switch {
 		case m == 0xFF: // padding byte
 			i++
@@ -49,22 +50,22 @@ func ParseJPEGHeader(head []byte) (JPEGHeader, error) {
 		case m == 0x01 || (m >= 0xD0 && m <= 0xD7): // markers without a length (TEM, RSTn)
 			i += 2
 			continue
-		case m == 0xD8 || m == 0xD9: // SOI or EOI before the image
-			return h, fmt.Errorf("marker %#02x unexpected: %w", m, ErrNotJPEG)
-		case m == 0xDA: // SOS: the image data starts, the header is complete
-			if h.Width == 0 || h.Height == 0 {
-				return h, fmt.Errorf("missing dimensions: %w", ErrNotJPEG)
+		case m == 0xD9 && scans > 0: // EOI
+			if extra := len(file) - (i + 2); extra > 0 {
+				return h, fmt.Errorf("%d bytes after the end of the image: %w", extra, ErrNotJPEG)
 			}
 			return h, nil
+		case m == 0xD8 || m == 0xD9: // second SOI, or EOI before the image
+			return h, fmt.Errorf("marker %#02x unexpected: %w", m, ErrNotJPEG)
 		}
-		if i+4 > len(head) {
-			return h, fmt.Errorf("incomplete header: %w", ErrNotJPEG)
+		if i+4 > len(file) {
+			return h, fmt.Errorf("truncated: %w", ErrNotJPEG)
 		}
-		size := int(binary.BigEndian.Uint16(head[i+2:]))
-		if size < 2 || i+2+size > len(head) {
+		size := int(binary.BigEndian.Uint16(file[i+2:]))
+		if size < 2 || i+2+size > len(file) {
 			return h, fmt.Errorf("segment %#02x incomplete at byte %d: %w", m, i, ErrNotJPEG)
 		}
-		seg := head[i+4 : i+2+size]
+		seg := file[i+4 : i+2+size]
 		switch {
 		case isStartOfFrame(m):
 			if len(seg) < 5 {
@@ -78,7 +79,25 @@ func ParseJPEGHeader(head []byte) (JPEGHeader, error) {
 			h.Metadata = append(h.Metadata, "COM")
 		}
 		i += 2 + size
+		if m == 0xDA { // SOS: the compressed data follows its fileer
+			if h.Width == 0 || h.Height == 0 {
+				return h, fmt.Errorf("missing dimensions: %w", ErrNotJPEG)
+			}
+			scans++
+			i = endOfScan(file, i)
+		}
 	}
+}
+
+// endOfScan returns the position of the first marker after the compressed data that starts at i: in
+// it, 0xFF is always followed by 0x00 or by a restart marker.
+func endOfScan(b []byte, i int) int {
+	for ; i+1 < len(b); i++ {
+		if b[i] == 0xFF && b[i+1] != 0x00 && (b[i+1] < 0xD0 || b[i+1] > 0xD7) {
+			return i
+		}
+	}
+	return len(b)
 }
 
 // isStartOfFrame recognizes the SOF0 to SOF15 markers, except DHT (C4), JPG (C8) and DAC (CC).
@@ -90,11 +109,13 @@ func isStartOfFrame(m byte) bool {
 // carrying metadata.
 var ErrInvalidWebFile = errors.New("web file refused")
 
-// CheckWebFile checks the header of a photo's web file of width w: a JPEG without metadata, no
-// wider than the requested size nor the original, and no taller than its proportions (S-01, S-02).
+// CheckWebFile checks a photo's web file of width w: a complete JPEG without metadata, no wider than the requested size nor the original, and no taller than its proportions (S-01, S-02).
 // It is the last line of defence if a client sends the original.
-func (p Photo) CheckWebFile(w int, head []byte) error {
-	h, err := ParseJPEGHeader(head)
+func (p Photo) CheckWebFile(w int, file []byte) error {
+	if len(file) > MaxWebFileBytes {
+		return fmt.Errorf("%w: more than %d MB", ErrInvalidWebFile, MaxWebFileBytes>>20)
+	}
+	h, err := ParseJPEG(file)
 	switch {
 	case err != nil:
 		return fmt.Errorf("%w: %v", ErrInvalidWebFile, err)

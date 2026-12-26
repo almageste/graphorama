@@ -10,6 +10,7 @@ import (
 	"regexp"
 	"strconv"
 	"strings"
+	"time"
 )
 
 // Lookup reads an environment variable (os.LookupEnv in production).
@@ -22,7 +23,7 @@ const (
 	StorageS3    StorageDriver = "s3"
 )
 
-// MinSigningSecretLength is the minimum length of FILE_SIGNING_SECRET.
+// MinSigningSecretLength is the minimum length of FILE_SIGNING_SECRET and SECRETS_KEY.
 const MinSigningSecretLength = 32
 
 // DevSigningSecret is the development secret of compose.yaml. Known to everyone, it would allow
@@ -54,6 +55,10 @@ type Config struct {
 	// address to X-Forwarded-For (sign-in attempt limit, S-03).
 	BehindProxy bool
 
+	// SecretsKey (SECRETS_KEY) encrypts the secrets kept in the database (S-07); empty: they stay
+	// readable by whoever reads the database.
+	SecretsKey string
+
 	DefaultPortfolio DefaultPortfolio
 
 	Storage StorageDriver
@@ -64,7 +69,24 @@ type Config struct {
 	Stripe Stripe
 	// SMTP sends the order emails (F-41, F-42); disabled if Host is empty.
 	SMTP SMTP
+	// AI suggests tags for the photos uploaded from the admin (F-27, F-39); disabled if both URL and
+	// Key are empty.
+	AI AI
 }
+
+// AI configures the vision model that suggests tags. Same variables as the command line.
+type AI struct {
+	// URL is the address of an OpenAI-compatible API; empty: Scaleway Generative APIs.
+	URL, Key, Model string
+	// Timeout bounds the wait for a reply; 0: the default of the application.
+	Timeout time.Duration
+}
+
+// Enabled reports whether an AI provider is configured: a key, or the address of a local model.
+func (a AI) Enabled() bool { return a.Key != "" || a.URL != "" }
+
+// MaxAITimeout keeps the wait under the time the server gives itself to answer a request (60 s).
+const MaxAITimeout = 50 * time.Second
 
 // SMTP configures email sending.
 type SMTP struct {
@@ -199,6 +221,12 @@ func Load(lookup Lookup) (Config, error) {
 		fail("BASE_PATH must be a path such as /gallery: “/” then lowercase letters, digits, “-” or “_”, possibly several folders (got %q)", get("BASE_PATH"))
 	}
 
+	secretsKey, err := SecretsKey(lookup)
+	if err != nil {
+		errs = append(errs, err)
+	}
+	c.SecretsKey = secretsKey
+
 	switch driver := StorageDriver(orDefault(get("STORAGE_DRIVER"), string(StorageLocal))); driver {
 	case StorageLocal:
 		c.Storage = StorageLocal
@@ -303,10 +331,34 @@ func Load(lookup Lookup) (Config, error) {
 		fail("SMTP_TLS must be starttls, tls or none (got %q)", c.SMTP.TLS)
 	}
 
+	if !strings.EqualFold(get("GRAPHORAMA_AI"), "off") {
+		c.AI = AI{URL: get("GRAPHORAMA_AI_URL"), Key: get("GRAPHORAMA_AI_KEY"), Model: get("GRAPHORAMA_AI_MODEL")}
+		if v := get("GRAPHORAMA_AI_TIMEOUT"); v != "" {
+			d, err := time.ParseDuration(v)
+			if err != nil || d <= 0 || d > MaxAITimeout {
+				fail("GRAPHORAMA_AI_TIMEOUT must be a duration of at most %s, for example 20s (got %q)", MaxAITimeout, v)
+			}
+			c.AI.Timeout = d
+		}
+		if !c.AI.Enabled() && (c.AI.Model != "" || c.AI.Timeout != 0) {
+			fail("GRAPHORAMA_AI_MODEL and GRAPHORAMA_AI_TIMEOUT require GRAPHORAMA_AI_KEY (or GRAPHORAMA_AI_URL for a local model): set it or remove them")
+		}
+	}
+
 	if err := errors.Join(errs...); err != nil {
 		return Config{}, fmt.Errorf("invalid configuration:\n%w", err)
 	}
 	return c, nil
+}
+
+// SecretsKey reads SECRETS_KEY, which the commands on the accounts need without the rest of the
+// configuration. Empty if it is not set.
+func SecretsKey(lookup Lookup) (string, error) {
+	v, _ := lookup("SECRETS_KEY")
+	if v = strings.TrimSpace(v); v != "" && (len(v) < MinSigningSecretLength || isPlaceholderSecret(v)) {
+		return "", fmt.Errorf("SECRETS_KEY must be a random value of at least %d characters (generate it with: openssl rand -hex 32), or empty", MinSigningSecretLength)
+	}
+	return v, nil
 }
 
 // isPlaceholderSecret recognizes the secret of compose.yaml and any “change me” value.

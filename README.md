@@ -23,14 +23,30 @@
 - a look you can change without touching the code: colors, fonts and spacing are CSS variables, to override in a theme folder;
 - "About" and "Contact" pages, sharing previews for social networks, an Atom feed and a sitemap;
 - a `graphorama` command to publish from your computer: web sizes, watermark, removal of metadata and GPS coordinates, immediate publication, archiving of the originals ([manual](docs/cli.md));
+- uploading a batch of photos straight from the administration, with no tool to install: the browser prepares the images and the originals stay on the computer;
 - tags suggested by AI during the upload (an online service, or a local model with Ollama), which reuse your vocabulary and are only published once you approve them;
 - a photo can belong to several series;
-- an administration in the browser, protected by a password and a one-time code ([accounts and security](docs/admin.md)): photos, tags, series, formats and prices, orders, settings, appearance (colors, fonts, CSS), review of the suggested tags;
+- an administration in the browser, protected by a password and a one-time code ([accounts and security](docs/admin.md)): photos, tags, series, formats and prices, orders, settings, a visual appearance editor with a live preview, review of the suggested tags;
 - print sales by card with Stripe, with a cart that needs no account: the order is recorded on payment, the photographer and the buyer receive an email ([selling prints](docs/sales.md));
 - 20 demo photos to try it without publishing anything;
 - a server that starts with a PostgreSQL database and storage on disk or S3-compatible;
-- a gallery at the root of a domain or in a subfolder of an existing site (`https://example.com/gallery`);
+- a gallery at the root of a domain or [in a subfolder of an existing site](docs/proxy.md) (`https://example.com/gallery`), behind Caddy or nginx;
+- an installation on a server with one command: database, automatic HTTPS, nightly backups and updates included;
+- [several sites on one installation](docs/portfolios.md), each with its own domain and accounts;
+- a documentation site, in English and in French, with a guide to [install a gallery](docs/install.md) without programming;
 - a Docker image and a local environment in one command.
+
+## Install on a server
+
+Available with the first published version. On a Debian or Ubuntu server whose domain name already points to it:
+
+```sh
+curl -fsSL https://graphorama.app/install.sh | sudo bash
+```
+
+The command asks for the domain name, the name of the site, your email address and the language, then shows your password and a QR code for the sign-in codes. Run it again to update. `sudo graphorama-server help` lists the commands: backup, restoration, update, accounts.
+
+The [installation guide](docs/install.md) takes it step by step, from renting the server to the first photos. Then: [updates and backups](docs/maintain.md), [a server that already runs a site](docs/proxy.md).
 
 ## Try it locally
 
@@ -68,7 +84,7 @@ internal/adapters/     postgres, s3store, localfs, system…
 internal/web/          HTTP routes
 internal/config/       reads and validates the configuration
 internal/demo/         demo photos
-docs/                  documentation, in English and in French
+docs/                  documentation, in English and in French; site/ turns it into graphorama.app
 themes/default/        templates, CSS tokens, styles and translations of the default theme
 ```
 

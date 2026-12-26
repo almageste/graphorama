@@ -1,70 +1,36 @@
 {
   "name": "Sepia",
   "colors": [
-    {
-      "token": "--color-accent",
-      "label": "Accent (active dot, recommended print)",
-      "default": "#9c4a1a"
-    },
-    {
-      "token": "--color-background",
-      "label": "Background (paper)",
-      "default": "#f3ede2"
-    },
-    {
-      "token": "--color-text",
-      "label": "Text (ink)",
-      "default": "#2a2017"
-    }
+    {"token": "--color-background", "label": "Background", "default": "#f3ede2"},
+    {"token": "--color-text", "label": "Text", "default": "#2a2017"},
+    {"token": "--color-accent", "label": "Touch of color", "default": "#9c4a1a"}
   ],
   "contrast": [
-    [
-      "--color-text",
-      "--color-background"
-    ]
+    ["--color-text", "--color-background"]
+  ],
+  "derived": [
+    {"token": "--color-text-soft", "mix": 88, "min_contrast": 4.5},
+    {"token": "--color-muted", "mix": 72, "min_contrast": 4.5},
+    {"token": "--color-number", "mix": 50},
+    {"token": "--color-border", "mix": 24},
+    {"token": "--color-rule", "mix": 14},
+    {"token": "--color-image", "mix": 8},
+    {"token": "--color-band", "mix": 5},
+    {"token": "--color-surface", "mix": 0}
   ],
   "fonts": [
-    {
-      "token": "--font-headings",
-      "label": "Heading font",
-      "default": "instrument-serif"
-    },
-    {
-      "token": "--font-body",
-      "label": "Body font",
-      "default": "instrument-sans"
-    }
+    {"token": "--font-site-name", "label": "Site name", "default": "instrument-serif", "variants": "--site-name"},
+    {"token": "--font-headings", "label": "Series titles", "default": "instrument-serif", "variants": "--headings"},
+    {"token": "--font-photo-title", "label": "Photo titles", "default": "instrument-serif", "variants": "--photo-title", "italic": true},
+    {"token": "--font-body", "label": "Texts", "default": "instrument-sans"}
   ],
   "font_choices": [
-    {
-      "key": "instrument-serif",
-      "label": "Instrument Serif (thin serif)",
-      "stack": "\"Instrument Serif\", Georgia, \"Times New Roman\", serif"
-    },
-    {
-      "key": "instrument-sans",
-      "label": "Instrument Sans (sans serif)",
-      "stack": "\"Instrument Sans\", system-ui, -apple-system, \"Segoe UI\", Roboto, sans-serif"
-    },
-    {
-      "key": "georgia",
-      "label": "Georgia (classic serif)",
-      "stack": "Georgia, \"Times New Roman\", serif"
-    },
-    {
-      "key": "systeme",
-      "label": "System font",
-      "stack": "system-ui, -apple-system, \"Segoe UI\", Roboto, sans-serif"
-    },
-    {
-      "key": "humaniste",
-      "label": "Humanist (Gill Sans, Seravek)",
-      "stack": "\"Gill Sans\", \"Gill Sans MT\", Seravek, \"Trebuchet MS\", sans-serif"
-    },
-    {
-      "key": "chasse-fixe",
-      "label": "Monospace (typewriter)",
-      "stack": "ui-monospace, \"SF Mono\", Menlo, Consolas, monospace"
-    }
+    {"key": "instrument-serif", "label": "Instrument Serif", "stack": "\"Instrument Serif\", Georgia, \"Times New Roman\", serif", "scale": 1, "file": "instrument-serif.woff2", "no_bold": true},
+    {"key": "eb-garamond", "label": "EB Garamond", "stack": "\"EB Garamond\", Georgia, \"Times New Roman\", serif", "scale": 0.95, "file": "eb-garamond.woff2"},
+    {"key": "fraunces", "label": "Fraunces", "stack": "\"Fraunces\", Georgia, \"Times New Roman\", serif", "scale": 0.88, "file": "fraunces.woff2"},
+    {"key": "instrument-sans", "label": "Instrument Sans", "stack": "\"Instrument Sans\", system-ui, -apple-system, \"Segoe UI\", Roboto, sans-serif", "scale": 0.85, "file": "instrument-sans.woff2"},
+    {"key": "work-sans", "label": "Work Sans", "stack": "\"Work Sans\", system-ui, -apple-system, \"Segoe UI\", Roboto, sans-serif", "scale": 0.85, "file": "work-sans.woff2"},
+    {"key": "space-grotesk", "label": "Space Grotesk", "stack": "\"Space Grotesk\", system-ui, -apple-system, \"Segoe UI\", Roboto, sans-serif", "scale": 0.85, "file": "space-grotesk.woff2", "no_italic": true},
+    {"key": "courier-prime", "label": "Courier Prime", "stack": "\"Courier Prime\", ui-monospace, Menlo, Consolas, monospace", "scale": 0.85, "file": "courier-prime.woff2"}
   ]
 }

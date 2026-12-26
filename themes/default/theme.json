@@ -1,21 +1,53 @@
 {
-  "name": "Light gallery",
+  "name": "Default",
   "colors": [
-    {"token": "--color-accent", "label": "Accent (active dot, recommended print)", "default": "#d7372b"},
-    {"token": "--color-background", "label": "Background (paper)", "default": "#fafaf7"},
-    {"token": "--color-text", "label": "Text (ink)", "default": "#16161a"}
+    {"token": "--color-background", "label": "Background", "default": "#fafaf7", "swatches": [{"label": "Paper", "value": "#fafaf7"}, {"label": "White", "value": "#ffffff"}, {"label": "Cream", "value": "#f3ebdd"}, {"label": "Mist", "value": "#e6ecee"}, {"label": "Black", "value": "#141416"}]},
+    {"token": "--color-text", "label": "Text", "default": "#16161a", "swatches": [{"label": "Ink", "value": "#16161a"}, {"label": "Brown", "value": "#2e2419"}, {"label": "Midnight blue", "value": "#1c2a31"}, {"label": "Gray", "value": "#6b6a66"}, {"label": "Off-white", "value": "#f2f0ea"}]},
+    {"token": "--color-accent", "label": "Touch of color", "hint": "(small markers)", "default": "#d7372b", "swatches": [{"label": "Red", "value": "#d7372b"}, {"label": "Earth", "value": "#9a4b1f"}, {"label": "Blue", "value": "#1f4fd8"}, {"label": "Teal", "value": "#22687a"}, {"label": "Green", "value": "#2f6b3a"}]}
   ],
-  "contrast": [["--color-text", "--color-background"]],
+  "contrast": [
+    ["--color-text", "--color-background"]
+  ],
+  "derived": [
+    {"token": "--color-text-soft", "mix": 88, "min_contrast": 4.5},
+    {"token": "--color-muted", "mix": 72, "min_contrast": 4.5},
+    {"token": "--color-number", "mix": 50},
+    {"token": "--color-border", "mix": 24},
+    {"token": "--color-rule", "mix": 14},
+    {"token": "--color-image", "mix": 8},
+    {"token": "--color-band", "mix": 5},
+    {"token": "--color-surface", "mix": 0}
+  ],
   "fonts": [
-    {"token": "--font-headings", "label": "Heading font", "default": "instrument-serif"},
-    {"token": "--font-body", "label": "Body font", "default": "instrument-sans"}
+    {"token": "--font-site-name", "label": "Site name", "default": "instrument-serif", "variants": "--site-name"},
+    {"token": "--font-headings", "label": "Series titles", "default": "instrument-serif", "variants": "--headings"},
+    {"token": "--font-photo-title", "label": "Photo titles", "default": "instrument-serif", "variants": "--photo-title", "italic": true},
+    {"token": "--font-body", "label": "Texts", "default": "instrument-sans"}
   ],
   "font_choices": [
-    {"key": "instrument-serif", "label": "Instrument Serif (thin serif)", "stack": "\"Instrument Serif\", Georgia, \"Times New Roman\", serif"},
-    {"key": "instrument-sans", "label": "Instrument Sans (sans serif)", "stack": "\"Instrument Sans\", system-ui, -apple-system, \"Segoe UI\", Roboto, sans-serif"},
-    {"key": "georgia", "label": "Georgia (classic serif)", "stack": "Georgia, \"Times New Roman\", serif"},
-    {"key": "system", "label": "System font", "stack": "system-ui, -apple-system, \"Segoe UI\", Roboto, sans-serif"},
-    {"key": "humanist", "label": "Humanist (Gill Sans, Seravek)", "stack": "\"Gill Sans\", \"Gill Sans MT\", Seravek, \"Trebuchet MS\", sans-serif"},
-    {"key": "monospace", "label": "Monospace (typewriter)", "stack": "ui-monospace, \"SF Mono\", Menlo, Consolas, monospace"}
+    {"key": "instrument-serif", "label": "Instrument Serif", "stack": "\"Instrument Serif\", Georgia, \"Times New Roman\", serif", "scale": 1, "file": "instrument-serif.woff2", "no_bold": true},
+    {"key": "eb-garamond", "label": "EB Garamond", "stack": "\"EB Garamond\", Georgia, \"Times New Roman\", serif", "scale": 0.95, "file": "eb-garamond.woff2"},
+    {"key": "fraunces", "label": "Fraunces", "stack": "\"Fraunces\", Georgia, \"Times New Roman\", serif", "scale": 0.88, "file": "fraunces.woff2"},
+    {"key": "instrument-sans", "label": "Instrument Sans", "stack": "\"Instrument Sans\", system-ui, -apple-system, \"Segoe UI\", Roboto, sans-serif", "scale": 0.85, "file": "instrument-sans.woff2"},
+    {"key": "work-sans", "label": "Work Sans", "stack": "\"Work Sans\", system-ui, -apple-system, \"Segoe UI\", Roboto, sans-serif", "scale": 0.85, "file": "work-sans.woff2"},
+    {"key": "space-grotesk", "label": "Space Grotesk", "stack": "\"Space Grotesk\", system-ui, -apple-system, \"Segoe UI\", Roboto, sans-serif", "scale": 0.85, "file": "space-grotesk.woff2", "no_italic": true},
+    {"key": "courier-prime", "label": "Courier Prime", "stack": "\"Courier Prime\", ui-monospace, Menlo, Consolas, monospace", "scale": 0.85, "file": "courier-prime.woff2"}
+  ],
+  "font_pairs": [
+    {"key": "gallery", "label": "Gallery", "tokens": {"--font-site-name": "instrument-serif", "--font-headings": "instrument-serif", "--font-photo-title": "instrument-serif", "--photo-title-style": "italic", "--font-body": "instrument-sans"}},
+    {"key": "book", "label": "Book", "tokens": {"--font-site-name": "eb-garamond", "--font-headings": "eb-garamond", "--font-photo-title": "eb-garamond", "--photo-title-style": "italic", "--font-body": "eb-garamond"}},
+    {"key": "soft", "label": "Soft", "tokens": {"--font-site-name": "fraunces", "--font-headings": "fraunces", "--font-photo-title": "work-sans", "--photo-title-style": "normal", "--font-body": "work-sans"}},
+    {"key": "sharp", "label": "Sharp", "tokens": {"--font-site-name": "instrument-sans", "--font-headings": "instrument-sans", "--font-photo-title": "instrument-sans", "--photo-title-style": "italic", "--font-body": "instrument-sans"}},
+    {"key": "contrast", "label": "Contrasted", "tokens": {"--font-site-name": "instrument-serif", "--font-headings": "instrument-serif", "--font-photo-title": "instrument-sans", "--photo-title-style": "normal", "--font-body": "instrument-sans"}},
+    {"key": "graphic", "label": "Graphic", "tokens": {"--font-site-name": "space-grotesk", "--font-headings": "space-grotesk", "--font-photo-title": "work-sans", "--photo-title-style": "normal", "--font-body": "work-sans"}},
+    {"key": "typewriter", "label": "Typewriter", "tokens": {"--font-site-name": "courier-prime", "--font-headings": "courier-prime", "--font-photo-title": "instrument-sans", "--photo-title-style": "normal", "--font-body": "instrument-sans"}}
+  ],
+  "styles": [
+    {"key": "light", "label": "Light gallery", "gallery_layout": "grid", "photo_layout": "standard", "tokens": {"--color-background": "#fafaf7", "--color-text": "#16161a", "--color-accent": "#d7372b", "--font-site-name": "instrument-serif", "--font-headings": "instrument-serif", "--font-photo-title": "instrument-serif", "--photo-title-style": "italic", "--font-body": "instrument-sans"}},
+    {"key": "darkroom", "label": "Darkroom", "gallery_layout": "masonry", "photo_layout": "fullscreen", "tokens": {"--color-background": "#141416", "--color-text": "#f2f0ea", "--color-accent": "#ff6a55", "--font-site-name": "instrument-serif", "--font-headings": "instrument-serif", "--font-photo-title": "instrument-sans", "--photo-title-style": "normal", "--font-body": "instrument-sans"}},
+    {"key": "old-paper", "label": "Old paper", "gallery_layout": "grid", "photo_layout": "standard", "tokens": {"--color-background": "#f3ebdd", "--color-text": "#2e2419", "--color-accent": "#9a4b1f", "--font-site-name": "eb-garamond", "--font-headings": "eb-garamond", "--font-photo-title": "eb-garamond", "--photo-title-style": "italic", "--font-body": "eb-garamond"}},
+    {"key": "workshop", "label": "Workshop", "gallery_layout": "grid", "photo_layout": "standard", "tokens": {"--color-background": "#ffffff", "--color-text": "#111111", "--color-accent": "#1f4fd8", "--font-site-name": "space-grotesk", "--font-headings": "space-grotesk", "--font-photo-title": "work-sans", "--photo-title-style": "normal", "--font-body": "work-sans"}},
+    {"key": "mist", "label": "Mist", "gallery_layout": "masonry", "photo_layout": "standard", "tokens": {"--color-background": "#e6ecee", "--color-text": "#1c2a31", "--color-accent": "#22687a", "--font-site-name": "fraunces", "--font-headings": "fraunces", "--font-photo-title": "work-sans", "--photo-title-style": "normal", "--font-body": "work-sans"}},
+    {"key": "notebook", "label": "Notebook", "gallery_layout": "masonry", "photo_layout": "standard", "tokens": {"--color-background": "#fbfaf2", "--color-text": "#24302a", "--color-accent": "#2f6b3a", "--font-site-name": "courier-prime", "--font-headings": "courier-prime", "--font-photo-title": "instrument-sans", "--photo-title-style": "normal", "--font-body": "instrument-sans"}}
   ]
 }

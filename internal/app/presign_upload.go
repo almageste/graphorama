@@ -4,6 +4,7 @@ import (
 	"context"
 	"errors"
 	"fmt"
+	"net/url"
 	"slices"
 	"time"
 
@@ -39,9 +40,16 @@ type UploadPlan struct {
 
 var ErrInvalidUpload = fmt.Errorf("invalid upload")
 
+// UploadPrefix holds the files just sent, “uploads/<portfolio>/<id>/…”. An upload URL stays valid for
+// 15 minutes: PublishPhoto moves the files it accepts to keys that no URL can write to. What remains
+// under this prefix belongs to abandoned uploads and can be deleted after a day.
+const UploadPrefix = "uploads/"
+
+func uploadPrefixOf(pid domain.PortfolioID) string { return UploadPrefix + string(pid) + "/" }
+
 // PresignUpload prepares the direct upload of a photo's files to storage (F-23). The keys are
-// chosen by the server, under the prefix of the portfolio: a client cannot write anywhere else.
-// Each upload has its own prefix (versioned names, P-02).
+// chosen by the server, under the upload prefix of the portfolio: a client cannot write anywhere
+// else, in particular over a published photo.
 type PresignUpload struct {
 	Web   PublicUploadTarget
 	Print PrivateUploadTarget
@@ -65,7 +73,7 @@ func (uc PresignUpload) Execute(ctx context.Context, pid domain.PortfolioID, req
 			return UploadPlan{}, err
 		}
 	}
-	plan := UploadPlan{WebKeyPrefix: fmt.Sprintf("%s/%s", pid, uc.IDs.NewID()), Web: map[int]SignedUpload{}}
+	plan := UploadPlan{WebKeyPrefix: uploadPrefixOf(pid) + uc.IDs.NewID(), Web: map[int]SignedUpload{}}
 	for _, w := range req.Widths {
 		if !slices.Contains(domain.WebWidths, w) {
 			return UploadPlan{}, fmt.Errorf("width %d (expected %v): %w", w, domain.WebWidths, ErrInvalidUpload)
@@ -78,7 +86,7 @@ func (uc PresignUpload) Execute(ctx context.Context, pid domain.PortfolioID, req
 		plan.Web[w] = u
 	}
 	if req.Print {
-		plan.PrintKey = fmt.Sprintf("%s/%s/print.jpg", pid, uc.IDs.NewID())
+		plan.PrintKey = uploadPrefixOf(pid) + uc.IDs.NewID() + "/print.jpg"
 		u, err := uc.Print.SignedPutURL(ctx, plan.PrintKey, PutOptions{ContentType: "image/jpeg"}, UploadTTL)
 		if err != nil {
 			return UploadPlan{}, err
@@ -86,4 +94,18 @@ func (uc PresignUpload) Execute(ctx context.Context, pid domain.PortfolioID, req
 		plan.Print = &u
 	}
 	return plan, nil
+}
+
+// AbsoluteURL completes the URL of a file, which a store served by the site gives as a path, with the
+// scheme and the host of base. An absolute URL is left as it is.
+func AbsoluteURL(base, file string) string {
+	b, err := url.Parse(base)
+	if err != nil {
+		return file
+	}
+	u, err := b.Parse(file)
+	if err != nil {
+		return file
+	}
+	return u.String()
 }

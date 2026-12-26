@@ -1,7 +1,8 @@
 {{define "content"}}
 <div class="admin-head">
 <h1 class="admin-title">{{t "Photos"}}</h1>
-<p class="admin-head__aside">{{tn "%d photo|%d photos" .Body.Total}} · {{t "publish with the command"}} <code>graphorama push</code></p>
+<p class="admin-head__aside">{{tn "%d photo|%d photos" .Body.Total}}{{if not .Body.CanUpload}} · {{t "publish with the command"}} <code>graphorama push</code>{{end}}</p>
+{{if .Body.CanUpload}}<a class="btn admin-head__action" href="{{base}}/admin/upload">{{t "Upload photos"}}</a>{{end}}
 </div>
 <nav class="admin-tabs" aria-label="{{t "Filter by state"}}">{{range .Body.Filters}}
 <a class="admin-tab{{if .Active}} is-active{{end}}" href="{{base}}/admin/photos{{with .Key}}?status={{.}}{{end}}"{{if .Active}} aria-current="page"{{end}}>{{.Label}} <span class="admin-tab__count">{{.Count}}</span></a>{{end}}
@@ -23,6 +24,6 @@
 </table>
 </div>
 {{else}}
-<p class="admin-help">{{t "No photos here. Publish some from your computer with"}} <code>graphorama push photo.jpg</code>.</p>
+{{if .Body.CanUpload}}<p class="admin-help">{{t "No photos here."}} <a class="admin-link" href="{{base}}/admin/upload">{{t "Upload photos"}}</a></p>{{else}}<p class="admin-help">{{t "No photos here. Publish some from your computer with"}} <code>graphorama push photo.jpg</code>.</p>{{end}}
 {{end}}
 {{end}}

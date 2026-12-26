@@ -36,7 +36,7 @@
 <legend>{{t "Products on offer"}}</legend>
 <input type="hidden" name="products_shown" value="1">
 {{if .Body.ForSale}}{{range .Body.Products}}<label class="admin-check"><input type="checkbox" name="products" value="{{.ID}}"{{if .Checked}} checked{{end}}> {{.Label}} <span class="admin-muted">· {{.Price}}{{if not .Active}} · {{t "withdrawn from sale"}}{{end}}</span></label>{{end}}
-{{else}}<p class="admin-muted">{{t "No print file for this photo. To put it on sale, publish it again with products from the command line:"}} <code>graphorama push</code></p>
+{{else}}<p class="admin-muted">{{t "No print file for this photo. To put it on sale, publish it again with products from the command line, or delete it and upload it again with products."}}</p>
 {{range .Body.Products}}{{if .Checked}}<input type="hidden" name="products" value="{{.ID}}">{{end}}{{end}}{{end}}
 </fieldset>{{end}}
 <label for="position">{{t "Rank"}} <span class="admin-muted">{{t "(manual order outside series; lower = higher up)"}}</span></label>

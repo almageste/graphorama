@@ -77,6 +77,38 @@ func PortfolioRepository(t *testing.T, newRepo func(t *testing.T) app.PortfolioR
 		}
 	})
 
+	t.Run("lists the portfolios, the oldest first", func(t *testing.T) {
+		repo := newRepo(t)
+		if list, err := repo.List(ctx); err != nil || len(list) != 0 {
+			t.Fatalf("empty instance: %+v, %v", list, err)
+		}
+		_ = repo.Create(ctx, newPortfolio(t, "recent", jan.AddDate(0, 5, 0), "recent.test"))
+		_ = repo.Create(ctx, newPortfolio(t, "old", jan))
+		list, err := repo.List(ctx)
+		if err != nil || len(list) != 2 || list[0].Slug != "old" || list[1].Slug != "recent" || !list[1].ServesHost("recent.test") {
+			t.Errorf("List = %+v, %v", list, err)
+		}
+	})
+
+	t.Run("deletes a portfolio", func(t *testing.T) {
+		repo := newRepo(t)
+		kept, deleted := newPortfolio(t, "kept", jan, "kept.test"), newPortfolio(t, "deleted", jan, "deleted.test")
+		for _, p := range []domain.Portfolio{kept, deleted} {
+			if err := repo.Create(ctx, p); err != nil {
+				t.Fatal(err)
+			}
+		}
+		if err := repo.Delete(ctx, deleted.ID); err != nil {
+			t.Fatal(err)
+		}
+		if list, _ := repo.List(ctx); len(list) != 1 || list[0].ID != kept.ID {
+			t.Errorf("after the deletion: %+v", list)
+		}
+		if err := repo.Delete(ctx, deleted.ID); !errors.Is(err, app.ErrPortfolioNotFound) {
+			t.Errorf("deleted twice: %v", err)
+		}
+	})
+
 	t.Run("saves the settings", func(t *testing.T) {
 		repo := newRepo(t)
 		p := newPortfolio(t, "settings", jan)
@@ -205,6 +237,28 @@ func fileStoreCommon(t *testing.T, newStore func(t *testing.T) app.FileStore) {
 		}
 		if _, err := s.GetFirstBytes(ctx, "../secret", 4); !errors.Is(err, app.ErrInvalidFileKey) {
 			t.Errorf("dangerous key accepted: %v", err)
+		}
+	})
+
+	t.Run("copies a file under another key", func(t *testing.T) {
+		s := newStore(t)
+		from, to := uniqueKey("uploads", ".jpg"), uniqueKey("tests", ".jpg")
+		if err := s.Copy(ctx, from, to); !errors.Is(err, app.ErrFileNotFound) {
+			t.Errorf("missing source: %v, want ErrFileNotFound", err)
+		}
+		_ = s.Put(ctx, from, []byte("first"), app.PutOptions{ContentType: "image/jpeg"})
+		if err := s.Copy(ctx, from, to); err != nil {
+			t.Fatal(err)
+		}
+		// Two independent files from then on.
+		_ = s.Put(ctx, from, []byte("second"), app.PutOptions{ContentType: "image/jpeg"})
+		if body, err := s.Get(ctx, to); err != nil || string(body) != "first" {
+			t.Errorf("copy = %q, %v", body, err)
+		}
+		for _, keys := range [][2]string{{"../secret", to}, {from, "../secret"}} {
+			if err := s.Copy(ctx, keys[0], keys[1]); !errors.Is(err, app.ErrInvalidFileKey) {
+				t.Errorf("Copy(%q, %q): %v", keys[0], keys[1], err)
+			}
 		}
 	})
 

@@ -2,13 +2,18 @@ package web
 
 import (
 	"context"
+	"io/fs"
 	"net/http"
+	"os"
+	"path/filepath"
 	"regexp"
 	"strings"
 	"testing"
 	"time"
 
+	"github.com/almageste/graphorama/internal/app/memory"
 	"github.com/almageste/graphorama/internal/domain"
+	"github.com/almageste/graphorama/themes"
 )
 
 // seedGallery publishes a small gallery: a series of three photos, a photo outside any series, a
@@ -89,7 +94,7 @@ func TestSeriesPage(t *testing.T) {
 	f := galleryFixture(t)
 	w := get(f.handler, "localhost", "/series/alpes")
 	body := w.Body.String()
-	if w.Code != http.StatusOK || !strings.Contains(body, `<h1 class="display">Alpes</h1>`) || !strings.Contains(body, "Série I · 2025–2026") || !strings.Contains(body, "<title>Alpes · Photos d&#39;Alex</title>") {
+	if w.Code != http.StatusOK || !strings.Contains(body, `<h1 class="display display--series">Alpes</h1>`) || !strings.Contains(body, "Série I · 2025–2026") || !strings.Contains(body, "<title>Alpes · Photos d&#39;Alex</title>") {
 		t.Fatalf("code %d :\n%s", w.Code, body)
 	}
 	order := regexp.MustCompile(`href="/photos/([a-z]+)"`).FindAllStringSubmatch(body, -1)
@@ -237,6 +242,87 @@ func TestThemeFilesServed(t *testing.T) {
 	}
 	if body := get(f.handler, "localhost", "/").Body.String(); strings.Index(body, "tokens.css") > strings.Index(body, "style.css") {
 		t.Error("tokens.css must be loaded before style.css")
+	}
+}
+
+var styleSheetLink = regexp.MustCompile(`[^"]*/style\.css`)
+
+// P-02: the address of the theme files changes with their content. A browser that kept tokens.css of
+// the previous release would otherwise combine it with the new style.css: page without margins or
+// colors, menu without background.
+func TestThemeFilesVersioned(t *testing.T) {
+	page := func(theme fs.FS, cache string) (http.Handler, string) {
+		t.Helper()
+		f := newFixtureWith(t, func(o *Options, _ memory.Gallery) { o.Theme, o.ThemeCache = theme, cache }, portfolio(t, "p1", "alex", "Alex"))
+		return f.handler, get(f.handler, "localhost", "/").Body.String()
+	}
+	folder := func(body string) string { return strings.TrimSuffix(styleSheetLink.FindString(body), "/style.css") }
+
+	h, body := page(themes.Default(), "")
+	current := folder(body)
+	if !regexp.MustCompile(`^/theme/v-[0-9a-f]{12}$`).MatchString(current) {
+		t.Fatalf("folder of the static files: %q", current)
+	}
+	for _, link := range regexp.MustCompile(`(?:href|src)="(/theme/[^"]*)"`).FindAllStringSubmatch(body, -1) {
+		if !strings.HasPrefix(link[1], current+"/") {
+			t.Errorf("%s: address without the version", link[1])
+		}
+	}
+	for path, want := range map[string]string{
+		current + "/tokens.css":                   "public, max-age=31536000, immutable",
+		current + "/fonts/instrument-serif.woff2": "public, max-age=31536000, immutable",
+		"/theme/v-000000000000/tokens.css":        "no-store", // page of another release
+		"/theme/tokens.css":                       "public, max-age=3600",
+	} {
+		if w := get(h, "localhost", path); w.Code != http.StatusOK || w.Header().Get("Cache-Control") != want {
+			t.Errorf("%s: code %d, cache %q, want %q", path, w.Code, w.Header().Get("Cache-Control"), want)
+		}
+	}
+	for _, path := range []string{current + "/absent.css", current + "/.env", current + "/", current + "/v-000000000000/tokens.css"} {
+		if w := get(h, "localhost", path); w.Code != http.StatusNotFound || strings.Contains(w.Header().Get("Cache-Control"), "immutable") {
+			t.Errorf("%s: code %d, cache %q", path, w.Code, w.Header().Get("Cache-Control"))
+		}
+	}
+
+	// Only tokens.css changes: the address of style.css changes too.
+	dir := t.TempDir()
+	if err := os.MkdirAll(filepath.Join(dir, "static"), 0o755); err != nil {
+		t.Fatal(err)
+	}
+	if err := os.WriteFile(filepath.Join(dir, "static", "tokens.css"), []byte(":root {}"), 0o644); err != nil {
+		t.Fatal(err)
+	}
+	custom, err := themes.Overlay(dir, themes.Default())
+	if err != nil {
+		t.Fatal(err)
+	}
+	if _, body := page(custom, ""); folder(body) == current || !strings.HasPrefix(folder(body), "/theme/v-") {
+		t.Errorf("same address after a change: %q", folder(body))
+	}
+	// Theme read from disk on each request: no version, the browser revalidates.
+	h, body = page(custom, "no-cache")
+	if folder(body) != "/theme" {
+		t.Errorf("theme on disk: folder %q", folder(body))
+	}
+	if w := get(h, "localhost", "/theme/style.css"); w.Header().Get("Cache-Control") != "no-cache" {
+		t.Errorf("theme on disk: cache %q", w.Header().Get("Cache-Control"))
+	}
+}
+
+// F-01: a site without a published series has no “Series” entry, which would lead to a missing page.
+func TestSeriesMenu(t *testing.T) {
+	const link = `href="/series"`
+	empty := newFixture(t, portfolio(t, "p1", "alex", "Alex"))
+	for _, path := range []string{"/", "/photos", "/absent"} {
+		if strings.Contains(get(empty.handler, "localhost", path).Body.String(), link) {
+			t.Errorf("%s: link to the series of an empty site", path)
+		}
+	}
+	full := galleryFixture(t)
+	for _, path := range []string{"/", "/photos", "/photos/lac", "/absent"} {
+		if n := strings.Count(get(full.handler, "localhost", path).Body.String(), link); n != 2 {
+			t.Errorf("%s: %d links to the series, want 2 (menu and phone menu)", path, n)
+		}
 	}
 }
 

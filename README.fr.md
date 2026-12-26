@@ -23,14 +23,30 @@
 - une apparence modifiable sans toucher au code : couleurs, polices et espacements sont des variables CSS, à surcharger dans un dossier de thème ;
 - des pages « À propos » et « Contact », des aperçus de partage pour les réseaux sociaux, un flux Atom et un sitemap ;
 - une commande `graphorama` pour publier depuis votre ordinateur : tailles web, filigrane, suppression des métadonnées et des coordonnées GPS, publication immédiate, archivage des originaux ([mode d'emploi](docs/fr/cli.md)) ;
+- l'envoi d'un lot de photos directement depuis l'administration, sans outil à installer : le navigateur prépare les images et les originaux restent sur l'ordinateur ;
 - des tags suggérés par IA à l'envoi (un service en ligne, ou un modèle local avec Ollama), qui reprennent votre vocabulaire et ne sont publiés qu'après votre validation ;
 - une photo peut figurer dans plusieurs séries ;
-- une administration dans le navigateur, protégée par mot de passe et code à usage unique ([comptes et sécurité](docs/fr/admin.md)) : photos, tags, séries, formats et prix, commandes, réglages, apparence (couleurs, polices, CSS), validation des tags suggérés ;
+- une administration dans le navigateur, protégée par mot de passe et code à usage unique ([comptes et sécurité](docs/fr/admin.md)) : photos, tags, séries, formats et prix, commandes, réglages, un éditeur visuel de l'apparence avec aperçu en direct, validation des tags suggérés ;
 - la vente de tirages par carte bancaire avec Stripe, avec un panier sans compte : la commande est enregistrée au paiement, le photographe et l'acheteur reçoivent un e-mail ([vendre des tirages](docs/fr/sales.md)) ;
 - 20 photos de démonstration pour essayer sans rien publier ;
 - un serveur qui démarre avec une base PostgreSQL et un stockage sur disque ou compatible S3 ;
-- une galerie à la racine d'un domaine ou dans un sous-dossier d'un site existant (`https://exemple.fr/galerie`) ;
+- une galerie à la racine d'un domaine ou [dans un sous-dossier d'un site existant](docs/fr/proxy.md) (`https://exemple.fr/galerie`), derrière Caddy ou nginx ;
+- une installation sur un serveur en une commande : base de données, HTTPS automatique, sauvegarde chaque nuit et mises à jour comprises ;
+- [plusieurs sites sur une même installation](docs/fr/portfolios.md), chacun avec son domaine et ses comptes ;
+- un site de documentation, en français et en anglais, avec un guide pour [installer une galerie](docs/fr/install.md) sans programmer ;
 - une image Docker et un environnement local en une commande.
+
+## Installer sur un serveur
+
+Disponible avec la première version publiée. Sur un serveur Debian ou Ubuntu vers lequel pointe déjà votre nom de domaine :
+
+```sh
+curl -fsSL https://graphorama.app/install.sh | sudo bash
+```
+
+La commande (en anglais) demande le nom de domaine, le nom du site, votre adresse e-mail et la langue, puis affiche votre mot de passe et un QR code pour les codes de connexion. Relancez-la pour mettre à jour. `sudo graphorama-server help` liste les commandes : sauvegarde, restauration, mise à jour, comptes.
+
+Le [guide d'installation](docs/fr/install.md) avance pas à pas, de la location du serveur aux premières photos. Ensuite : [mises à jour et sauvegardes](docs/fr/maintain.md), [un serveur qui porte déjà un site](docs/fr/proxy.md).
 
 ## Essayer en local
 
@@ -68,7 +84,7 @@ internal/adapters/     postgres, s3store, localfs, system…
 internal/web/          routes HTTP
 internal/config/       lecture et validation de la configuration
 internal/demo/         photos de démonstration
-docs/                  documentation, en français et en anglais
+docs/                  documentation, en français et en anglais ; site/ en fait graphorama.app
 themes/default/        gabarits, jetons CSS, styles et traductions du thème par défaut
 ```
 

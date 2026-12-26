@@ -35,7 +35,7 @@ func TestContracts(t *testing.T) {
 			sessions := memory.NewAdminSessionRepository()
 			users := memory.NewUserRepository()
 			users.Sessions = sessions
-			return contracttest.AccountRepos{Portfolios: &memory.PortfolioRepository{}, Users: users, Sessions: sessions, Throttle: memory.NewLoginThrottle()}
+			return contracttest.AccountRepos{Portfolios: &memory.PortfolioRepository{}, Users: users, Sessions: sessions, Throttle: memory.NewLoginThrottle(), Tokens: memory.NewAPITokenRepository()}
 		})
 	})
 	t.Run("PasswordHasher", func(t *testing.T) { contracttest.PasswordHasher(t, memory.PasswordHasher{}) })
@@ -92,6 +92,20 @@ func TestTagSuggesterContract(t *testing.T) {
 	})
 }
 
+func TestAppearancesContract(t *testing.T) {
+	contracttest.Appearances(t, func(*testing.T) (app.PortfolioRepository, app.AppearanceRepository) {
+		portfolios := &memory.PortfolioRepository{}
+		return portfolios, &memory.AppearanceRepository{Portfolios: portfolios}
+	})
+}
+
+func TestLogosContract(t *testing.T) {
+	contracttest.Logos(t, func(*testing.T) (app.PortfolioRepository, app.LogoRepository) {
+		portfolios := &memory.PortfolioRepository{}
+		return portfolios, &memory.LogoRepository{Portfolios: portfolios}
+	})
+}
+
 func TestTaxonomyContract(t *testing.T) {
 	contracttest.Taxonomy(t, func(*testing.T) contracttest.GalleryRepos {
 		g := memory.NewGallery()
@@ -132,6 +146,10 @@ func TestPaymentProviderContract(t *testing.T) {
 		p := &memory.PaymentProvider{}
 		return p, paymentSim{p}
 	})
+}
+
+func TestSecretBoxContract(t *testing.T) {
+	contracttest.SecretBox(t, &memory.SecretBox{Off: true}, func(*testing.T) app.SecretBox { return &memory.SecretBox{} })
 }
 
 type mailBox struct{ m *memory.Mailer }

@@ -1,47 +1,147 @@
 {{define "content"}}
-<div class="admin-head">
-<h1 class="admin-title">{{t "Appearance"}}</h1>
-<p class="admin-head__aside"><a class="admin-link" href="{{base}}/" target="_blank" rel="noopener">{{t "View the site"}}</a></p>
-</div>
-{{if .Body.Removed}}
-<section class="admin-card admin-card--warning" aria-labelledby="removed-title">
-<h2 class="admin-subtitle" id="removed-title">{{t "Removed from the custom CSS"}}</h2>
-<p class="admin-help">{{t "For the safety of the site, CSS cannot load anything from elsewhere or run code. The rest is saved as shown below."}}</p>
-<ul class="admin-list">{{range .Body.Removed}}<li>{{.}}</li>{{end}}</ul>
-</section>
-{{end}}
-<form class="admin-form admin-form--wide admin-appearance" method="post" action="{{base}}/admin/appearance">
+{{$b := .Body}}
+<form id="appearance" class="editor" method="post" action="{{base}}/admin/appearance" data-confirm="{{t "The connection was lost: your last change is not saved."}}">
 <input type="hidden" name="csrf" value="{{.CSRF}}">
-{{if gt (len .Body.Themes) 1}}<label for="theme">{{t "Theme"}}</label>
-<select id="theme" name="theme">{{range .Body.Themes}}<option value="{{.Value}}"{{if .Selected}} selected{{end}}>{{.Label}}</option>{{end}}</select>
-<p class="admin-help">{{t "Changing the theme resets colors and fonts to those of the new theme on saving."}}</p>{{else}}{{range .Body.Themes}}<input type="hidden" name="theme" value="{{.Value}}">{{end}}{{end}}
-<fieldset class="admin-fieldset">
-<legend>{{t "Galleries"}}</legend>
-{{range .Body.Gallery}}<label class="admin-check"><input type="radio" name="gallery_layout" value="{{.Value}}"{{if .Selected}} checked{{end}}> {{.Label}}</label>{{end}}
-</fieldset>
-<fieldset class="admin-fieldset">
-<legend>{{t "Photo page"}}</legend>
-{{range .Body.Photo}}<label class="admin-check"><input type="radio" name="photo_layout" value="{{.Value}}"{{if .Selected}} checked{{end}}> {{.Label}}</label>{{end}}
-</fieldset>
-{{if .Body.Colors}}<fieldset class="admin-fieldset">
-<legend>{{t "Colors"}}</legend>
-{{range .Body.Colors}}<div class="admin-color">
-<input id="{{.ID}}" name="{{.Token}}" type="color" value="{{.Value}}">
-<label for="{{.ID}}">{{.Label}} <span class="admin-muted">{{.Value}}{{if ne .Value .Default}} · {{t "default %s" .Default}}{{end}}</span></label>
+<input type="hidden" name="style" value="{{$b.Style}}">
+<button class="visually-hidden" type="submit" name="action" value="save" tabindex="-1">{{t "Save the draft"}}</button>
+<div class="editor__head">
+<div><h1 class="admin-title">{{t "Appearance"}}</h1><p id="editor-status" class="editor__status" role="status">{{$b.Status}}</p></div>
+<div class="editor__actions">
+<button id="editor-undo" class="btn btn--secondary editor__icon" type="button" hidden disabled aria-label="{{t "Undo the last change"}}" title="{{t "Undo the last change"}}"><svg aria-hidden="true" width="18" height="18" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.5" stroke-linecap="round" stroke-linejoin="round"><path d="M9 7L4 12l5 5M4 12h11a5 5 0 0 1 0 10h-2"/></svg></button>
+<button id="editor-compare" class="btn btn--secondary" type="button" hidden{{if not $b.Changed}} disabled{{end}} aria-pressed="false" data-live="{{t "See the site online"}}" data-draft="{{t "See my changes"}}">{{t "See the site online"}}</button>
+<button id="editor-publish" class="btn" type="submit" name="action" value="confirm"{{if or (not $b.Changed) (not $b.Readable)}} disabled{{end}}>{{t "Publish"}}</button>
+</div>
+</div>
+<div id="editor-confirm" class="admin-card editor__confirm" role="alertdialog" aria-labelledby="confirm-title"{{if not $b.Confirm}} hidden{{end}}>
+<p><strong id="confirm-title">{{t "Put these changes online?"}}</strong><br>{{t "Changed:"}} <span id="editor-changes">{{$b.ChangedList}}</span>. {{t "You will be able to go back to the previous version."}}</p>
+<div class="editor__actions"><a id="editor-cancel" class="btn btn--secondary" href="{{base}}/admin/appearance">{{t "Not yet"}}</a><button class="btn" type="submit" name="action" value="publish">{{t "Put online"}}</button></div>
+</div>
+{{if $b.JustPublished}}<div class="editor__done" role="status"><span>{{t "It is online. Your visitors will see it within a minute."}}</span><button type="submit" name="action" value="rollback">{{t "Go back to the previous version"}}</button></div>{{end}}
+{{if $b.JustRolledBack}}<div class="editor__done" role="status"><span>{{t "The previous version is back online."}}{{if $b.Changed}} {{t "The changes you had not published are still here."}}{{end}}</span></div>{{end}}
+<p id="editor-error" class="admin-error" role="alert" hidden></p>
+<p id="editor-logo-lost" class="admin-error" role="status"{{if not $b.LogoLost}} hidden{{end}}>{{t "Your logo can hardly be seen on this background. Choose a lighter or darker version of the logo, or another style."}}</p>
+<div class="editor__columns">
+<div class="editor__panel">
+{{if or $b.Styles (gt (len $b.Themes) 1)}}<details class="editor__section" name="editor" id="section-style" open>
+<summary><h2>{{t "Style"}}</h2><span data-summary="style">{{index $b.Summaries "style"}}</span></summary>
+<div class="editor__body">
+{{if gt (len $b.Themes) 1}}<div class="admin-form"><label for="theme">{{t "Theme"}}</label>
+<select id="theme" name="theme">{{range $b.Themes}}<option value="{{.Value}}"{{if .Selected}} selected{{end}}>{{.Label}}</option>{{end}}</select>
+<p class="admin-help">{{t "Changing the theme resets colors and fonts to those of the new theme."}}</p><noscript><button class="btn btn--secondary" type="submit">{{t "Change the theme"}}</button></noscript></div>{{end}}
+{{if $b.Styles}}<p class="admin-help">{{t "A style sets the colors, the fonts and the layouts at once. Your texts, your logo and your photos do not change."}}</p>
+<div class="editor__cards">{{range $b.Styles}}
+<button class="choice" type="submit" name="apply" value="style:{{.Key}}" aria-pressed="{{.Selected}}"><span class="look look-{{.Key}}"><span class="look__title">{{t "Horizon"}}</span><span class="look__text"><span class="look__dot"></span>{{t "Series, January"}}</span></span><span class="choice__name">{{.Label}}</span></button>{{end}}
 </div>{{end}}
-<p class="admin-help">{{t "Text must stay readable on the background: too low a contrast is refused."}}</p>
-</fieldset>{{end}}
-{{if .Body.Fonts}}<fieldset class="admin-fieldset">
-<legend>{{t "Fonts"}}</legend>
-{{range .Body.Fonts}}<label for="{{.ID}}">{{.Label}}</label>
-<select id="{{.ID}}" name="{{.Token}}">{{range .Options}}<option value="{{.Value}}"{{if .Selected}} selected{{end}}>{{.Label}}</option>{{end}}</select>{{end}}
-</fieldset>{{end}}
-<fieldset class="admin-fieldset">
-<legend>{{t "Custom CSS"}}</legend>
-<label for="custom_css">{{t "Added after the theme"}} <span class="admin-muted">{{t "(optional, %d characters at most, not counting spaces and line breaks)" .Body.MaxCustomCSS}}</span></label>
-<textarea id="custom_css" name="custom_css" class="admin-code" rows="12" spellcheck="false" autocapitalize="off" placeholder=".site-header { letter-spacing: .02em; }">{{.Body.CustomCSS}}</textarea>
-<p class="admin-help">{{t "Theme variables can be overridden here too, for example :root { %s: #eeece6; }. @import rules, url() pointing to other sites and anything that is not CSS are removed on saving." "--color-band"}}</p>
+</div></details>{{end}}
+{{if $b.Colors}}<details class="editor__section" name="editor" id="section-colors">
+<summary><h2>{{t "Colors"}}</h2><span data-summary="colors">{{index $b.Summaries "colors"}}</span></summary>
+<div class="editor__body">
+{{range $c := $b.Colors}}<div class="editor__color">
+<label for="{{.ID}}">{{.Label}} <span class="admin-muted">{{.Hint}}</span></label>
+<div class="editor__swatches"><input id="{{.ID}}" name="{{.Token}}" type="color" value="{{.Value}}">
+{{range .Swatches}}<button class="swatch" type="submit" name="apply" value="color:{{$c.Token}}:{{.Value}}" aria-pressed="{{.Selected}}" aria-label="{{$c.Label}}, {{.Label}}" title="{{.Label}}"><span class="{{.Class}}"></span></button>{{end}}</div>
+</div>{{end}}
+<div id="editor-readable" class="editor__verdict" role="status"{{if not $b.Readable}} hidden{{end}}><strong>✓ <span id="editor-verdict">{{$b.Verdict}}</span></strong><br>{{t "The text reads well on this background, even in full sunlight or with tired eyes."}}</div>
+<div id="editor-unreadable" class="editor__verdict editor__verdict--bad" role="alert"{{if $b.Readable}} hidden{{end}}><p><strong>{{t "Text hard to read"}}</strong><br>{{t "The text and the background are too close. Some of your visitors could not read the site. It can be published once this is corrected."}}</p>
+<button class="btn" type="submit" name="apply" value="fix">{{t "Correct it for me"}}</button></div>
+</div></details>{{end}}
+{{if $b.Fonts}}<details class="editor__section" name="editor" id="section-fonts">
+<summary><h2>{{t "Fonts"}}</h2><span data-summary="fonts">{{index $b.Summaries "fonts"}}</span></summary>
+<div class="editor__body">
+{{if $b.Pairs}}<p class="admin-help">{{t "Each example shows a series title, a photo title, then a text. The site name takes the font of the series titles, and can be set apart below."}}</p>
+<div class="editor__pairs">{{range $b.Pairs}}
+<button class="choice pair pair-{{.Key}}" type="submit" name="apply" value="pair:{{.Key}}" aria-pressed="{{.Selected}}"><span class="pair__sample"><span class="pair__series">{{t "Winter coast"}}</span><span class="pair__photo">{{t "The pier"}}</span><span class="pair__text">{{t "Long exposure, January 2026."}}</span></span><span class="pair__name">{{.Label}}</span></button>{{end}}
+</div>{{end}}
+<details class="editor__more"{{if not $b.Pairs}} open{{end}}><summary>{{t "Set each title separately"}}</summary>
+{{range $b.Fonts}}<div class="editor__font admin-form" role="group" aria-label="{{.Label}}">
+<label for="{{.ID}}">{{.Label}}</label>
+<select id="{{.ID}}" name="{{.Token}}">{{range .Options}}<option value="{{.Value}}"{{if .Selected}} selected{{end}}>{{.Label}}</option>{{end}}</select>
+{{if .Variants}}<div class="editor__variants">{{range .Variants}}<label class="toggle {{.Class}}"><input type="checkbox" name="{{.Name}}" value="{{.Value}}"{{if .On}} checked{{end}}><span>{{.Label}}</span></label>{{end}}</div>{{end}}
+<p class="admin-help" id="{{.NoteID}}" role="status">{{.Note}}</p>
+</div>{{end}}
+</details>
+</div></details>{{end}}
+<details class="editor__section" name="editor" id="section-logo">
+<summary><h2>{{t "Logo and name"}}</h2><span data-summary="logo">{{index $b.Summaries "logo"}}</span></summary>
+<div class="editor__body">
+<fieldset class="segments segments--wide"><legend class="visually-hidden">{{t "Top of the site"}}</legend>
+<label class="segment"><input class="visually-hidden" type="radio" name="header" value=""{{if not $b.HeaderLogo}} checked{{end}}>{{t "Written name"}}</label>
+<label class="segment"><input class="visually-hidden" type="radio" name="header" value="logo"{{if $b.HeaderLogo}} checked{{end}}>{{t "Logo"}}</label></fieldset>
+<div class="editor__logo">
+<input type="hidden" name="logo" value="{{$b.Logo}}">
+<img id="editor-logo" src="{{$b.LogoURL}}" alt="{{t "Logo"}}"{{if not $b.Logo}} hidden{{end}}>
+<label class="editor__file"><span class="editor__file-link">{{t "Choose a picture"}}</span><span class="admin-help">{{t "PNG or JPEG. A transparent background looks better."}}</span><input class="visually-hidden" id="logo-file" type="file" name="file" form="logo-form" accept="image/png,image/jpeg"></label>
+<noscript><button class="btn btn--secondary btn--small" type="submit" form="logo-form">{{t "Send the picture"}}</button></noscript>
+<fieldset class="segments segments--wide"><legend class="visually-hidden">{{t "Size of the logo"}}</legend>
+{{range $b.LogoSizes}}<label class="segment"><input class="visually-hidden" type="radio" name="logo_size" value="{{.Value}}"{{if .Selected}} checked{{end}}>{{.Label}}</label>{{end}}</fieldset>
+</div>
+<div class="admin-form"><label for="site-name">{{t "Site name"}}</label><input id="site-name" name="name" maxlength="80" autocomplete="off" value="{{$b.Name}}"></div>
+<div class="admin-form"><label for="site-subtitle">{{t "Subtitle"}} <span class="admin-muted">{{t "(optional)"}}</span></label><input id="site-subtitle" name="subtitle" maxlength="37" autocomplete="off" value="{{$b.Subtitle}}"></div>
+<p class="admin-help">{{t "With a logo, the name is still used in the browser tab and by search engines."}}</p>
+</div></details>
+<details class="editor__section" name="editor" id="section-icon">
+<summary><h2>{{t "Site icon"}}</h2><span data-summary="icon">{{index $b.Summaries "icon"}}</span></summary>
+<div class="editor__body">
+<input type="hidden" name="icon" value="{{$b.Icon}}">
+<div class="editor__icon"><span class="editor__tab"><img data-icon src="{{$b.IconURL}}" alt="" width="16" height="16"><span>{{t "Browser tab"}}</span></span>
+<img class="editor__app" data-icon src="{{$b.IconURL}}" alt="{{t "Site icon"}}" width="60" height="60"></div>
+<label class="editor__file"><span class="editor__file-link">{{t "Choose a picture"}}</span><span class="admin-help">{{t "Square PNG or JPEG, 192 pixels wide or more. A simple shape stays readable in a tab."}}</span><input class="visually-hidden" id="icon-file" type="file" name="file" form="icon-form" accept="image/png,image/jpeg"></label>
+<noscript><button class="btn btn--secondary btn--small" type="submit" form="icon-form">{{t "Send the picture"}}</button></noscript>
+<button class="btn btn--secondary btn--small editor__reset" id="icon-remove" type="submit" name="apply" value="icon:none"{{if not $b.Icon}} hidden{{end}}>{{t "Go back to the icon of the theme"}}</button>
+<p class="admin-help">{{t "Shown in the browser tab, in the bookmarks and on the home screen of a phone, for the site and its administration."}}</p>
+</div></details>
+<details class="editor__section" name="editor" id="section-texts">
+<summary><h2>{{t "Home page texts"}}</h2><span data-summary="texts">{{index $b.Summaries "texts"}}</span></summary>
+<div class="editor__body">
+<div class="admin-form"><label for="tagline">{{t "Tagline"}}</label><textarea id="tagline" name="tagline" rows="3" maxlength="200">{{$b.Tagline}}</textarea>
+<p class="admin-help">{{t "One or two sentences, in large type below the photo."}}</p></div>
+<div class="admin-form"><label for="intro">{{t "Presentation"}} <span class="admin-muted">{{t "(optional)"}}</span></label><textarea id="intro" name="intro" rows="4" maxlength="600" placeholder="{{$b.IntroHint}}">{{$b.Intro}}</textarea></div>
+<p class="admin-help">{{t "The featured photos are chosen in"}} <a class="link" href="{{base}}/admin/photos">{{t "Photos"}}</a>.</p>
+</div></details>
+<details class="editor__section" name="editor" id="section-pages">
+<summary><h2>{{t "Layouts"}}</h2><span data-summary="pages">{{index $b.Summaries "pages"}}</span></summary>
+<div class="editor__body">
+<fieldset class="editor__layouts" data-page="series"><legend>{{t "Page of a series"}}</legend>
+{{range $b.Gallery}}<label class="choice"><input class="visually-hidden" type="radio" name="gallery_layout" value="{{.Value}}"{{if .Selected}} checked{{end}}><span class="layout layout--{{.Value}}" aria-hidden="true"><span><i></i><i></i></span><span><i></i><i></i></span><span><i></i><i></i></span></span><span class="choice__name">{{.Label}}</span></label>{{end}}
 </fieldset>
-<div class="admin-actions"><button class="btn" type="submit">{{t "Save"}}</button></div>
+<fieldset class="editor__layouts" data-page="photo"><legend>{{t "Page of a photo"}}</legend>
+{{range $b.Photo}}<label class="choice"><input class="visually-hidden" type="radio" name="photo_layout" value="{{.Value}}"{{if .Selected}} checked{{end}}><span class="layout layout--{{.Value}}" aria-hidden="true"><i></i><span><i></i><i></i></span></span><span class="choice__name">{{.Label}}</span></label>{{end}}
+</fieldset>
+</div></details>
+<details class="editor__section" name="editor" id="section-advanced"{{if $b.Removed}} open{{end}}>
+<summary><h2>{{t "Advanced"}}</h2><span data-summary="advanced">{{index $b.Summaries "advanced"}}</span></summary>
+<div class="editor__body">
+<p class="admin-help">{{t "For people at ease with code. Nothing here is needed to customize the site."}}</p>
+<div class="admin-form"><label for="custom_css">{{t "Custom CSS"}}</label>
+<textarea id="custom_css" name="custom_css" class="admin-code" rows="8" spellcheck="false" autocapitalize="off" placeholder=".site-header { letter-spacing: .02em; }">{{$b.CustomCSS}}</textarea>
+<p class="admin-help">{{t "Added after the chosen style, %d characters at most. Anything that would load content from another site is removed." $b.MaxCustomCSS}}</p>
+<div id="editor-removed" class="editor__verdict editor__verdict--bad" role="status"{{if not $b.Removed}} hidden{{end}}><strong>{{t "Removed from the custom CSS"}}</strong><ul>{{range $b.Removed}}<li>{{.}}</li>{{end}}</ul></div></div>
+<div class="editor__versions">
+<p class="admin-help">{{t "Keep this look in a file, or share it: style, colors, fonts, layouts and CSS, without your texts, your logo or your icon."}}</p>
+<a class="btn btn--secondary btn--small" href="{{base}}/admin/appearance/export" download>{{t "Save this look"}}</a>
+<label class="btn btn--secondary btn--small">{{t "Load a look"}}<input class="visually-hidden" id="look-file" type="file" name="file" form="look-form" accept=".zip,application/zip"></label>
+<noscript><button class="btn btn--secondary btn--small" type="submit" form="look-form">{{t "Send the file"}}</button></noscript>
+</div>
+<div class="editor__versions">
+<button id="editor-discard" class="btn btn--secondary btn--small" type="submit" name="action" value="discard"{{if not $b.Changed}} disabled{{end}}>{{t "Forget my changes"}}</button>
+{{if $b.HasPrevious}}<button class="btn btn--secondary btn--small" type="submit" name="action" value="rollback">{{t "Go back to the previous version"}}</button>{{end}}
+</div>
+</div></details>
+</div>
+<div class="editor__preview">
+<div class="editor__tools">
+<div class="segments" role="group" aria-label="{{t "Page shown"}}"><a class="segment is-on" href="{{base}}/admin/preview/home" target="preview" data-page="home">{{t "Home"}}</a>{{if $b.PreviewSeries}}<a class="segment" href="{{base}}/admin/preview/series" target="preview" data-page="series">{{t "Series page"}}</a>{{end}}{{if $b.PreviewPhoto}}<a class="segment" href="{{base}}/admin/preview/photo" target="preview" data-page="photo">{{t "Photo"}}</a>{{end}}</div>
+<div class="segments" role="group" aria-label="{{t "Screen size"}}" id="editor-devices" hidden>
+<button class="segment" type="button" data-device="computer" aria-label="{{t "Computer"}}"><svg aria-hidden="true" width="18" height="18" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.5" stroke-linecap="round" stroke-linejoin="round"><path d="M3 5h18v11H3zM8 20h8M12 16v4"/></svg><span>{{t "Computer"}}</span></button>
+<button class="segment" type="button" data-device="phone" aria-label="{{t "Phone"}}"><svg aria-hidden="true" width="18" height="18" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.5" stroke-linecap="round" stroke-linejoin="round"><path d="M7 3h10v18H7zM11 18h2"/></svg><span>{{t "Phone"}}</span></button></div>
+</div>
+<div class="editor__stage"><div class="editor__frame" id="editor-frame" data-device="computer"><iframe name="preview" src="{{base}}/admin/preview/home" title="{{t "Preview of the site"}}"></iframe></div></div>
+<p id="editor-caption" class="admin-help editor__caption" data-draft="{{t "Click the name, the texts or the photos in the preview to set them."}}" data-live="{{t "You are looking at the site as it is online."}}"></p>
+</div>
+</div>
 </form>
+<form id="logo-form" method="post" action="{{base}}/admin/appearance/logo" enctype="multipart/form-data"><input type="hidden" name="csrf" value="{{.CSRF}}"></form>
+<form id="icon-form" method="post" action="{{base}}/admin/appearance/icon" enctype="multipart/form-data"><input type="hidden" name="csrf" value="{{.CSRF}}"></form>
+<form id="look-form" method="post" action="{{base}}/admin/appearance/import" enctype="multipart/form-data"><input type="hidden" name="csrf" value="{{.CSRF}}"></form>
+<script src="{{static}}/admin-appearance.js" defer></script>
 {{end}}

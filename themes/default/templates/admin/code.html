@@ -6,5 +6,6 @@
 <input id="code" name="code" inputmode="numeric" autocomplete="one-time-code" pattern="[0-9 ]{6,7}" maxlength="7" required autofocus>
 <button class="btn" type="submit">{{t "Sign in"}}</button>
 </form>
+<p class="admin-help">{{t "Lost your phone? The person who runs the server can give you a rescue code: type it here instead."}}</p>
 <p class="admin-help"><a class="admin-link" href="{{base}}/admin/login">{{t "Start over"}}</a></p>
 {{end}}

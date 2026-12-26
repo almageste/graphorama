@@ -23,7 +23,9 @@ import (
 	"github.com/almageste/graphorama/internal/adapters/localfs"
 	"github.com/almageste/graphorama/internal/adapters/logmail"
 	"github.com/almageste/graphorama/internal/adapters/markdown"
+	"github.com/almageste/graphorama/internal/adapters/openai"
 	"github.com/almageste/graphorama/internal/adapters/postgres"
+	"github.com/almageste/graphorama/internal/adapters/qrcode"
 	"github.com/almageste/graphorama/internal/adapters/s3store"
 	"github.com/almageste/graphorama/internal/adapters/smtp"
 	"github.com/almageste/graphorama/internal/adapters/stripe"
@@ -35,24 +37,43 @@ import (
 	"github.com/almageste/graphorama/themes"
 )
 
+// version is the number of the release, set when the image is built.
+var version = "dev"
+
 func main() {
+	showVersion := flag.Bool("version", false, "show the version and exit")
 	healthcheck := flag.Bool("healthcheck", false, "query /healthz on the local server and exit with 0 if it answers 200 (for the Docker HEALTHCHECK)")
 	flag.Usage = func() {
 		fmt.Fprintln(flag.CommandLine.Output(), `Usage:
   graphorama-server                 start the server
   graphorama-server -healthcheck    check the local server (Docker HEALTHCHECK)
+  graphorama-server init -name <site name> -email <address> [-language en|fr] [-hostname <domain>]
+                                    prepare a new instance: first site and first account (secrets shown once)
+  graphorama-server portfolio create -name <site name> -hostname <domain> -email <address> [-language en|fr] [-slug <identifier>]
+                                    add a site to this instance, with its domain name and its account
+  graphorama-server portfolio domain <slug> <domain> [<other domain>...]
+                                    replace the domain names of a site
+  graphorama-server portfolio list
   graphorama-server token create [-portfolio <slug>] <label>
                                     create an API token for the CLI (shown only once)
   graphorama-server token list [-portfolio <slug>]
   graphorama-server token revoke [-portfolio <slug>] <id>
   graphorama-server user create [-portfolio <slug>] [-role portfolio_admin|instance_admin] [-password-stdin] <email>
                                     create a web admin account (password and TOTP code shown once)
+  graphorama-server user unlock [-new-password] <email>
   graphorama-server user reset <email>
                                     new password and new TOTP code (lost phone…)
   graphorama-server user list [-portfolio <slug>]
-  graphorama-server user delete <email>`)
+  graphorama-server user revoke [-portfolio <slug>] <email>
+                                    withdraw the access to one portfolio, the account stays
+  graphorama-server user delete <email>
+                                    delete the account from the whole instance`)
 	}
 	flag.Parse()
+	if *showVersion {
+		fmt.Println("graphorama-server", version)
+		return
+	}
 	if *healthcheck {
 		os.Exit(runHealthcheck())
 	}
@@ -61,11 +82,18 @@ func main() {
 	ctx, stop := signal.NotifyContext(context.Background(), os.Interrupt, syscall.SIGTERM)
 	defer stop()
 	lookup, err := config.WithDotEnv(os.LookupEnv, ".env")
-	if err == nil && (flag.Arg(0) == "token" || flag.Arg(0) == "user") {
-		if flag.Arg(0) == "token" {
-			err = runToken(ctx, lookup, flag.Args()[1:])
-		} else {
-			err = runUser(ctx, lookup, flag.Args()[1:], os.Stdin, os.Stdout)
+	if err == nil && flag.NArg() > 0 {
+		switch args := flag.Args()[1:]; flag.Arg(0) {
+		case "init":
+			err = runInit(ctx, lookup, args, os.Stdout)
+		case "token":
+			err = runToken(ctx, lookup, args)
+		case "portfolio":
+			err = runPortfolio(ctx, lookup, args, os.Stdout)
+		case "user":
+			err = runUser(ctx, lookup, args, os.Stdin, os.Stdout)
+		default:
+			err = fmt.Errorf("unknown command %q: init | portfolio | token | user, or no command to start the server", flag.Arg(0))
 		}
 		if err != nil {
 			fmt.Fprintln(os.Stderr, "error:", err)
@@ -101,9 +129,23 @@ func run(ctx context.Context, logger *slog.Logger, lookup config.Lookup) error {
 		logger.Info("migrations", "applied", applied)
 	}
 
+	users, err := openUsers(lookup, pool)
+	if err != nil {
+		return err
+	}
 	clock := system.Clock{}
 	ids := system.UUIDGenerator{}
 	portfolios := postgres.PortfolioRepository{Pool: pool}
+	sealed, unreadable, err := app.SealTOTPSecrets{Users: users}.Execute(ctx)
+	if err != nil {
+		return fmt.Errorf("encryption of the secrets: %w", err)
+	}
+	if sealed > 0 {
+		logger.Info("sign-in secrets encrypted", "accounts", sealed)
+	}
+	if len(unreadable) > 0 {
+		logger.Error("sign-in secrets that cannot be read: put the former SECRETS_KEY back, or run “user reset” for each account", "accounts", unreadable)
+	}
 	gallery := app.Gallery{
 		Photos: postgres.PhotoRepository{Pool: pool},
 		Series: postgres.SeriesRepository{Pool: pool},
@@ -134,35 +176,34 @@ func run(ctx context.Context, logger *slog.Logger, lookup config.Lookup) error {
 		ThemeCache:    themeCache,
 		Portfolios:    app.ResolvePortfolio{Portfolios: portfolios},
 		Gallery:       gallery,
+		Logos:         postgres.LogoRepository{Pool: pool},
 		Markdown:      markdown.New(),
 		HTTPS:         strings.HasPrefix(cfg.PublicBaseURL, "https://"),
 		PublicBaseURL: cfg.PublicBaseURL,
 		BasePath:      cfg.BasePath,
 	}
 
-	// Address of the gallery, subfolder included (F-54): base of the files served by the site.
-	siteURL := cfg.PublicBaseURL + cfg.BasePath
-
 	// Storage: local disk (the minimum) or S3. The PrivateFileStore port will serve orders (J4).
+	// Local files are given as paths, without a host: each portfolio serves them on its domain name.
 	// The two locations have distinct types: swapping them does not compile (S-01).
 	var publicFiles app.PublicUploadTarget
 	var privateFiles app.PrivateUploadTarget
 	switch cfg.Storage {
 	case config.StorageLocal:
-		pub, err := localfs.NewPublicStore(filepath.Join(cfg.Local.Dir, "web"), siteURL+"/media")
+		pub, err := localfs.NewPublicStore(filepath.Join(cfg.Local.Dir, "web"), cfg.BasePath+"/media")
 		if err != nil {
 			return err
 		}
 		defer pub.Close()
-		if pub, err = pub.EnableUploads(siteURL+"/uploads", cfg.Local.SigningSecret, clock); err != nil {
+		if pub, err = pub.EnableUploads(cfg.BasePath+"/uploads", cfg.Local.SigningSecret, clock); err != nil {
 			return err
 		}
-		priv, err := localfs.NewPrivateStore(filepath.Join(cfg.Local.Dir, "print"), siteURL+"/files", cfg.Local.SigningSecret, clock)
+		priv, err := localfs.NewPrivateStore(filepath.Join(cfg.Local.Dir, "print"), cfg.BasePath+"/files", cfg.Local.SigningSecret, clock)
 		if err != nil {
 			return err
 		}
 		defer priv.Close()
-		if priv, err = priv.EnableUploads(siteURL + "/uploads"); err != nil {
+		if priv, err = priv.EnableUploads(cfg.BasePath + "/uploads"); err != nil {
 			return err
 		}
 		publicFiles, privateFiles = pub, priv
@@ -194,6 +235,10 @@ func run(ctx context.Context, logger *slog.Logger, lookup config.Lookup) error {
 		}
 		mailer, mailName = m, "smtp "+cfg.SMTP.Host
 	}
+	mailTemplates, err := web.NewMailTemplates(theme)
+	if err != nil {
+		return err
+	}
 
 	// Payment (F-40): optional; without it, prices are shown without an “Order” button.
 	payment := "none"
@@ -210,12 +255,8 @@ func run(ctx context.Context, logger *slog.Logger, lookup config.Lookup) error {
 		webOpts.PaymentWebhook = &web.PaymentWebhook{Path: "/webhooks/stripe", SignatureHeader: "Stripe-Signature",
 			Record: app.RecordPayment{Payments: sp, Orders: orders, Photos: gallery.Photos, Products: products, IDs: ids, Clock: clock}}
 		webOpts.Thanks = &app.ShowThanks{Orders: orders, Photos: gallery.Photos, Products: products, Payments: sp}
-		mailTemplates, err := web.NewMailTemplates(theme)
-		if err != nil {
-			return err
-		}
 		webOpts.NotifyOrder = &app.NotifyOrder{Mailer: mailer, Templates: mailTemplates, Portfolios: portfolios,
-			Users: postgres.UserRepository{Pool: pool}, Orders: orders, Photos: gallery.Photos, Products: products, Clock: clock}
+			Users: users, Orders: orders, Photos: gallery.Photos, Products: products, Clock: clock}
 		webOpts.PaymentBy, webOpts.CheckoutOrigin = "Stripe", sp.CheckoutOrigin()
 		payment = "stripe"
 		if sp.TestMode() {
@@ -229,7 +270,7 @@ func run(ctx context.Context, logger *slog.Logger, lookup config.Lookup) error {
 	tokens := postgres.APITokenRepository{Pool: pool}
 	suggestions := postgres.TagSuggestionRepository{Pool: pool}
 	webOpts.API = &web.API{
-		Authenticate: app.AuthenticateAPIToken{Tokens: tokens, Clock: clock},
+		Authenticate: app.AuthenticateAPIToken{Tokens: tokens, Users: users, Clock: clock},
 		Presign:      app.PresignUpload{Web: publicFiles, Print: privateFiles, IDs: ids, Photos: gallery.Photos},
 		Publish:      app.PublishPhoto{Gallery: gallery, Products: products, WebFiles: publicFiles, PrintFiles: privateFiles, IDs: ids, Clock: clock},
 		List:         app.ListPhotos{Gallery: gallery},
@@ -240,18 +281,31 @@ func run(ctx context.Context, logger *slog.Logger, lookup config.Lookup) error {
 		Suggestions:  app.RecordSuggestions{Gallery: gallery, Suggestions: suggestions, IDs: ids, Clock: clock},
 		ListSuggest:  app.ListSuggestions{Suggestions: suggestions},
 	}
+	// AI (F-27, F-39): optional; without it, the upload page suggests no tag.
+	aiName := "none"
+	if cfg.AI.Enabled() {
+		model, err := openai.New(openai.Options{BaseURL: cfg.AI.URL, APIKey: cfg.AI.Key, Model: cfg.AI.Model})
+		if err != nil {
+			return fmt.Errorf("invalid configuration (GRAPHORAMA_AI_…): %w", err)
+		}
+		webOpts.API.SuggestTags = &app.SuggestForPhoto{Suggest: app.SuggestTags{Suggester: model, Timeout: cfg.AI.Timeout}, Record: webOpts.API.Suggestions}
+		aiName = "on"
+	}
 	webOpts.Health = app.CheckHealth{Probes: probes}
 	webOpts.BehindProxy = cfg.BehindProxy
 
 	// Web admin (F-30, S-03): accounts created with “graphorama-server user create”.
-	users := postgres.UserRepository{Pool: pool}
 	sessions := postgres.AdminSessionRepository{Pool: pool}
 	hasher := argon2id.New()
+	login := app.Login{Users: users, Sessions: sessions, Throttle: postgres.LoginThrottle{Pool: pool}, Hasher: hasher, Clock: clock}
 	webOpts.Admin = &web.Admin{
-		Login:          app.Login{Users: users, Sessions: sessions, Throttle: postgres.LoginThrottle{Pool: pool}, Hasher: hasher, Clock: clock},
+		Login:          login,
+		Enroll:         app.EnrollTOTP{Login: login},
 		Auth:           app.AuthenticateAdmin{Users: users, Sessions: sessions, Clock: clock},
 		Logout:         app.Logout{Sessions: sessions},
 		ChangePassword: app.ChangePassword{Users: users, Sessions: sessions, Hasher: hasher, Throttle: postgres.LoginThrottle{Pool: pool}, Clock: clock},
+		QRCode:         qrcode.Path,
+		NotifySignIn:   &app.NotifySignIn{Mailer: mailer, Templates: mailTemplates, Users: users, Clock: clock},
 		BehindProxy:    cfg.BehindProxy,
 		Photos: &web.AdminPhotos{
 			List:   app.ListPhotos{Gallery: gallery},
@@ -260,6 +314,8 @@ func run(ctx context.Context, logger *slog.Logger, lookup config.Lookup) error {
 			Delete: app.DeletePhoto{Photos: gallery.Photos, WebFiles: publicFiles, PrintFiles: privateFiles},
 			Series: app.ListAllSeries{Series: gallery.Series},
 		},
+		Appearance: &app.EditAppearance{Portfolios: portfolios, Versions: postgres.AppearanceRepository{Pool: pool},
+			Logos: postgres.LogoRepository{Pool: pool}, IDs: ids, Clock: clock},
 		Taxonomy: &app.Taxonomy{Gallery: gallery, IDs: ids, Suggestions: suggestions},
 		Catalog:  &app.Catalog{Products: products, IDs: ids},
 		Orders: &app.ManageOrders{Orders: postgres.OrderRepository{Pool: pool}, Photos: gallery.Photos, Products: products,
@@ -328,12 +384,12 @@ func run(ctx context.Context, logger *slog.Logger, lookup config.Lookup) error {
 	logger.Info("active integrations",
 		"database", "postgresql",
 		"storage", string(cfg.Storage),
-		"payment", payment, "email", mailName, "lab", "none", "ai", "none",
+		"payment", payment, "email", mailName, "lab", "none", "ai", aiName,
 	)
 
 	errc := make(chan error, 1)
 	go func() {
-		logger.Info("server ready", "address", srv.Addr, "url", cfg.PublicBaseURL+cfg.BasePath)
+		logger.Info("server ready", "version", version, "address", srv.Addr, "url", cfg.PublicBaseURL+cfg.BasePath)
 		errc <- srv.ListenAndServe()
 	}()
 	select {

@@ -255,3 +255,50 @@ func (uc SuggestOnline) Execute(ctx context.Context, photos []RemotePhoto, each 
 	}
 	return nil
 }
+
+// SuggestForPhoto asks the model for the tags of a photo uploaded from the admin (F-27, F-39). The
+// server processes no image: the browser sends the reduced copy, held to the same rules as a web
+// file (S-09). The suggestions stay pending until a human reviews them (F-28).
+type SuggestForPhoto struct {
+	Suggest SuggestTags
+	Record  RecordSuggestions
+}
+
+// Execute returns the number of suggestions to review. The photo is already online: an error, of the
+// model or of the caller, changes nothing about it (F-29).
+func (uc SuggestForPhoto) Execute(ctx context.Context, p domain.Portfolio, id domain.PhotoID, image []byte) (int, error) {
+	photo, err := uc.Record.Photos.FindByID(ctx, p.ID, id)
+	if err != nil {
+		return 0, err
+	}
+	if err := photo.CheckWebFile(AIImageWidth, image); err != nil {
+		return 0, err
+	}
+	vocab, err := uc.Record.Tags.List(ctx, p.ID)
+	if err != nil {
+		return 0, err
+	}
+	labels := make([]string, 0, len(vocab))
+	for _, t := range vocab {
+		labels = append(labels, t.Label)
+	}
+	onPhoto, err := uc.Record.Photos.TagsOf(ctx, p.ID, []domain.PhotoID{id})
+	if err != nil {
+		return 0, err
+	}
+	var current []string
+	for _, t := range onPhoto[id] {
+		current = append(current, t.Label)
+	}
+	found, err := uc.Suggest.Execute(ctx, SuggestRequest{Image: image, Vocabulary: labels,
+		FocalMM: photo.Technical.FocalMM, TakenAt: photo.TakenAt, Locale: p.Settings.Locale}, current)
+	if err != nil || len(found.Tags) == 0 {
+		return 0, err
+	}
+	in := make([]SuggestionInput, 0, len(found.Tags))
+	for _, t := range found.Tags {
+		in = append(in, SuggestionInput{Label: t.Label, Confidence: t.Confidence})
+	}
+	saved, err := uc.Record.Execute(ctx, p.ID, id, found.Provider, found.Model, in)
+	return len(saved), err
+}

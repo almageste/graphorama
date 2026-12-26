@@ -94,6 +94,43 @@ func (s store) Exists(_ context.Context, key string) (bool, error) {
 	return info.Mode().IsRegular(), nil
 }
 
+func (s store) Copy(_ context.Context, from, to string) error {
+	for _, key := range []string{from, to} {
+		if err := app.CheckFileKey(key); err != nil {
+			return err
+		}
+	}
+	src, err := s.root.Open(from)
+	if errors.Is(err, fs.ErrNotExist) {
+		return fmt.Errorf("%s: %w", from, app.ErrFileNotFound)
+	}
+	if err != nil {
+		return err
+	}
+	defer src.Close()
+	if dir := filepath.Dir(to); dir != "." {
+		if err := s.root.MkdirAll(dir, 0o750); err != nil {
+			return err
+		}
+	}
+	tmp := fmt.Sprintf("%s.%d.tmp", to, time.Now().UnixNano())
+	dst, err := s.root.OpenFile(tmp, os.O_WRONLY|os.O_CREATE|os.O_EXCL, 0o640)
+	if err != nil {
+		return err
+	}
+	_, err = io.Copy(dst, src)
+	if cerr := dst.Close(); err == nil {
+		err = cerr
+	}
+	if err == nil {
+		err = s.root.Rename(tmp, to)
+	}
+	if err != nil {
+		_ = s.root.Remove(tmp)
+	}
+	return err
+}
+
 func (s store) Delete(_ context.Context, key string) error {
 	if err := app.CheckFileKey(key); err != nil {
 		return err

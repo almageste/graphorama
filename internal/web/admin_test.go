@@ -29,6 +29,7 @@ type adminFixture struct {
 	suggestions *memory.TagSuggestionRepository
 	portfolios  *memory.PortfolioRepository
 	tokens      *memory.APITokenRepository
+	appearance  *app.EditAppearance
 }
 
 func newAdminFixture(t *testing.T, mutate ...func(*Options)) *adminFixture {
@@ -45,10 +46,11 @@ func newAdminFixture(t *testing.T, mutate ...func(*Options)) *adminFixture {
 	f.users.Sessions = f.sessions
 	hasher := memory.PasswordHasher{}
 	f.admin, _, err = app.CreateAdmin{Users: f.users, Hasher: hasher, IDs: &memory.IDGenerator{}, Clock: f.clock}.
-		Execute(ctx, f.alpha.ID, "alex@example.com", "", domain.RoleInstanceAdmin)
+		Execute(ctx, f.alpha.ID, "alex@example.com", "", domain.RolePortfolioAdmin)
 	if err != nil {
 		t.Fatal(err)
 	}
+	login := app.Login{Users: f.users, Sessions: f.sessions, Throttle: memory.NewLoginThrottle(), Hasher: hasher, Clock: f.clock}
 	opts := Options{
 		Theme:      themes.Default(),
 		Portfolios: app.ResolvePortfolio{Portfolios: repo},
@@ -56,7 +58,9 @@ func newAdminFixture(t *testing.T, mutate ...func(*Options)) *adminFixture {
 		Images:     cdn{},
 		Markdown:   markdownStub{},
 		Admin: &Admin{
-			Login:          app.Login{Users: f.users, Sessions: f.sessions, Throttle: memory.NewLoginThrottle(), Hasher: hasher, Clock: f.clock},
+			Login:          login,
+			Enroll:         app.EnrollTOTP{Login: login},
+			QRCode:         func(string) (int, string, error) { return 29, "M4 4h7v1h-7z", nil },
 			Auth:           app.AuthenticateAdmin{Users: f.users, Sessions: f.sessions, Clock: f.clock},
 			Logout:         app.Logout{Sessions: f.sessions},
 			ChangePassword: app.ChangePassword{Users: f.users, Sessions: f.sessions, Hasher: hasher, Throttle: memory.NewLoginThrottle(), Clock: f.clock},
@@ -78,6 +82,10 @@ func newAdminFixture(t *testing.T, mutate ...func(*Options)) *adminFixture {
 	opts.Admin.Suggestions = &app.ReviewSuggestions{Gallery: g, Suggestions: f.suggestions, IDs: ids, Clock: f.clock}
 	f.portfolios, f.tokens = repo, memory.NewAPITokenRepository()
 	opts.Admin.Settings = &app.ManageSettings{Portfolios: repo}
+	logos := &memory.LogoRepository{Portfolios: repo}
+	opts.Logos = logos
+	f.appearance = &app.EditAppearance{Portfolios: repo, Versions: &memory.AppearanceRepository{Portfolios: repo}, Logos: logos, IDs: ids, Clock: f.clock}
+	opts.Admin.Appearance = f.appearance
 	opts.Admin.Tokens = &app.APITokens{Tokens: f.tokens, IDs: ids, Clock: f.clock}
 	for _, m := range mutate {
 		m(&opts)
@@ -229,6 +237,58 @@ func TestAdminLoginFlow(t *testing.T) {
 	}
 }
 
+// The owner of the account learns about each sign-in, and about the rescue code (S-03).
+func TestSignInMail(t *testing.T) {
+	templates, err := NewMailTemplates(themes.Default())
+	if err != nil {
+		t.Fatal(err)
+	}
+	mailer := &memory.Mailer{}
+	f := newAdminFixture(t, func(o *Options) {
+		o.Admin.NotifySignIn = &app.NotifySignIn{Mailer: mailer, Templates: templates, Users: o.Admin.Login.Users, Clock: o.Admin.Login.Clock}
+	})
+	signIn := func(code string) string {
+		t.Helper()
+		b := f.browser(t, "alpha.test")
+		b.follow(b.do("POST", "/admin/login", url.Values{"email": {"alex@example.com"}, "password": {f.admin.Password}}))
+		b.do("POST", "/admin/login/code", url.Values{"code": {"000000"}})
+		before := len(mailer.Sent())
+		if rec := b.do("POST", "/admin/login/code", url.Values{"code": {code}}); rec.Code != http.StatusSeeOther {
+			t.Fatalf("sign-in: %d", rec.Code)
+		}
+		sent := mailer.Sent()
+		if len(sent) != before+1 {
+			t.Fatalf("%d emails, want one more than %d", len(sent), before)
+		}
+		m := sent[len(sent)-1]
+		if len(m.To) != 1 || m.To[0] != "alex@example.com" {
+			t.Errorf("recipient: %v", m.To)
+		}
+		return m.Subject + "\n" + m.Text
+	}
+	mail := signIn(f.code(t))
+	for _, want := range []string{"Nouvelle connexion : administration de Alex · Photographies", "192.0.2.1", "http://alpha.test/admin/account", "19 décembre 2026"} {
+		if !strings.Contains(mail, want) {
+			t.Errorf("missing %q:\n%s", want, mail)
+		}
+	}
+	ua, err := app.UnlockAdmin{Users: f.users, Sessions: f.sessions, Hasher: memory.PasswordHasher{}, Clock: f.clock}.Execute(context.Background(), "alex@example.com", false)
+	if err != nil {
+		t.Fatal(err)
+	}
+	if mail = signIn(ua.Code); !strings.Contains(mail, "Code de secours utilisé") {
+		t.Errorf("rescue code:\n%s", mail)
+	}
+	// An unreachable mail server does not lock anyone out.
+	mailer.Down = true
+	f.clock.Advance(time.Minute)
+	b := f.browser(t, "alpha.test")
+	b.follow(b.do("POST", "/admin/login", url.Values{"email": {"alex@example.com"}, "password": {f.admin.Password}}))
+	if rec := b.do("POST", "/admin/login/code", url.Values{"code": {f.code(t)}}); rec.Code != http.StatusSeeOther {
+		t.Errorf("sign-in without a mail server: %d", rec.Code)
+	}
+}
+
 func TestAdminLoginErrors(t *testing.T) {
 	f := newAdminFixture(t)
 	b := f.browser(t, "alpha.test")
@@ -250,7 +310,7 @@ func TestAdminLoginErrors(t *testing.T) {
 	if rec := other.do("POST", "/admin/login", url.Values{"email": {"alex@example.com"}, "password": {f.admin.Password}}); rec.Code != http.StatusUnauthorized {
 		t.Errorf("beta: %d", rec.Code)
 	}
-	for range app.MaxEmailFailures - 1 {
+	for range app.MaxPairFailures - 1 {
 		b.do("POST", "/admin/login", url.Values{"email": {"alex@example.com"}, "password": {"wrong again"}})
 	}
 	rec := b.do("POST", "/admin/login", url.Values{"email": {"alex@example.com"}, "password": {f.admin.Password}})
@@ -370,6 +430,22 @@ func TestAdminClientAddress(t *testing.T) {
 	}
 	if rec := b.do("POST", "/admin/login", url.Values{"email": {"alex@example.com"}, "password": {f.admin.Password}}); rec.Code != http.StatusTooManyRequests {
 		t.Errorf("machine not blocked: %d", rec.Code)
+	}
+
+	// A subscriber has a whole IPv6 /64: changing address inside it does not reset the count.
+	f = newAdminFixture(t, func(o *Options) { o.Admin.BehindProxy = true })
+	b = f.browser(t, "alpha.test")
+	login := func(password, addr string) int {
+		return b.do("POST", "/admin/login", url.Values{"email": {"alex@example.com"}, "password": {password}}, "X-Forwarded-For", addr).Code
+	}
+	for i := range app.MaxPairFailures {
+		login("wrong", "2001:db8:1:1::"+string(rune('1'+i)))
+	}
+	if code := login(f.admin.Password, "2001:db8:1:1::ffff"); code != http.StatusTooManyRequests {
+		t.Errorf("same /64 not blocked: %d", code)
+	}
+	if code := login(f.admin.Password, "2001:db8:1:2::1"); code != http.StatusSeeOther {
+		t.Errorf("other /64 blocked: %d", code)
 	}
 
 	s := &server{opts: Options{Admin: &Admin{BehindProxy: true}}}

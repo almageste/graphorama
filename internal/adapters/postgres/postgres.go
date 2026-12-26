@@ -118,15 +118,17 @@ func uniqueConstraint(err error) (string, bool) {
 	return "", false
 }
 
+// isForeignKeyViolation: a missing reference, or a row still referenced. For ON DELETE RESTRICT,
+// PostgreSQL 18 reports the latter as restrict_violation (23001) instead of 23503.
 func isForeignKeyViolation(err error) bool {
 	var pgErr *pgconn.PgError
-	return errors.As(err, &pgErr) && pgErr.Code == "23503"
+	return errors.As(err, &pgErr) && (pgErr.Code == "23503" || pgErr.Code == "23001")
 }
 
 // foreignKeyConstraint returns the name of the violated foreign key, empty otherwise.
 func foreignKeyConstraint(err error) string {
 	var pgErr *pgconn.PgError
-	if errors.As(err, &pgErr) && pgErr.Code == "23503" {
+	if isForeignKeyViolation(err) && errors.As(err, &pgErr) {
 		return pgErr.ConstraintName
 	}
 	return ""

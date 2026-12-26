@@ -18,10 +18,13 @@ type APITokenID string
 type APIToken struct {
 	ID          APITokenID
 	PortfolioID PortfolioID
-	Hash        string
-	Label       string
-	CreatedAt   time.Time
-	RevokedAt   *time.Time
+	// UserID is the account that created the token in the admin: the token stops working with its
+	// access. Empty for a token created on the server, which only its own revocation stops.
+	UserID    UserID
+	Hash      string
+	Label     string
+	CreatedAt time.Time
+	RevokedAt *time.Time
 	// ExpiresAt, optional: past it, the token is refused (B10 of the J2 audit).
 	ExpiresAt *time.Time
 	// LastUsedAt: last use, to the minute.

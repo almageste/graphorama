@@ -15,8 +15,8 @@ import (
 )
 
 func settingsForm_(csrf string, edit func(url.Values)) url.Values {
-	v := url.Values{"csrf": {csrf}, "name": {"Alex · Photographies"}, "hostnames": {"alpha.test\r\nwww.alpha.test"},
-		"tagline": {"Paysages du Nord"}, "about_md": {"# Moi\r\n\r\nPhotographe."}, "contact_md": {"Écrivez-moi."},
+	v := url.Values{"csrf": {csrf}, "hostnames": {"alpha.test\r\nwww.alpha.test"},
+		"about_md": {"# Moi\r\n\r\nPhotographe."}, "contact_md": {"Écrivez-moi."},
 		"watermark_text": {"© Alex"}, "watermark_position": {"center"}, "watermark_opacity": {"30"}, "notify_email": {"alex@example.com"},
 		"locale": {"fr"}}
 	if edit != nil {
@@ -32,27 +32,30 @@ func TestAdminSettings(t *testing.T) {
 	ctx := context.Background()
 
 	body := b.do("GET", "/admin/settings", nil).Body.String()
-	for _, want := range []string{`href="/admin/settings"`, `href="/admin/tokens"`, `value="Alex · Photographies"`, "Vous êtes connecté par alpha.test",
+	for _, want := range []string{`href="/admin/settings"`, `href="/admin/tokens"`, `<a class="link" href="/admin/appearance">Apparence</a>`, "Vous êtes connecté par alpha.test",
 		`placeholder="© Alex · Photographies"`, `value="50"`, `<option value="bottom-right" selected>`} {
 		if !strings.Contains(body, want) {
 			t.Errorf("form: missing %q", want)
 		}
 	}
 
+	// Another site shares this server: a portfolio admin does not add a domain name (F-52).
 	rec := b.do("POST", "/admin/settings", settingsForm_(csrf, nil))
+	if rec.Code != http.StatusUnprocessableEntity || !strings.Contains(rec.Body.String(), "Ce serveur héberge plusieurs sites") {
+		t.Fatalf("domain name added by a portfolio admin: %d", rec.Code)
+	}
+	_ = f.users.AddMembership(ctx, domain.Membership{PortfolioID: f.alpha.ID, UserID: f.admin.User.ID, Role: domain.RoleInstanceAdmin})
+	rec = b.do("POST", "/admin/settings", settingsForm_(csrf, nil))
 	if rec.Code != http.StatusSeeOther || rec.Header().Get("Location") != "/admin/settings?ok=saved" {
 		t.Fatalf("save: %d %s", rec.Code, rec.Body.String())
 	}
 	p, _ := f.portfolios.FindByHostname(ctx, "www.alpha.test")
 	st := p.Settings
-	if p.ID != f.alpha.ID || st.Tagline != "Paysages du Nord" || st.AboutMD != "# Moi\n\nPhotographe." || st.NotifyEmail != "alex@example.com" ||
+	if p.ID != f.alpha.ID || st.AboutMD != "# Moi\n\nPhotographe." || st.NotifyEmail != "alex@example.com" ||
 		st.Watermark != (domain.Watermark{Text: "© Alex", Position: domain.WatermarkCenter, Opacity: 0.3}) {
 		t.Errorf("settings saved: %+v", p)
 	}
-	// The public site follows (tagline, About page) and the API sends the watermark to the CLI.
-	if home := b.do("GET", "/", nil).Body.String(); !strings.Contains(home, "Paysages du Nord") {
-		t.Error("tagline missing from the home page")
-	}
+	// The public site follows (About page) and the API sends the watermark to the CLI.
 	if about := b.do("GET", "/about", nil); about.Code != http.StatusOK || !strings.Contains(about.Body.String(), "Photographe.") {
 		t.Errorf("About page: %d", about.Code)
 	}
@@ -67,23 +70,22 @@ func TestAdminSettings(t *testing.T) {
 	}{
 		{"connection name removed", "vous couperait l&#39;accès", func(v url.Values) { v.Set("hostnames", "www.alpha.test") }},
 		{"domain of another portfolio", "déjà utilisé par un autre portfolio", func(v url.Values) { v.Set("hostnames", "alpha.test\nbeta.test") }},
-		{"invalid domain", "Nom de domaine invalide", func(v url.Values) { v.Set("hostnames", "alpha.test\nhttps://x.fr/") }},
+		{"invalid domain", "Nom de domaine invalide", func(v url.Values) { v.Set("hostnames", "alpha.test\n192.168.1.1") }},
 		{"two names on one line", "Nom de domaine invalide", func(v url.Values) { v.Set("hostnames", "alpha.test\nwww.alpha.test other.test") }},
-		{"empty name", "Le nom du site est obligatoire", func(v url.Values) { v.Set("name", "  ") }},
 		{"invalid address", "pas une adresse e-mail valide", func(v url.Values) { v.Set("notify_email", "alex") }},
 		{"opacity out of bounds", "entre 5 et 100", func(v url.Values) { v.Set("watermark_opacity", "150") }},
 		{"unknown position", "Filigrane invalide", func(v url.Values) { v.Set("watermark_position", "middle") }},
-		{"tagline over two lines", "caractères invisibles", func(v url.Values) { v.Set("tagline", "a\nb") }},
+		{"watermark over two lines", "caractères invisibles", func(v url.Values) { v.Set("watermark_text", "a\nb") }},
 		{"empty language", "Langue inconnue", func(v url.Values) { v.Del("locale") }},
 		{"page too long", "trop long", func(v url.Values) { v.Set("about_md", strings.Repeat("a", domain.MaxPageMarkdown+1)) }},
 	}
 	for _, c := range cases {
 		t.Run(c.name, func(t *testing.T) {
-			rec := b.do("POST", "/admin/settings", settingsForm_(csrf, func(v url.Values) { v.Set("tagline", "Refused"); c.edit(v) }))
+			rec := b.do("POST", "/admin/settings", settingsForm_(csrf, func(v url.Values) { v.Set("contact_md", "Refused"); c.edit(v) }))
 			if rec.Code != http.StatusUnprocessableEntity || !strings.Contains(strings.ToLower(rec.Body.String()), strings.ToLower(c.want)) {
 				t.Errorf("%d, want message %q", rec.Code, c.want)
 			}
-			if p, _ := f.portfolios.FindByID(ctx, f.alpha.ID); p.Settings.Tagline != "Paysages du Nord" || len(p.Hostnames) != 2 {
+			if p, _ := f.portfolios.FindByID(ctx, f.alpha.ID); p.Settings.ContactMD != "Écrivez-moi." || len(p.Hostnames) != 2 {
 				t.Errorf("refusal partly applied: %+v", p)
 			}
 		})
@@ -99,7 +101,7 @@ func TestAdminTokens(t *testing.T) {
 	b := f.browser(t, "alpha.test")
 	csrf := b.signIn()
 	ctx := context.Background()
-	auth := app.AuthenticateAPIToken{Tokens: f.tokens, Clock: f.clock}
+	auth := app.AuthenticateAPIToken{Tokens: f.tokens, Users: f.users, Clock: f.clock}
 
 	if body := b.do("GET", "/admin/tokens", nil).Body.String(); !strings.Contains(body, "Aucun jeton") || !strings.Contains(body, `<option value="90" selected>`) {
 		t.Error("empty page")

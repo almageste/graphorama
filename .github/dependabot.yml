@@ -7,11 +7,41 @@ updates:
     groups:
       minor-and-patch:
         update-types: [minor, patch]
+  # One PR for all of them: each PR costs GitHub Actions minutes.
   - package-ecosystem: github-actions
     directory: /
     schedule:
       interval: weekly
+    groups:
+      actions:
+        patterns: ["*"]
+  # Base images, pinned by digest.
   - package-ecosystem: docker
-    directory: /
+    directories: [/, /site/builder]
     schedule:
       interval: weekly
+    groups:
+      images:
+        patterns: ["*"]
+  - package-ecosystem: docker-compose
+    directory: /
+    schedule:
+      interval: monthly
+    groups:
+      compose:
+        patterns: ["*"]
+  # Documentation site and mockup photos: build tools only, never part of the application.
+  - package-ecosystem: npm
+    directory: /site
+    schedule:
+      interval: monthly
+    groups:
+      site:
+        patterns: ["*"]
+  - package-ecosystem: pip
+    directory: /tools/demo-maquette
+    schedule:
+      interval: monthly
+    groups:
+      mockup:
+        patterns: ["*"]

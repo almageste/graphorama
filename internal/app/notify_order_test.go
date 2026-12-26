@@ -20,6 +20,10 @@ func (fakeTemplates) OrderMail(to domain.OrderRecipient, m app.OrderMail) (strin
 	return string(to) + " " + m.Order.Reference(), m.OrderURL + " " + m.Items[0].PhotoURL + " " + m.Items[0].Product.Label, nil
 }
 
+func (fakeTemplates) SignInMail(m app.SignInMail) (string, string, error) {
+	return "sign-in", m.Client, nil
+}
+
 type notifyFixture struct {
 	paymentFixture
 	mailer     *memory.Mailer

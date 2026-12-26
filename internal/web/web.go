@@ -5,6 +5,7 @@ package web
 
 import (
 	"bytes"
+	"cmp"
 	"context"
 	"encoding/json"
 	"errors"
@@ -53,13 +54,17 @@ type Options struct {
 	Theme  fs.FS // templates/ and static/ folders, base theme
 	// Themes are the other themes that portfolios can choose, by name (F-62, F-63).
 	Themes map[string]fs.FS
-	// ThemeCache is the Cache-Control header of the theme files (one hour by default).
+	// ThemeCache is the Cache-Control header of the theme files requested without their version (one
+	// hour by default). “no-cache”, for themes read from disk on each request: the pages link to the
+	// files without a version, since they can change while the server runs.
 	ThemeCache string
 	Health     app.CheckHealth
 	Portfolios app.ResolvePortfolio
 	Gallery    app.Gallery
 	Images     ImageURLs
 	Markdown   Markdown
+	// Logos are the logos shown instead of the name of a portfolio (F-67).
+	Logos app.LogoRepository
 	// Checkout enables online sales (“Order” button, POST /checkout, F-40); nil: prices are shown
 	// without a way to buy.
 	Checkout *app.StartCheckout
@@ -148,22 +153,33 @@ func NewHandler(opts Options) (http.Handler, error) {
 		}
 		s.themes[name] = t
 	}
+	if opts.ThemeCache == "" {
+		opts.ThemeCache = "public, max-age=3600"
+	}
+	if opts.ThemeCache != "no-cache" {
+		for name, t := range s.themes {
+			if t.version, err = staticVersion(t.static); err != nil {
+				return nil, fmt.Errorf("theme %s: %w", name, err)
+			}
+		}
+	}
 	if err := s.parseAdminTemplates(); err != nil {
 		return nil, err
 	}
 
 	mux := http.NewServeMux()
 	mux.HandleFunc("GET /healthz", s.healthz)
-	if opts.ThemeCache == "" {
-		opts.ThemeCache = "public, max-age=3600"
-	}
-	mux.Handle("GET /theme/{name...}", cache(opts.ThemeCache, themeFiles(base.static)))
+	mux.HandleFunc("GET /domain-check", s.domainCheck)
+	mux.Handle("GET /theme/{name...}", base.serveStatic(opts.ThemeCache))
 	for name, t := range s.themes {
 		if name != defaultTheme {
-			mux.Handle("GET "+t.prefix+"/{name...}", cache(opts.ThemeCache, themeFiles(t.static)))
+			mux.Handle("GET "+t.prefix+"/{name...}", t.serveStatic(opts.ThemeCache))
 		}
 	}
 	mux.HandleFunc("GET /portfolio.css", s.withPortfolio(s.portfolioCSS))
+	if opts.Logos != nil {
+		mux.HandleFunc("GET /logo/{file}", s.withPortfolio(s.logo))
+	}
 	if opts.PublicFiles != nil {
 		mux.HandleFunc("GET /media/{key...}", s.media)
 	}
@@ -227,13 +243,6 @@ func contentSecurityPolicy(images ImageURLs, checkout string) string {
 	return "default-src 'self'; img-src " + img + "; style-src 'self'; script-src 'self'; object-src 'none'; base-uri 'self'; form-action " + form + "; frame-ancestors 'none'"
 }
 
-func cache(value string, next http.Handler) http.Handler {
-	return http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
-		w.Header().Set("Cache-Control", value)
-		next.ServeHTTP(w, r)
-	})
-}
-
 func (s *server) healthz(w http.ResponseWriter, r *http.Request) {
 	report := s.health.get(func() app.HealthReport { return s.opts.Health.Execute(r.Context()) })
 	w.Header().Set("Content-Type", "application/json")
@@ -242,6 +251,22 @@ func (s *server) healthz(w http.ResponseWriter, r *http.Request) {
 		w.WriteHeader(http.StatusServiceUnavailable)
 	}
 	_ = json.NewEncoder(w).Encode(report)
+}
+
+// domainCheck answers 200 if the domain name is that of a portfolio, 404 otherwise. The web server in
+// front asks it before it requests a certificate for a name it does not know yet (“ask” of Caddy).
+func (s *server) domainCheck(w http.ResponseWriter, r *http.Request) {
+	w.Header().Set("Cache-Control", "no-store")
+	ok, err := s.opts.Portfolios.Serves(r.Context(), r.URL.Query().Get("domain"))
+	switch {
+	case err != nil:
+		s.opts.Logger.ErrorContext(r.Context(), "domain check", "err", err)
+		w.WriteHeader(http.StatusInternalServerError)
+	case !ok:
+		w.WriteHeader(http.StatusNotFound)
+	default:
+		w.WriteHeader(http.StatusOK)
+	}
 }
 
 // withPortfolio ties the request to the portfolio served by this host name (F-50).
@@ -341,6 +366,8 @@ type pageData struct {
 	Canonical string
 	// Nav is the active menu entry: series, explore, about or contact.
 	Nav string
+	// Fonts are the font files of the theme to load early.
+	Fonts []string
 	// Static is the path of the theme's static files (“/theme”), filled when rendering.
 	Static string
 	// NoStore forbids caching the page (page specific to a visitor).
@@ -361,25 +388,25 @@ func samplePageBodies() map[string]any {
 	}
 }
 
-// themeFiles serves the static files of the theme: never a folder listing or a hidden file, and 404
+// themeFile serves the static files of the theme: never a folder listing or a hidden file, and 404
 // for any unreadable file (symbolic link out of the folder…).
-func themeFiles(static fs.FS) http.Handler {
-	return http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
-		name := r.PathValue("name")
-		hidden := slices.ContainsFunc(strings.Split(name, "/"), func(seg string) bool { return strings.HasPrefix(seg, ".") })
-		if !fs.ValidPath(name) || hidden {
-			http.NotFound(w, r)
-			return
-		}
-		if info, err := fs.Stat(static, name); err != nil || info.IsDir() {
-			http.NotFound(w, r)
-			return
-		}
-		http.ServeFileFS(w, r, static, name)
-	})
+func themeFile(w http.ResponseWriter, r *http.Request, static fs.FS, cacheControl string) {
+	name := r.PathValue("name")
+	hidden := slices.ContainsFunc(strings.Split(name, "/"), func(seg string) bool { return strings.HasPrefix(seg, ".") })
+	if !fs.ValidPath(name) || hidden {
+		http.NotFound(w, r)
+		return
+	}
+	if info, err := fs.Stat(static, name); err != nil || info.IsDir() {
+		http.NotFound(w, r)
+		return
+	}
+	// Only here: a missing file must not be cached.
+	w.Header().Set("Cache-Control", cacheControl)
+	http.ServeFileFS(w, r, static, name)
 }
 
-func portfolioView(p *domain.Portfolio) *PortfolioView {
+func (s *server) portfolioView(p *domain.Portfolio) *PortfolioView {
 	if p == nil {
 		return nil
 	}
@@ -387,14 +414,21 @@ func portfolioView(p *domain.Portfolio) *PortfolioView {
 	if locale == "" {
 		locale = domain.DefaultLocale
 	}
-	owner, kind, _ := strings.Cut(p.Name, " · ")
-	return &PortfolioView{
+	owner, kind := domain.SplitName(p.Name)
+	v := &PortfolioView{
 		Locale: locale,
-		Name:   p.Name, Owner: owner, Kind: kind, Tagline: p.Settings.Tagline, Year: time.Now().Year(),
+		Name:   p.Name, Owner: owner, Kind: kind, Tagline: p.Settings.Tagline, Intro: p.Settings.Intro, Year: time.Now().Year(),
 		HasAbout:      strings.TrimSpace(p.Settings.AboutMD) != "",
 		HasContact:    strings.TrimSpace(p.Settings.ContactMD) != "",
 		GalleryLayout: string(p.Settings.GalleryLayout), PhotoLayout: string(p.Settings.PhotoLayout),
 	}
+	if l := p.Settings.Logo; p.Settings.Header == domain.HeaderLogo && l.ID != "" {
+		v.Logo = &LogoView{URL: s.path(logoURL(l.ID)), Width: l.Width, Height: l.Height, Size: cmp.Or(string(p.Settings.LogoSize), "medium")}
+	}
+	if i := p.Settings.Icon; i.ID != "" {
+		v.Icon = &LogoView{URL: s.path(logoURL(i.ID)), Width: i.Width, Height: i.Height}
+	}
+	return v
 }
 
 func (s *server) newPage(p domain.Portfolio, title, description string) pageData {
@@ -440,9 +474,10 @@ func (s *server) message(w http.ResponseWriter, r *http.Request, status int, p *
 
 // publicView adds the theme and stylesheet of the portfolio to its model (F-62).
 func (s *server) publicView(p *domain.Portfolio) *PortfolioView {
-	v := portfolioView(p)
+	v := s.portfolioView(p)
 	if v != nil {
 		v.ThemeName = s.theme(p.Settings.Theme).name
+		v.Fonts = s.theme(p.Settings.Theme).desc.preloads(p.Settings.Tokens)
 		if style := s.styleURL(*p); style != "" {
 			v.StyleURL = s.path(style)
 		}
@@ -451,12 +486,32 @@ func (s *server) publicView(p *domain.Portfolio) *PortfolioView {
 	return v
 }
 
+// hasSeries tells whether the portfolio of the request has a published series. A failure only hides
+// a link of the menu: it never breaks the page.
+func (s *server) hasSeries(ctx context.Context) bool {
+	p, ok := ctx.Value(portfolioKey{}).(*domain.Portfolio)
+	if !ok {
+		return false
+	}
+	_, err := app.FirstSeries{Gallery: s.opts.Gallery}.Execute(ctx, p.ID)
+	if err != nil && !errors.Is(err, app.ErrSeriesNotFound) {
+		s.opts.Logger.ErrorContext(ctx, "series of the menu", "err", err)
+	}
+	return err == nil
+}
+
 func (s *server) render(w http.ResponseWriter, r *http.Request, status int, page string, data pageData) {
 	t, locale := s.themes[defaultTheme], s.visitorTr(r).locale
 	if data.Portfolio != nil {
 		t, locale = s.theme(data.Portfolio.ThemeName), data.Portfolio.Locale
 	}
-	data.Static = s.opts.BasePath + t.prefix
+	data.Static = s.opts.BasePath + t.staticPath()
+	data.Fonts = t.desc.preloads(nil)
+	if data.Portfolio != nil {
+		data.Fonts = data.Portfolio.Fonts
+		data.Portfolio.HasSeries = status < 500 && s.hasSeries(r.Context())
+	}
+	s.asPreview(w, r, &data)
 	var buf bytes.Buffer
 	if err := t.pages[locale][page].ExecuteTemplate(&buf, "layout", data); err != nil {
 		s.opts.Logger.ErrorContext(r.Context(), "template rendering", "page", page, "err", err)

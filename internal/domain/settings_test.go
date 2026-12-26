@@ -7,11 +7,11 @@ import (
 )
 
 func TestNormalizeHostnames(t *testing.T) {
-	got, err := NormalizeHostnames([]string{" Photos.Example.COM ", "", "photos.example.com:443", "www.example.com."})
+	got, err := NormalizeHostnames([]string{" Photos.Example.COM ", "", "photos.example.com:443", "https://www.example.com/admin", "www.example.com."})
 	if err != nil || strings.Join(got, ",") != "photos.example.com,www.example.com" {
 		t.Fatalf("NormalizeHostnames = %v, %v", got, err)
 	}
-	for _, bad := range []string{"exemple..fr", "-x.fr", "x-.fr", "ex ample.fr", "été.fr", "a/b", strings.Repeat("a", 64) + ".fr", "[::1]"} {
+	for _, bad := range []string{"exemple..fr", "-x.fr", "x-.fr", "ex ample.fr", "été.fr", "a/b", "192.168.1.1", "10", strings.Repeat("a", 64) + ".fr", "[::1]"} {
 		if _, err := NormalizeHostnames([]string{bad}); !errors.Is(err, ErrInvalidHostname) {
 			t.Errorf("%q accepted", bad)
 		}

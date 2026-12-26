@@ -6,6 +6,7 @@ import (
 	"fmt"
 	"io/fs"
 	"maps"
+	"os"
 	"regexp"
 	"strings"
 	"testing"
@@ -21,14 +22,18 @@ import (
 )
 
 // Integration tests on a real PostgreSQL started by testcontainers-go, with the migrations of the
-// repository.
+// repository. TEST_POSTGRES_IMAGE picks another version: error codes differ between versions.
 func startPostgres(t *testing.T) *pgxpool.Pool {
 	t.Helper()
 	if testing.Short() {
 		t.Skip("integration test (Docker) skipped with -short")
 	}
 	ctx := context.Background()
-	ctr, err := tcpostgres.Run(ctx, "postgres:17-alpine", tcpostgres.BasicWaitStrategies())
+	image := os.Getenv("TEST_POSTGRES_IMAGE")
+	if image == "" {
+		image = "postgres:17-alpine"
+	}
+	ctr, err := tcpostgres.Run(ctx, image, tcpostgres.BasicWaitStrategies())
 	testcontainers.CleanupContainer(t, ctr)
 	if err != nil {
 		t.Fatal(err)
@@ -95,6 +100,20 @@ func TestPostgres(t *testing.T) {
 		})
 	})
 
+	t.Run("appearance contract (F-65)", func(t *testing.T) {
+		contracttest.Appearances(t, func(t *testing.T) (app.PortfolioRepository, app.AppearanceRepository) {
+			reset(t)
+			return PortfolioRepository{Pool: pool}, AppearanceRepository{Pool: pool}
+		})
+	})
+
+	t.Run("logos contract (F-67)", func(t *testing.T) {
+		contracttest.Logos(t, func(t *testing.T) (app.PortfolioRepository, app.LogoRepository) {
+			reset(t)
+			return PortfolioRepository{Pool: pool}, LogoRepository{Pool: pool}
+		})
+	})
+
 	t.Run("series and tags contract (F-32)", func(t *testing.T) {
 		contracttest.Taxonomy(t, func(t *testing.T) contracttest.GalleryRepos {
 			reset(t)
@@ -141,13 +160,16 @@ func TestPostgres(t *testing.T) {
 		if err := (ProductRepository{Pool: pool}).Delete(ctx, domain.PortfolioID(pid), domain.ProductID(product)); !errors.Is(err, app.ErrProductHasOrders) {
 			t.Errorf("deletion of an ordered product: %v", err)
 		}
+		if err := (PortfolioRepository{Pool: pool}).Delete(ctx, domain.PortfolioID(pid)); !errors.Is(err, app.ErrPortfolioInUse) {
+			t.Errorf("deletion of a portfolio with an order: %v", err)
+		}
 	})
 
 	t.Run("accounts and sessions contract", func(t *testing.T) {
 		contracttest.Accounts(t, func(t *testing.T) contracttest.AccountRepos {
 			reset(t)
 			return contracttest.AccountRepos{Portfolios: PortfolioRepository{Pool: pool}, Users: UserRepository{Pool: pool},
-				Sessions: AdminSessionRepository{Pool: pool}, Throttle: LoginThrottle{Pool: pool}}
+				Sessions: AdminSessionRepository{Pool: pool}, Throttle: LoginThrottle{Pool: pool}, Tokens: APITokenRepository{Pool: pool}}
 		})
 	})
 
@@ -359,6 +381,41 @@ func TestMigrationsWithoutTemporaryTables(t *testing.T) {
 		}
 		if temporary.Match(b) {
 			t.Errorf("%s creates a temporary table", name)
+		}
+	}
+}
+
+// Migration 0015 replaces the fonts that the default theme no longer offers, and sets apart those of
+// the site name and of the photo titles (F-65).
+func TestMigrationAppearanceFonts(t *testing.T) {
+	pool := startPostgres(t)
+	ctx := context.Background()
+	b, err := migrationFiles.ReadFile("migrations/0015_appearance_versions.sql")
+	if err != nil {
+		t.Fatal(err)
+	}
+	const id = "00000000-0000-4000-8000-00000000000"
+	if _, err := pool.Exec(ctx, `DROP TABLE portfolio_appearances;
+		INSERT INTO portfolios (id, slug, name, settings) VALUES
+		('`+id+`1', 'p', 'P', '{"tagline": "T", "tokens": {"--color-text": "#111111", "--font-headings": "georgia", "--font-body": "system"}}'),
+		('`+id+`2', 'q', 'Q', '{"tagline": "Untouched"}'),
+		('`+id+`3', 'r', 'R', '{"theme": "sepia", "tokens": {"--font-headings": "georgia"}}'),
+		('`+id+`4', 's', 'S', '{"tokens": {}}')`); err != nil {
+		t.Fatal(err)
+	}
+	if _, err := pool.Exec(ctx, string(b)); err != nil {
+		t.Fatal(err)
+	}
+	for i, want := range []map[string]string{
+		{"--color-text": "#111111", "--font-headings": "eb-garamond", "--font-site-name": "eb-garamond", "--font-photo-title": "eb-garamond", "--font-body": "instrument-sans"},
+		nil, {"--font-headings": "georgia"}, nil,
+	} {
+		p, err := PortfolioRepository{Pool: pool}.FindByID(ctx, domain.PortfolioID(fmt.Sprint(id, i+1)))
+		if err != nil {
+			t.Fatal(err)
+		}
+		if !maps.Equal(p.Settings.Tokens, want) {
+			t.Errorf("portfolio %d: %v, want %v", i+1, p.Settings.Tokens, want)
 		}
 	}
 }

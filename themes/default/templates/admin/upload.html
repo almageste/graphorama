@@ -1,0 +1,63 @@
+{{define "content"}}
+<p class="admin-crumbs"><a class="admin-link" href="{{base}}/admin/photos">{{t "Photos"}}</a> / {{t "Upload photos"}}</p>
+<h1 class="admin-title">{{t "Upload photos"}}</h1>
+<noscript><p class="admin-error">{{t "This page needs JavaScript to prepare the photos in your browser. Without it, publish from your computer with the graphorama command."}}</p></noscript>
+<div id="upload" hidden data-config="{{.Body.Config}}" data-action="{{base}}/admin/upload" data-photos="{{base}}/admin/photos"
+ data-login="{{base}}/admin/login" data-sign-in="{{t "Sign in"}}" data-summary="{{t "%1 of %2 online"}}" data-uploaded="{{t "%1 of %2 uploaded"}}" data-title="{{t "Title"}}" data-remove="{{t "Remove from the list"}}" data-reading="{{t "Reading…"}}" data-ready="{{t "Ready"}}"
+ data-working="{{t "In progress…"}}" data-done="{{t "Online"}}" data-hidden="{{t "Uploaded, hidden"}}" data-edit="{{t "Edit"}}" data-megabytes="{{t "MB"}}"
+ data-existing="{{t "Already uploaded: nothing changed"}}" data-unreadable="{{t "This file is not an image this browser can read. Export it as JPEG."}}"
+ data-too-large="{{t "This photo is too large for this browser. Try from a computer, or export it smaller."}}"
+ data-tags-running="{{t "Looking for tags…"}}" data-tags-found="{{t "Suggested tags to review: %1"}}" data-tags-none="{{t "No new tag suggested"}}" data-tags-failed="{{t "No tags suggested: the AI did not answer"}}"
+ data-failed="{{t "The upload failed. Try again."}}" data-network="{{t "The connection was lost. Try again."}}" data-expired="{{t "Your session has expired. Sign in again in another tab, then come back and press Publish: your list is kept."}}">
+<form id="upload-form" class="admin-upload" method="post">
+<input type="hidden" name="csrf" value="{{.CSRF}}">
+<div class="admin-upload__main">
+<label id="upload-drop" class="admin-drop" for="upload-files">
+<svg aria-hidden="true" width="24" height="24" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.5" stroke-linecap="round" stroke-linejoin="round"><path d="M12 16V4M7 9l5-5 5 5M4 20h16"/></svg>
+<span class="admin-drop__title">{{t "Drop your photos here, or"}} <span class="admin-link">{{t "browse your files"}}</span></span>
+<span class="admin-muted">{{t "JPEG in full definition. Other formats work if your browser can read them."}}</span>
+<input id="upload-files" class="visually-hidden" type="file" multiple accept="image/*">
+</label>
+<div id="upload-card" class="admin-upload__card" hidden>
+<div class="admin-upload__head"><span id="upload-summary" role="status"></span><span class="admin-muted">{{t "Prepared in this browser"}}</span></div>
+<ul id="upload-list" class="admin-upload__list"></ul>
+</div>
+</div>
+<div class="admin-upload__side">
+<section class="admin-card admin-form">
+<h2 class="admin-subtitle">{{t "Settings for these photos"}}</h2>
+<label for="series">{{t "Series"}}</label>
+<select id="series" name="series"><option value="">{{t "No series"}}</option>{{range .Body.Series}}<option value="{{.}}">{{.}}</option>{{end}}</select>
+<label for="new_series">{{t "Or a new series"}}</label>
+<input id="new_series" name="new_series" maxlength="200" autocomplete="off">
+<label for="tags">{{t "Tags"}} <span class="admin-muted">{{t "(separated by commas; a new tag is created)"}}</span></label>
+<input id="tags" name="tags" autocomplete="off">
+{{if .Body.SuggestTags}}<label class="admin-check"><input type="checkbox" name="suggest" checked aria-describedby="suggest-help"> {{t "Suggest tags with AI"}}</label>
+<p id="suggest-help" class="admin-help">{{t "A reduced copy, without metadata, is sent to the AI service set up for this site. No tag is published before you approve it."}}</p>{{end}}
+<fieldset class="admin-fieldset">
+<legend>{{t "Visibility"}}</legend>
+<label class="admin-check"><input type="radio" name="status" value="published" checked> {{t "Publish as soon as the upload ends"}}</label>
+<label class="admin-check"><input type="radio" name="status" value="hidden"> {{t "Keep hidden for now"}}</label>
+</fieldset>
+{{if .Body.Products}}<fieldset class="admin-fieldset">
+<legend>{{t "Products on offer"}}</legend>
+{{range .Body.Products}}<label class="admin-check"><input type="checkbox" name="products" value="{{.ID}}"> {{.Label}} <span class="admin-muted">· {{.Price}}</span></label>{{end}}
+<p class="admin-help">{{t "A private print file is prepared for photos on sale."}}</p>
+</fieldset>{{end}}
+<button id="upload-publish" class="btn" type="submit" disabled>{{t "Publish"}}<span></span></button>
+</section>
+<p class="admin-upload__note">{{t "Your originals stay on this computer. Only reduced, watermarked copies without metadata go online. The GPS position is never published."}}{{if .Body.Products}} {{t "The print file, in full definition, stays private."}}{{end}}</p>
+</div>
+</form>
+<template id="upload-row"><li class="admin-upload__row">
+<canvas width="144" height="108" aria-hidden="true"></canvas>
+<div class="admin-upload__info">
+<div class="admin-upload__line"><span><strong data-name></strong><span class="admin-muted" data-size></span></span><span data-status role="status"></span></div>
+<input type="text" maxlength="200">
+<div class="admin-upload__steps"><span data-step="data">{{t "Technical data"}}</span><span data-step="sizes">{{t "3 sizes, watermark, metadata removed"}}</span><span data-step="print" hidden>{{t "Print file"}}</span><span data-step="send">{{t "Upload"}}</span><a class="admin-link" hidden></a><span data-tags role="status"></span></div>
+</div>
+<button type="button" class="admin-upload__remove"><span aria-hidden="true">×</span></button>
+</li></template>
+</div>
+<script type="module" src="{{static}}/admin-upload.js"></script>
+{{end}}

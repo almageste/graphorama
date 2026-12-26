@@ -22,11 +22,11 @@
 {{end}}
 
 {{if .Slides}}<h1 class="visually-hidden">{{$.Portfolio.Name}}</h1>{{end}}
-{{if or $.Portfolio.Tagline .Series}}<section class="home-intro wrap rise">
+{{if or $.Portfolio.Tagline $.Portfolio.Intro .Series}}<section class="home-intro wrap rise">
 {{with $.Portfolio.Tagline}}<p class="home-intro__statement">{{.}}</p>{{end}}
-{{if .Series}}<div class="home-intro__aside">
-<p>{{t "%s, growing with each outing." .SeriesCount}}</p>
-<a class="link" href="#series">{{t "Browse the series"}} →</a>
+{{if or $.Portfolio.Intro .Series}}<div class="home-intro__aside">
+<p class="home-intro__text">{{if $.Portfolio.Intro}}{{$.Portfolio.Intro}}{{else}}{{.DefaultIntro}}{{end}}</p>
+{{if .Series}}<a class="link" href="#series">{{t "Browse the series"}} →</a>{{end}}
 </div>{{end}}
 </section>{{end}}
 

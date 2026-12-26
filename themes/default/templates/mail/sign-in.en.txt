@@ -1,0 +1,19 @@
+{{define "subject"}}{{if .Rescue}}Rescue code used{{else}}New sign-in{{end}}: administration of {{.PortfolioName}}{{end}}
+{{define "body"}}Hello,
+
+{{if .Rescue}}A rescue code has just been used, with your password, to sign in to the administration of
+{{.PortfolioName}} and set up a new authenticator app.{{else}}Your account has just been used to sign in to the administration of {{.PortfolioName}}.{{end}}
+
+When          {{.Date}}{{with .Client}}
+From address  {{.}}{{end}}
+
+If it was you, there is nothing to do.
+
+If it was not you, change your password right away, which closes the other sessions:
+{{.AccountURL}}
+If you can no longer sign in, ask the person who runs the server to reset your account
+(graphorama-server user reset).
+
+-- 
+Graphorama, for {{.PortfolioName}}
+{{end}}

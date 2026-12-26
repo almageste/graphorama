@@ -110,6 +110,9 @@ const (
 	// SessionAwaitingTOTP: password verified, TOTP code expected (for a few minutes at most).
 	SessionAwaitingTOTP SessionState = "totp"
 	SessionActive       SessionState = "active"
+	// SessionEnrolling: signed in with a rescue code, or password entered again; it only opens the page
+	// that sets up a new authenticator app.
+	SessionEnrolling SessionState = "enrolling"
 )
 
 // AdminSession is an admin session, tied to an account and a portfolio. Only the hash of its
@@ -126,11 +129,13 @@ type AdminSession struct {
 	ExpiresAt  time.Time
 }
 
-// Session lifetimes: 12 h at most, closed after 2 h of inactivity; 5 min to enter the code.
+// Session lifetimes: 12 h at most, closed after 2 h of inactivity; 5 min to enter the code; 15 min to
+// set up a new authenticator app.
 const (
-	SessionLifetime     = 12 * time.Hour
-	SessionIdleTimeout  = 2 * time.Hour
-	SessionTOTPLifetime = 5 * time.Minute
+	SessionLifetime       = 12 * time.Hour
+	SessionIdleTimeout    = 2 * time.Hour
+	SessionTOTPLifetime   = 5 * time.Minute
+	SessionEnrollLifetime = 15 * time.Minute
 )
 
 // SessionCookiePrefix starts every session identifier, so that it is easy to spot in a log.

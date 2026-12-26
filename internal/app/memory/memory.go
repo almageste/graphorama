@@ -61,6 +61,14 @@ func (r *PortfolioRepository) First(context.Context) (domain.Portfolio, error) {
 	return slices.MinFunc(r.items, func(a, b domain.Portfolio) int { return a.CreatedAt.Compare(b.CreatedAt) }), nil
 }
 
+func (r *PortfolioRepository) List(context.Context) ([]domain.Portfolio, error) {
+	r.mu.Lock()
+	defer r.mu.Unlock()
+	out := slices.Clone(r.items)
+	slices.SortStableFunc(out, func(a, b domain.Portfolio) int { return a.CreatedAt.Compare(b.CreatedAt) })
+	return out, nil
+}
+
 func (r *PortfolioRepository) Create(_ context.Context, p domain.Portfolio) error {
 	r.mu.Lock()
 	defer r.mu.Unlock()
@@ -114,6 +122,30 @@ func (r *PortfolioRepository) SaveIdentity(_ context.Context, id domain.Portfoli
 	return nil
 }
 
+func (r *PortfolioRepository) Delete(_ context.Context, id domain.PortfolioID) error {
+	r.mu.Lock()
+	defer r.mu.Unlock()
+	n := len(r.items)
+	r.items = slices.DeleteFunc(r.items, func(p domain.Portfolio) bool { return p.ID == id })
+	if len(r.items) == n {
+		return app.ErrPortfolioNotFound
+	}
+	return nil
+}
+
+// saveName only changes the name: the publication of an appearance leaves the hostnames alone.
+func (r *PortfolioRepository) saveName(id domain.PortfolioID, name string) error {
+	r.mu.Lock()
+	defer r.mu.Unlock()
+	for i := range r.items {
+		if r.items[i].ID == id {
+			r.items[i].Name = name
+			return nil
+		}
+	}
+	return app.ErrPortfolioNotFound
+}
+
 // ---- Files ----
 
 type fileStore struct {
@@ -153,6 +185,22 @@ func (s *fileStore) GetFirstBytes(ctx context.Context, key string, n int) ([]byt
 		return nil, err
 	}
 	return body[:min(len(body), max(n, 0))], nil
+}
+
+func (s *fileStore) Copy(_ context.Context, from, to string) error {
+	for _, key := range []string{from, to} {
+		if err := app.CheckFileKey(key); err != nil {
+			return err
+		}
+	}
+	s.mu.Lock()
+	defer s.mu.Unlock()
+	body, ok := s.files[from]
+	if !ok {
+		return fmt.Errorf("%s: %w", from, app.ErrFileNotFound)
+	}
+	s.files[to] = body
+	return nil
 }
 
 func (s *fileStore) Exists(_ context.Context, key string) (bool, error) {

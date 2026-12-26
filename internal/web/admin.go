@@ -2,6 +2,7 @@ package web
 
 import (
 	"bytes"
+	"context"
 	"crypto/subtle"
 	"errors"
 	"fmt"
@@ -26,6 +27,12 @@ type Admin struct {
 	Auth           app.AuthenticateAdmin
 	Logout         app.Logout
 	ChangePassword app.ChangePassword
+	// Enroll sets up a new authenticator app, after a rescue code or from “My account” (S-03).
+	Enroll app.EnrollTOTP
+	// QRCode draws a text as an SVG path in a square of size units; nil: the secret is only written.
+	QRCode func(text string) (size int, path string, err error)
+	// NotifySignIn warns the owner of the account by email after a sign-in; nil: no email.
+	NotifySignIn *app.NotifySignIn
 	// Photos: list and editing of photos (F-31); nil: section missing.
 	Photos *AdminPhotos
 	// Taxonomy: series and tags (F-32); nil: sections missing.
@@ -36,12 +43,14 @@ type Admin struct {
 	Orders *app.ManageOrders
 	// Settings: portfolio settings (F-34); nil: section missing.
 	Settings *app.ManageSettings
+	// Appearance: appearance editor (F-65 to F-67); nil: section missing.
+	Appearance *app.EditAppearance
 	// Tokens: API tokens of the CLI (S-04); nil: section missing.
 	Tokens *app.APITokens
 	// Suggestions: review queue of the tags suggested by AI (F-36, F-37); nil: missing.
 	Suggestions *app.ReviewSuggestions
 	// BehindProxy: the client address is the last element of X-Forwarded-For, added by the host's
-	// proxy (Scaleway). Without a proxy, the header is ignored: it could be forged.
+	// proxy. Without a proxy, the header is ignored: it could be forged.
 	BehindProxy bool
 }
 
@@ -49,10 +58,11 @@ type Admin struct {
 // run at startup.
 func adminPages(tr *translator) map[string]any {
 	return map[string]any{
-		"login": LoginView{}, "code": LoginView{}, "home": nil, "account": AccountView{}, "message": nil,
+		"login": LoginView{}, "code": LoginView{}, "authenticator": EnrollView{QRPath: "M0 0", Email: "x"}, "home": nil, "account": AccountView{}, "message": nil,
 		"photos": AdminPhotosView{Photos: []AdminPhotoRow{{Series: []string{"s"}, Tags: []string{"t"}}}, Filters: []StatusFilter{{}}},
 		"photo": AdminPhotoEditView{Series: []SeriesChoice{{}}, StatusList: []StatusFilter{{}},
 			Suggestions: sampleSuggestions(), Vocabulary: []string{"v"}, Products: []ProductChoice{{Active: true}, {}}}, "photo-delete": AdminPhotoEditView{},
+		"upload":        AdminUploadView{Config: "{}", Series: []string{"s"}, Products: []ProductChoice{{}}},
 		"series-list":   AdminSeriesListView{Series: []AdminSeriesRow{{Thumb: "x"}}},
 		"series":        AdminSeriesView{Photos: []AdminSeriesPhoto{{}}, Others: []SeriesOption{{}}},
 		"series-delete": AdminSeriesView{Photos: []AdminSeriesPhoto{{}}},
@@ -63,8 +73,9 @@ func adminPages(tr *translator) map[string]any {
 		"order": AdminOrderView{Shipping: []string{"x"}, Steps: []OrderStep{{Done: true}, {}}, Actions: []OrderAction{{}, {Danger: true}},
 			Items: []AdminOrderItem{{Thumb: "x", PhotoID: "p", HasPrintFile: true}, {}}},
 		"settings": SettingsView{Positions: []Option{{}}},
-		"appearance": AppearanceView{Themes: []Option{{}, {}}, Gallery: []Option{{}}, Photo: []Option{{}}, Colors: []ColorField{{}},
-			Fonts: []FontField{{Options: []Option{{}}}}, Removed: []string{"x"}, HasStyle: true},
+		"appearance": AppearanceView{Themes: []Option{{}, {}}, Styles: []SetCard{{}}, Pairs: []SetCard{{}}, Gallery: []Option{{}}, Photo: []Option{{}},
+			Colors: []ColorField{{Swatches: []SwatchView{{}}}}, Fonts: []FontField{{Options: []Option{{}}, Variants: []VariantField{{}}}},
+			Removed: []string{"x"}, Changed: true, HasPrevious: true, Confirm: true, JustPublished: true, JustRolledBack: true, PreviewSeries: true, PreviewPhoto: true},
 		"tokens":      TokensView{Tokens: []TokenRow{{Usable: true}, {}}, Validities: []Option{{}}, NewSecret: "gra_x"},
 		"suggestions": AdminSuggestionsView{Groups: []*AdminSuggestionGroup{sampleSuggestions()}, Stats: []SuggestionStatRow{{}}, Vocabulary: []string{"v"}},
 	}
@@ -88,7 +99,9 @@ type adminData struct {
 	Menu []MenuItem
 	// Notice is a success message, Error an error message (fixed texts).
 	Notice, Error string
-	Body          any
+	// Styles are extra style sheets of the page (generated samples of the appearance editor).
+	Styles []string
+	Body   any
 }
 
 // MenuItem is an entry of the admin menu. Badge, if not zero, signals pending items (suggestions to
@@ -108,6 +121,7 @@ func (s *server) menu(tr *translator, nav string, pending, toProcess int) []Menu
 		}
 	}
 	add("photos", tr.T("Photos"), "/admin/photos", s.opts.Admin.Photos != nil)
+	add("upload", tr.T("Upload"), "/admin/upload", s.canUpload())
 	add("series", tr.T("Series"), "/admin/series", s.opts.Admin.Taxonomy != nil)
 	add("tags", tr.T("Tags"), "/admin/tags", s.opts.Admin.Taxonomy != nil)
 	add("suggestions", tr.T("Suggestions"), "/admin/suggestions", s.opts.Admin.Suggestions != nil)
@@ -120,7 +134,7 @@ func (s *server) menu(tr *translator, nav string, pending, toProcess int) []Menu
 		items[n-1].Badge = toProcess
 	}
 	add("settings", tr.T("Settings"), "/admin/settings", s.opts.Admin.Settings != nil)
-	add("appearance", tr.T("Appearance"), "/admin/appearance", s.opts.Admin.Settings != nil)
+	add("appearance", tr.T("Appearance"), "/admin/appearance", s.opts.Admin.Appearance != nil)
 	add("tokens", tr.T("Tokens"), "/admin/tokens", s.opts.Admin.Tokens != nil)
 	if len(items) == 0 {
 		add("home", tr.T("Home"), "/admin", true)
@@ -144,14 +158,18 @@ func (s *server) parseAdminTemplates() error {
 		return nil
 	}
 	s.admin = map[domain.Locale]map[string]*template.Template{}
+	// {{static}}: folder of the static files of the base theme, which styles the admin.
+	static := s.path(s.themes[defaultTheme].staticPath())
 	for locale, tr := range s.translators {
 		s.admin[locale] = map[string]*template.Template{}
 		for page, body := range adminPages(tr) {
-			t, err := template.New("").Funcs(templateFuncs(s.opts.BasePath, tr)).ParseFS(s.opts.Theme, "templates/admin/layout.html", "templates/admin/partials.html", "templates/admin/"+page+".html")
+			t, err := template.New("").Funcs(templateFuncs(s.opts.BasePath, tr)).
+				Funcs(template.FuncMap{"static": func() string { return static }}).
+				ParseFS(s.opts.Theme, "templates/admin/layout.html", "templates/admin/partials.html", "templates/admin/"+page+".html")
 			if err != nil {
 				return fmt.Errorf("theme: template admin/%s: %w", page, err)
 			}
-			data := adminData{Title: "Test", Portfolio: &PortfolioView{Name: "Test"}, User: "test@example.com", CSRF: "x", Body: body,
+			data := adminData{Title: "Test", Portfolio: &PortfolioView{Name: "Test", Icon: &LogoView{}}, User: "test@example.com", CSRF: "x", Body: body,
 				Menu: []MenuItem{{Key: "photos", Label: "Photos", Href: "/admin/photos", Badge: 1, Active: true}}}
 			if err := t.ExecuteTemplate(io.Discard, "layout", data); err != nil {
 				return fmt.Errorf("theme: template admin/%s: %w", page, err)
@@ -171,8 +189,10 @@ func (s *server) registerAdmin(mux *http.ServeMux) {
 	admin.HandleFunc("POST /admin/login", s.withPortfolio(s.adminLogin))
 	admin.HandleFunc("GET /admin/login/code", s.withPortfolio(s.adminCodeForm))
 	admin.HandleFunc("POST /admin/login/code", s.withPortfolio(s.adminCode))
+	admin.HandleFunc("GET /admin/login/authenticator", s.withPortfolio(s.adminEnrollForm))
+	admin.HandleFunc("POST /admin/login/authenticator", s.withPortfolio(s.adminEnroll))
 	// Other methods on the sign-in pages: 405, not “session expired” (QA J3, B9).
-	for _, path := range []string{"/admin/login", "/admin/login/code"} {
+	for _, path := range []string{"/admin/login", "/admin/login/code", "/admin/login/authenticator"} {
 		admin.HandleFunc(path, func(w http.ResponseWriter, r *http.Request) {
 			w.Header().Set("Allow", "GET, HEAD, POST")
 			http.Error(w, http.StatusText(http.StatusMethodNotAllowed), http.StatusMethodNotAllowed)
@@ -182,7 +202,9 @@ func (s *server) registerAdmin(mux *http.ServeMux) {
 	admin.HandleFunc("GET /admin", s.withAdmin(s.adminHome))
 	admin.HandleFunc("GET /admin/account", s.withAdmin(s.adminAccount))
 	admin.HandleFunc("POST /admin/account/password", s.withAdmin(s.adminChangePassword))
+	admin.HandleFunc("POST /admin/account/authenticator", s.withAdmin(s.adminStartEnroll))
 	s.registerAdminPhotos(admin)
+	s.registerAdminUpload(admin)
 	s.registerAdminTaxonomy(admin)
 	s.registerAdminSuggestions(admin)
 	s.registerAdminCatalog(admin)
@@ -281,6 +303,16 @@ func (s *server) withAdmin(next func(http.ResponseWriter, *http.Request, adminRe
 		}
 		if r.Method != http.MethodGet && r.Method != http.MethodHead {
 			r.Body = http.MaxBytesReader(w, r.Body, maxAdminForm)
+			// PostFormValue would hide the reason: a file that is too large would look like an expired
+			// form.
+			err := r.ParseForm()
+			if err == nil {
+				err = r.ParseMultipartForm(maxAdminForm)
+			}
+			if tooLarge := (*http.MaxBytesError)(nil); errors.As(err, &tooLarge) {
+				http.Error(w, s.tr(p).T("This is too large: 1 MB at most. Reduce the file and try again."), http.StatusRequestEntityTooLarge)
+				return
+			}
 			if subtle.ConstantTimeCompare([]byte(r.PostFormValue("csrf")), []byte(who.Session.CSRFToken)) != 1 {
 				http.Error(w, s.tr(p).T("Expired or invalid form: reload the page and try again."), http.StatusForbidden)
 				return
@@ -328,7 +360,7 @@ func (s *server) clientAddr(r *http.Request) string {
 
 func (s *server) adminPage(a adminRequest, title, nav string, body any) adminData {
 	return adminData{
-		Title: title + " · " + a.T("Administration"), Portfolio: portfolioView(&a.Portfolio), User: a.Identity.User.Email,
+		Title: title + " · " + a.T("Administration"), Portfolio: s.portfolioView(&a.Portfolio), User: a.Identity.User.Email,
 		CSRF: a.Identity.Session.CSRFToken, Nav: nav, Menu: s.menu(a.translator, nav, a.Pending, a.ToProcess), Body: body,
 	}
 }
@@ -385,7 +417,7 @@ func (s *server) takeReturnPath(w http.ResponseWriter, r *http.Request) string {
 }
 
 func (s *server) loginPage(p domain.Portfolio, title string, body LoginView) adminData {
-	return adminData{Title: title + " · " + s.tr(p).T("Administration"), Portfolio: portfolioView(&p), Body: body}
+	return adminData{Title: title + " · " + s.tr(p).T("Administration"), Portfolio: s.portfolioView(&p), Body: body}
 }
 
 func (s *server) adminLoginForm(w http.ResponseWriter, r *http.Request, p domain.Portfolio) {
@@ -397,6 +429,8 @@ func (s *server) adminLoginForm(w http.ResponseWriter, r *http.Request, p domain
 	switch r.URL.Query().Get("reason") {
 	case "expired":
 		data.Error = s.tr(p).T("The time to enter the code has run out: sign in again.")
+	case "enroll-expired":
+		data.Error = s.tr(p).T("The time to set up the app has run out: sign in again.")
 	case "signed-out":
 		data.Notice = s.tr(p).T("You are signed out.")
 	}
@@ -406,7 +440,7 @@ func (s *server) adminLoginForm(w http.ResponseWriter, r *http.Request, p domain
 func (s *server) adminLogin(w http.ResponseWriter, r *http.Request, p domain.Portfolio) {
 	r.Body = http.MaxBytesReader(w, r.Body, 16<<10)
 	email := r.PostFormValue("email")
-	secret, sess, err := s.opts.Admin.Login.Password(r.Context(), p.ID, email, r.PostFormValue("password"), s.clientAddr(r))
+	secret, sess, err := s.opts.Admin.Login.Password(r.Context(), p.ID, email, r.PostFormValue("password"), rateKey(s.clientAddr(r)))
 	if err == nil {
 		s.setSession(w, secret, sess.ExpiresAt.Sub(sess.CreatedAt))
 		s.redirect(w, r, "/admin/login/code", http.StatusSeeOther)
@@ -423,7 +457,7 @@ func (s *server) adminLogin(w http.ResponseWriter, r *http.Request, p domain.Por
 		data.Error = s.tr(p).T("Too many attempts. Try again in 15 minutes.")
 	case errors.Is(err, app.ErrTOTPNotEnrolled):
 		status = http.StatusForbidden
-		data.Error = s.tr(p).T("This account has no one-time code. Ask the administrator of the instance to reset it (graphorama-server user reset).")
+		data.Error = s.tr(p).T("This account has no one-time code. Ask the person who runs the server to reset it (graphorama-server user reset).")
 	default:
 		s.serverError(w, r, err)
 		return
@@ -442,9 +476,15 @@ func (s *server) adminCodeForm(w http.ResponseWriter, r *http.Request, p domain.
 
 func (s *server) adminCode(w http.ResponseWriter, r *http.Request, p domain.Portfolio) {
 	r.Body = http.MaxBytesReader(w, r.Body, 4<<10)
-	secret, sess, err := s.opts.Admin.Login.TOTP(r.Context(), p.ID, s.sessionSecret(r), r.PostFormValue("code"), s.clientAddr(r))
+	secret, sess, err := s.opts.Admin.Login.TOTP(r.Context(), p.ID, s.sessionSecret(r), r.PostFormValue("code"), rateKey(s.clientAddr(r)))
 	if err == nil {
 		s.setSession(w, secret, sess.ExpiresAt.Sub(sess.CreatedAt))
+		s.notifySignIn(r, p, sess)
+		if sess.State == domain.SessionEnrolling {
+			s.opts.Logger.InfoContext(r.Context(), "rescue code used", "user", sess.UserID)
+			s.redirect(w, r, "/admin/login/authenticator", http.StatusSeeOther)
+			return
+		}
 		s.redirect(w, r, s.takeReturnPath(w, r), http.StatusSeeOther)
 		return
 	}
@@ -465,6 +505,21 @@ func (s *server) adminCode(w http.ResponseWriter, r *http.Request, p domain.Port
 	default:
 		s.serverError(w, r, err)
 	}
+}
+
+// notifySignIn sends the email after the response. Its failure does not prevent the sign-in.
+func (s *server) notifySignIn(r *http.Request, p domain.Portfolio, sess domain.AdminSession) {
+	if s.opts.Admin.NotifySignIn == nil {
+		return
+	}
+	ctx, client, base := context.WithoutCancel(r.Context()), s.clientAddr(r), s.baseURL(p)
+	s.background(func() {
+		ctx, cancel := context.WithTimeout(ctx, 30*time.Second)
+		defer cancel()
+		if err := s.opts.Admin.NotifySignIn.Execute(ctx, p, sess.UserID, client, sess.State == domain.SessionEnrolling, base); err != nil {
+			s.opts.Logger.ErrorContext(ctx, "sign-in email", "user", sess.UserID, "err", err)
+		}
+	})
 }
 
 func (s *server) adminLogout(w http.ResponseWriter, r *http.Request, a adminRequest) {
@@ -488,8 +543,11 @@ func (s *server) adminHome(w http.ResponseWriter, r *http.Request, a adminReques
 
 func (s *server) adminAccount(w http.ResponseWriter, r *http.Request, a adminRequest) {
 	data := s.adminPage(a, a.T("My account"), "account", AccountView{Email: a.Identity.User.Email, MinChars: domain.MinPasswordLength})
-	if r.URL.Query().Get("ok") == "password" {
+	switch r.URL.Query().Get("ok") {
+	case "password":
 		data.Notice = a.T("Password changed. Your other sessions have been closed.")
+	case "authenticator":
+		data.Notice = a.T("Your new authenticator app is set up. The codes of the old one no longer work, and your other sessions have been closed.")
 	}
 	s.renderAdmin(w, r, http.StatusOK, "account", data)
 }

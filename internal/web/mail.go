@@ -11,12 +11,13 @@ import (
 	"github.com/almageste/graphorama/internal/domain"
 )
 
-// Templates of the order emails (F-41, F-42): templates/mail/ of the theme, in plain text. The
+// Templates of the emails: orders (F-41, F-42) and sign-in (S-03): templates/mail/ of the theme, in plain text. The
 // strings stay in the theme, like those of the pages.
 
 // MailTemplates formats the emails from the theme.
 type MailTemplates struct {
 	orders      map[mailKey]*template.Template
+	signIn      map[domain.Locale]*template.Template
 	translators map[domain.Locale]*translator
 }
 
@@ -34,18 +35,25 @@ func NewMailTemplates(theme fs.FS) (*MailTemplates, error) {
 	if err != nil {
 		return nil, err
 	}
-	m := &MailTemplates{orders: map[mailKey]*template.Template{}, translators: translators}
+	m := &MailTemplates{orders: map[mailKey]*template.Template{}, signIn: map[domain.Locale]*template.Template{}, translators: translators}
+	parse := func(name string) (*template.Template, error) {
+		t, err := template.ParseFS(theme, "templates/mail/"+name)
+		if err != nil {
+			return nil, fmt.Errorf("email template %s: %w", name, err)
+		}
+		if t.Lookup("subject") == nil || t.Lookup("body") == nil {
+			return nil, fmt.Errorf("email template %s: \"subject\" and \"body\" blocks expected", name)
+		}
+		return t, nil
+	}
 	for _, locale := range domain.Locales {
+		if m.signIn[locale], err = parse("sign-in." + string(locale) + ".txt"); err != nil {
+			return nil, err
+		}
 		for to, prefix := range map[domain.OrderRecipient]string{domain.RecipientAdmin: "order-admin", domain.RecipientCustomer: "order-customer"} {
-			name := prefix + "." + string(locale) + ".txt"
-			t, err := template.ParseFS(theme, "templates/mail/"+name)
-			if err != nil {
-				return nil, fmt.Errorf("email template %s: %w", name, err)
+			if m.orders[mailKey{to, locale}], err = parse(prefix + "." + string(locale) + ".txt"); err != nil {
+				return nil, err
 			}
-			if t.Lookup("subject") == nil || t.Lookup("body") == nil {
-				return nil, fmt.Errorf("email template %s: \"subject\" and \"body\" blocks expected", name)
-			}
-			m.orders[mailKey{to, locale}] = t
 		}
 	}
 	return m, nil
@@ -75,10 +83,7 @@ type OrderMailItemView struct {
 }
 
 func (m *MailTemplates) OrderMail(to domain.OrderRecipient, d app.OrderMail) (string, string, error) {
-	tr, ok := m.translators[d.Portfolio.Settings.Locale]
-	if !ok {
-		tr = m.translators[domain.DefaultLocale]
-	}
+	tr := m.translator(d.Portfolio)
 	t, ok := m.orders[mailKey{to, tr.locale}]
 	if !ok {
 		return "", "", fmt.Errorf("unknown recipient %q", to)
@@ -113,6 +118,29 @@ func (m *MailTemplates) OrderMail(to domain.OrderRecipient, d app.OrderMail) (st
 			v.Address = append(v.Address, line)
 		}
 	}
+	return renderMail(t, v)
+}
+
+// SignInMailView is what the sign-in templates receive.
+type SignInMailView struct {
+	PortfolioName, Date, Client, AccountURL string
+	Rescue                                  bool
+}
+
+func (m *MailTemplates) SignInMail(d app.SignInMail) (string, string, error) {
+	tr := m.translator(d.Portfolio)
+	return renderMail(m.signIn[tr.locale], SignInMailView{PortfolioName: d.Portfolio.Name, Date: tr.Time(d.At),
+		Client: oneLine(d.Client), AccountURL: d.AccountURL, Rescue: d.Rescue})
+}
+
+func (m *MailTemplates) translator(p domain.Portfolio) *translator {
+	if tr, ok := m.translators[p.Settings.Locale]; ok {
+		return tr
+	}
+	return m.translators[domain.DefaultLocale]
+}
+
+func renderMail(t *template.Template, v any) (string, string, error) {
 	var subject, body bytes.Buffer
 	if err := t.ExecuteTemplate(&subject, "subject", v); err != nil {
 		return "", "", err

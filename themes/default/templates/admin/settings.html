@@ -4,10 +4,7 @@
 <input type="hidden" name="csrf" value="{{.CSRF}}">
 <fieldset class="admin-fieldset">
 <legend>{{t "Site"}}</legend>
-<label for="name">{{t "Site name"}}</label>
-<input id="name" name="name" required maxlength="120" value="{{.Body.Name}}">
-<label for="tagline">{{t "Tagline"}} <span class="admin-muted">{{t "(optional, below the name on the home page)"}}</span></label>
-<input id="tagline" name="tagline" maxlength="200" value="{{.Body.Tagline}}">
+<p class="admin-help">{{t "The name, the logo and the texts of the home page are now set in"}} <a class="link" href="{{base}}/admin/appearance">{{t "Appearance"}}</a>.</p>
 <label for="locale">{{t "Language"}}</label>
 <select id="locale" name="locale">{{range .Body.Locales}}<option value="{{.Value}}" lang="{{.Value}}"{{if .Selected}} selected{{end}}>{{.Label}}</option>{{end}}</select>
 <p class="admin-help">{{t "Language of the gallery, the administration and the emails. Your own texts (titles, captions, pages) are not translated."}}</p>
@@ -33,7 +30,7 @@
 <div><label for="watermark_opacity">{{t "Opacity"}} <span class="admin-muted">{{t "(%)"}}</span></label>
 <input id="watermark_opacity" name="watermark_opacity" type="number" min="5" max="100" step="5" required value="{{.Body.Opacity}}"></div>
 </div>
-<p class="admin-help">{{t "Applied to photos published from now on with the graphorama command; photos already online keep their watermark. For a logo, use the --logo option of the command."}}</p>
+<p class="admin-help">{{t "Applied to the photos you publish from now on; photos already online keep their watermark. To stamp a logo instead, publish with the graphorama command and its --logo option."}}</p>
 </fieldset>
 <fieldset class="admin-fieldset">
 <legend>{{t "Notifications"}}</legend>

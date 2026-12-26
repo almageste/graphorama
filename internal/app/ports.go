@@ -32,9 +32,12 @@ type FileStore interface {
 	// Get returns ErrFileNotFound if the file does not exist.
 	Get(ctx context.Context, key string) ([]byte, error)
 	// GetFirstBytes returns at most the first n bytes of the file (ErrFileNotFound if it does not
-	// exist): enough to read a header without loading the whole file.
+	// exist): bounds what is read of a file sent by a client.
 	GetFirstBytes(ctx context.Context, key string, n int) ([]byte, error)
 	Exists(ctx context.Context, key string) (bool, error)
+	// Copy writes the content of a file under another key, without going through the server when the
+	// storage can do it (a print file is large). ErrFileNotFound if the source does not exist.
+	Copy(ctx context.Context, from, to string) error
 	// Delete does nothing if the file does not exist.
 	Delete(ctx context.Context, key string) error
 }
@@ -42,6 +45,8 @@ type FileStore interface {
 // PublicFileStore serves the web files, with a public and stable URL (P-02).
 type PublicFileStore interface {
 	FileStore
+	// PublicURL may be a path (“/media/…”) when the site itself serves the files: each portfolio then
+	// shows them under its own domain name. AbsoluteURL completes it.
 	PublicURL(key string) (string, error)
 }
 
@@ -129,6 +134,8 @@ type PortfolioRepository interface {
 	Count(ctx context.Context) (int, error)
 	// First returns the oldest portfolio, served by a single-portfolio instance (F-50).
 	First(ctx context.Context) (domain.Portfolio, error)
+	// List returns every portfolio of the instance, the oldest first.
+	List(ctx context.Context) ([]domain.Portfolio, error)
 	// Create returns ErrDuplicatePortfolio if the slug or a hostname is already taken.
 	Create(ctx context.Context, p domain.Portfolio) error
 	// SaveSettings replaces the settings of the portfolio (texts, appearance).
@@ -136,11 +143,36 @@ type PortfolioRepository interface {
 	// SaveIdentity replaces the name and the hostnames of the portfolio (F-34);
 	// ErrDuplicatePortfolio if another portfolio already uses one of these hostnames.
 	SaveIdentity(ctx context.Context, id domain.PortfolioID, name string, hostnames []string) error
+	// Delete erases the portfolio with everything that belongs to it; ErrPortfolioInUse if it has
+	// orders, which are kept.
+	Delete(ctx context.Context, id domain.PortfolioID) error
+}
+
+// LogoRepository keeps the logos of the portfolios (F-67).
+type LogoRepository interface {
+	// Save adds a logo; ErrPortfolioNotFound for an unknown portfolio.
+	Save(ctx context.Context, pid domain.PortfolioID, f LogoFile) error
+	// Find returns ErrLogoNotFound for an unknown identifier or the logo of another portfolio.
+	Find(ctx context.Context, pid domain.PortfolioID, id domain.LogoID) (LogoFile, error)
+	// DeleteUnused erases the logos of the portfolio created before a time, except those to keep.
+	DeleteUnused(ctx context.Context, pid domain.PortfolioID, keep []domain.LogoID, before time.Time) error
+}
+
+// AppearanceRepository keeps the draft and the previous version of the appearance of a portfolio
+// (F-65). The published one is in the settings of the portfolio.
+type AppearanceRepository interface {
+	Versions(ctx context.Context, pid domain.PortfolioID) (domain.AppearanceVersions, error)
+	// SaveDraft replaces the draft; nil erases it. ErrPortfolioNotFound for an unknown portfolio.
+	SaveDraft(ctx context.Context, pid domain.PortfolioID, draft *domain.Appearance) error
+	// Publish saves the settings and the name of p, keeps previous and replaces the draft (nil erases
+	// it): all of it or nothing.
+	Publish(ctx context.Context, p domain.Portfolio, previous domain.Appearance, draft *domain.Appearance) error
 }
 
 var (
 	ErrPortfolioNotFound  = errors.New("portfolio not found")
 	ErrDuplicatePortfolio = errors.New("portfolio already exists (slug or hostname)")
+	ErrPortfolioInUse     = errors.New("this portfolio has photos or orders")
 )
 
 // ---- Gallery ----
@@ -291,6 +323,9 @@ type APITokenRepository interface {
 	List(ctx context.Context, portfolio domain.PortfolioID) ([]domain.APIToken, error)
 	// Revoke revokes a token of the portfolio; ErrAPITokenNotFound if it does not exist.
 	Revoke(ctx context.Context, portfolio domain.PortfolioID, id domain.APITokenID, at time.Time) error
+	// RevokeForUser revokes the tokens created by an account in a portfolio, or in all of them if
+	// portfolio is empty. Already revoked tokens keep their date.
+	RevokeForUser(ctx context.Context, user domain.UserID, portfolio domain.PortfolioID, at time.Time) error
 	// Touch records the last use of the token; an unknown token is ignored.
 	Touch(ctx context.Context, id domain.APITokenID, at time.Time) error
 }
@@ -545,17 +580,36 @@ type UserRepository interface {
 	FindByEmail(ctx context.Context, email string) (domain.User, error)
 	FindByID(ctx context.Context, id domain.UserID) (domain.User, error)
 	SetPassword(ctx context.Context, id domain.UserID, hash string) error
-	// SetTOTPSecret replaces the secret and resets the last step used.
+	// SetTOTPSecret replaces the secret, resets the last step used and erases the rescue code.
 	SetTOTPSecret(ctx context.Context, id domain.UserID, secret string) error
+	// TOTPSecrets returns the secrets as they are stored, by account, those of accounts without any
+	// portfolio included.
+	TOTPSecrets(ctx context.Context) (map[domain.UserID]string, error)
+	// ReplaceTOTPSecret writes another form of the same secret (encrypted, S-07), if it is still old: the
+	// last step used and the rescue code stay. Does nothing otherwise.
+	ReplaceTOTPSecret(ctx context.Context, id domain.UserID, old, value string) error
 	// UseTOTPStep records the step of an accepted code, only if it is later than the last one:
 	// returns false if another call has already consumed it (two simultaneous sign-ins).
 	UseTOTPStep(ctx context.Context, id domain.UserID, step int64) (bool, error)
-	// Delete deletes the account, its memberships and its sessions.
+	// SetRescueCode replaces the rescue code of the account; its tries start again from zero.
+	SetRescueCode(ctx context.Context, id domain.UserID, hash string, expires time.Time) error
+	// TryRescueCode counts a try and returns the hash to compare; empty if the account has no code,
+	// if it has expired, or if maxTries were already made. The try counts even if several arrive
+	// together.
+	TryRescueCode(ctx context.Context, id domain.UserID, now time.Time, maxTries int) (string, error)
+	// UseRescueCode erases the code if it still has this hash: returns false if another call has
+	// already consumed it.
+	UseRescueCode(ctx context.Context, id domain.UserID, hash string) (bool, error)
+	// Delete deletes the account, its memberships, its sessions and its API tokens.
 	Delete(ctx context.Context, id domain.UserID) error
 	// AddMembership creates or replaces the account's membership of the portfolio.
 	AddMembership(ctx context.Context, m domain.Membership) error
 	// MembershipOf returns ErrUserNotFound if the account is not a member of the portfolio.
 	MembershipOf(ctx context.Context, portfolio domain.PortfolioID, user domain.UserID) (domain.Membership, error)
+	// RemoveMembership returns ErrUserNotFound if the account is not a member of the portfolio.
+	RemoveMembership(ctx context.Context, portfolio domain.PortfolioID, user domain.UserID) error
+	// Memberships returns the memberships of an account in the whole instance.
+	Memberships(ctx context.Context, user domain.UserID) ([]domain.Membership, error)
 	// ListMembers returns the member accounts of the portfolio, by address.
 	ListMembers(ctx context.Context, portfolio domain.PortfolioID) ([]domain.User, error)
 }
@@ -582,7 +636,7 @@ type AdminSessionRepository interface {
 
 var ErrSessionNotFound = errors.New("session not found")
 
-// LoginThrottle counts recent sign-in attempts by key (email address, IP address, pair of both),
+// LoginThrottle counts recent sign-in attempts by key (email address, network, pair of both),
 // within a portfolio. They are in the database: the limit holds even with several container
 // instances or after a restart. An attempt is recorded before the password is checked (simultaneous
 // requests see each other), then forgotten if it succeeds.

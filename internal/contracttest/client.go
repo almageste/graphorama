@@ -168,6 +168,9 @@ func GalleryClient(t *testing.T, newClient func(t *testing.T) app.GalleryClient)
 		if changes, err := c.Conflicts(ctx, in); err != nil || len(changes) != 1 || changes[0] != want {
 			t.Fatalf("Conflicts: %v, %v", changes, err)
 		}
+		// The files of the first push are no longer waiting: each push sends its own (S-01).
+		sent := upload(t, c, "sha256:cc", false)
+		in.WebKeyPrefix = sent.WebKeyPrefix
 		_, _, err = c.Publish(ctx, in)
 		oe, ok := errors.AsType[*app.OverwriteError](err)
 		if !ok || !errors.Is(err, app.ErrWouldOverwrite) || len(oe.Changes) != 1 || oe.Changes[0] != want || oe.Photo != "Lac d'automne" {

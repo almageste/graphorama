@@ -1,0 +1,17 @@
+/* Colors and font of Graphorama. The font is served by the site itself. */
+@font-face { font-family: "Instrument Sans"; src: url("../../../themes/default/static/fonts/instrument-sans.woff2") format("woff2"); font-weight: 400 700; font-display: swap; }
+:root {
+  --sl-font: "Instrument Sans";
+  --sl-color-accent-low: #3d1410;
+  --sl-color-accent: #d7372b;
+  --sl-color-accent-high: #ffb8ae;
+  --sl-color-bg: #16161a;
+}
+:root[data-theme="light"] {
+  --sl-color-accent-low: #fbe3df;
+  --sl-color-accent: #b3271c;
+  --sl-color-accent-high: #6d160f;
+  --sl-color-bg: #fafaf7;
+  --sl-color-bg-nav: #fafaf7;
+}
+.hero img { width: 100%; height: auto; border: 1px solid var(--sl-color-gray-5); border-radius: .5rem; }

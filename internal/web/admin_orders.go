@@ -283,7 +283,8 @@ func (s *server) adminOrderPrintFile(w http.ResponseWriter, r *http.Request, a a
 	url, err := s.opts.Admin.Orders.PrintFileURL(r.Context(), a.Portfolio.ID, domain.OrderID(id), item)
 	switch {
 	case err == nil:
-		s.redirect(w, r, url, http.StatusSeeOther)
+		// The signed URL already carries the subfolder.
+		http.Redirect(w, r, url, http.StatusSeeOther)
 	case errors.Is(err, app.ErrNoPrintFile):
 		s.redirect(w, r, "/admin/orders/"+id+"?error=file", http.StatusSeeOther)
 	default:

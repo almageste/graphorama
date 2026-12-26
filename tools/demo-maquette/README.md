@@ -6,7 +6,7 @@ Four series, fourteen landscapes drawn by the program (no real photo), tags, pri
 "About" and "Contact" texts of the mockup. The content is in French.
 
 ```
-pip install numpy pillow
+pip install --require-hashes -r tools/demo-maquette/requirements.txt
 python3 tools/demo-maquette/photos.py /tmp/demo     # 14 JPEGs + manifest.json
 DEMO_CONTENT=true DEMO_DIR=/tmp/demo go run ./cmd/server
 ```

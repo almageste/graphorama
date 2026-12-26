@@ -3,7 +3,10 @@ package contracttest
 import (
 	"context"
 	"errors"
+	"fmt"
 	"strings"
+	"sync"
+	"sync/atomic"
 	"testing"
 	"time"
 
@@ -18,6 +21,7 @@ type AccountRepos struct {
 	Users      app.UserRepository
 	Sessions   app.AdminSessionRepository
 	Throttle   app.LoginThrottle
+	Tokens     app.APITokenRepository
 }
 
 // Accounts checks the contracts of UserRepository, AdminSessionRepository and LoginThrottle (F-30,
@@ -53,6 +57,44 @@ func Accounts(t *testing.T, newRepos func(t *testing.T) AccountRepos) {
 		}
 		return r
 	}
+	t.Run("revokes the tokens of an account, in one portfolio or in all", func(t *testing.T) {
+		r := setup(t)
+		for i, tk := range []domain.APIToken{
+			{PortfolioID: a, UserID: alex}, {PortfolioID: b, UserID: alex}, {PortfolioID: a, UserID: camil}, {PortfolioID: a},
+		} {
+			tk.ID, tk.Hash, tk.Label, tk.CreatedAt = domain.APITokenID(fmt.Sprintf("30000000-0000-4000-8000-00000000000%d", i)), fmt.Sprint("t", i), "CLI", at
+			if err := r.Tokens.Create(ctx, tk); err != nil {
+				t.Fatal(err)
+			}
+		}
+		check := func(step string, want ...bool) {
+			t.Helper()
+			for i, active := range want {
+				if tk, err := r.Tokens.FindByHash(ctx, fmt.Sprint("t", i)); err != nil || tk.IsActive() != active {
+					t.Errorf("%s, token %d: %+v %v", step, i, tk, err)
+				}
+			}
+		}
+		if tk, _ := r.Tokens.FindByHash(ctx, "t0"); tk.UserID != alex {
+			t.Errorf("account of the token: %q", tk.UserID)
+		}
+		if err := r.Tokens.RevokeForUser(ctx, alex, a, at); err != nil {
+			t.Fatal(err)
+		}
+		check("one portfolio", false, true, true, true)
+		if err := r.Tokens.RevokeForUser(ctx, alex, "", at.Add(time.Hour)); err != nil {
+			t.Fatal(err)
+		}
+		check("all portfolios", false, false, true, true)
+		if tk, _ := r.Tokens.FindByHash(ctx, "t0"); tk.RevokedAt == nil || !tk.RevokedAt.Equal(at) {
+			t.Errorf("first revocation date lost: %v", tk.RevokedAt)
+		}
+		if err := r.Tokens.RevokeForUser(ctx, "", "", at); err != nil {
+			t.Error(err)
+		}
+		check("no account", false, false, true, true)
+	})
+
 	session := func(hash string, pid domain.PortfolioID, user domain.UserID, expires time.Time) domain.AdminSession {
 		return domain.AdminSession{IDHash: hash, PortfolioID: pid, UserID: user, CSRFToken: "csrf-" + hash,
 			State: domain.SessionActive, CreatedAt: at, LastSeenAt: at, ExpiresAt: expires}
@@ -96,6 +138,20 @@ func Accounts(t *testing.T, newRepos func(t *testing.T) AccountRepos) {
 		if u.PasswordHash != "h9" || u.TOTPLastStep != 100 {
 			t.Errorf("read back: %+v", u)
 		}
+		// Another form of the same secret: the last step stays, and a value read too early changes
+		// nothing.
+		if err := r.Users.ReplaceTOTPSecret(ctx, alex, "S1", "v1:S1"); err != nil {
+			t.Fatal(err)
+		}
+		if err := r.Users.ReplaceTOTPSecret(ctx, alex, "S1", "late"); err != nil {
+			t.Fatal(err)
+		}
+		if all, err := r.Users.TOTPSecrets(ctx); err != nil || all[alex] != "v1:S1" {
+			t.Errorf("stored secrets: %v, %v", all, err)
+		}
+		if u, _ := r.Users.FindByID(ctx, alex); u.TOTPSecret != "v1:S1" || u.TOTPLastStep != 100 {
+			t.Errorf("replaced secret: %+v", u)
+		}
 		if err := r.Users.SetTOTPSecret(ctx, alex, "S2"); err != nil {
 			t.Fatal(err)
 		}
@@ -104,6 +160,93 @@ func Accounts(t *testing.T, newRepos func(t *testing.T) AccountRepos) {
 		}
 		if err := r.Users.SetPassword(ctx, "50000000-0000-4000-8000-000000000009", "h"); !errors.Is(err, app.ErrUserNotFound) {
 			t.Errorf("unknown account: %v", err)
+		}
+	})
+
+	t.Run("rescue code: counted tries, single use, erased with a new secret", func(t *testing.T) {
+		r := setup(t)
+		now := time.Date(2026, 12, 25, 9, 0, 0, 0, time.UTC)
+		try := func(at time.Time) string {
+			t.Helper()
+			h, err := r.Users.TryRescueCode(ctx, alex, at, 2)
+			if err != nil {
+				t.Fatal(err)
+			}
+			return h
+		}
+		set := func(hash string) {
+			t.Helper()
+			if err := r.Users.SetRescueCode(ctx, alex, hash, now.Add(time.Hour)); err != nil {
+				t.Fatal(err)
+			}
+		}
+		if h := try(now); h != "" {
+			t.Errorf("no code yet: %q", h)
+		}
+		set("H1")
+		if h := try(now.Add(time.Hour)); h != "" {
+			t.Errorf("expired: %q", h)
+		}
+		if a, b, c := try(now), try(now), try(now); a != "H1" || b != "H1" || c != "" {
+			t.Errorf("tries: %q %q %q", a, b, c)
+		}
+		set("H2") // a new code starts again from zero
+		if h := try(now); h != "H2" {
+			t.Errorf("new code: %q", h)
+		}
+		if ok, err := r.Users.UseRescueCode(ctx, alex, "H1"); err != nil || ok {
+			t.Errorf("old code used: %v %v", ok, err)
+		}
+		var used atomic.Int32
+		var wg sync.WaitGroup
+		for range 8 {
+			wg.Go(func() {
+				if ok, err := r.Users.UseRescueCode(ctx, alex, "H2"); err == nil && ok {
+					used.Add(1)
+				}
+			})
+		}
+		wg.Wait()
+		if used.Load() != 1 {
+			t.Errorf("used %d times", used.Load())
+		}
+		if h := try(now); h != "" {
+			t.Errorf("after use: %q", h)
+		}
+		set("H3")
+		if err := r.Users.SetTOTPSecret(ctx, alex, "S3"); err != nil {
+			t.Fatal(err)
+		}
+		if h := try(now); h != "" {
+			t.Errorf("after a new secret: %q", h)
+		}
+		if err := r.Users.SetRescueCode(ctx, "50000000-0000-4000-8000-000000000009", "h", now); !errors.Is(err, app.ErrUserNotFound) {
+			t.Errorf("unknown account: %v", err)
+		}
+	})
+
+	t.Run("memberships: list of an account, withdrawal from one portfolio", func(t *testing.T) {
+		r := setup(t)
+		_ = r.Users.AddMembership(ctx, domain.Membership{PortfolioID: b, UserID: alex, Role: domain.RolePortfolioAdmin})
+		_ = r.Users.AddMembership(ctx, domain.Membership{PortfolioID: b, UserID: camil, Role: domain.RolePortfolioAdmin})
+		if list, err := r.Users.Memberships(ctx, alex); err != nil || len(list) != 2 || list[0].UserID != alex || list[1].UserID != alex {
+			t.Fatalf("memberships: %+v, %v", list, err)
+		}
+		if err := r.Users.RemoveMembership(ctx, b, alex); err != nil {
+			t.Fatal(err)
+		}
+		list, err := r.Users.Memberships(ctx, alex)
+		if err != nil || len(list) != 1 || list[0].PortfolioID != a || list[0].Role != domain.RoleInstanceAdmin {
+			t.Errorf("after the withdrawal: %+v, %v", list, err)
+		}
+		if err := r.Users.RemoveMembership(ctx, b, alex); !errors.Is(err, app.ErrUserNotFound) {
+			t.Errorf("not a member: %v", err)
+		}
+		if _, err := r.Users.MembershipOf(ctx, b, camil); err != nil {
+			t.Errorf("the other member stays: %v", err)
+		}
+		if list, err := r.Users.Memberships(ctx, "unknown"); err != nil || len(list) != 0 {
+			t.Errorf("unknown account: %+v, %v", list, err)
 		}
 	})
 
@@ -188,6 +331,17 @@ func Accounts(t *testing.T, newRepos func(t *testing.T) AccountRepos) {
 		}
 		if _, err := r.Sessions.Find(ctx, "h-3"); err != nil {
 			t.Errorf("valid session deleted: %v", err)
+		}
+	})
+
+	// An instance admin signs in to portfolios they are not a member of (F-52).
+	t.Run("sessions: opened without a membership", func(t *testing.T) {
+		r := setup(t)
+		if err := r.Sessions.Create(ctx, session("h-1", b, alex, at.Add(time.Hour))); err != nil {
+			t.Fatal(err)
+		}
+		if s, err := r.Sessions.Find(ctx, "h-1"); err != nil || s.PortfolioID != b || s.UserID != alex {
+			t.Errorf("%+v, %v", s, err)
 		}
 	})
 

@@ -27,7 +27,7 @@ var (
 )
 
 // IsValidHostname tells whether h, already normalized (NormalizeHostname), is a usable domain name:
-// labels of 1 to 63 letters, digits or hyphens, 253 characters at most.
+// labels of 1 to 63 letters, digits or hyphens, 253 characters at most. An IP address is not one.
 func IsValidHostname(h string) bool {
 	if h == "" || len(h) > 253 {
 		return false
@@ -42,17 +42,22 @@ func IsValidHostname(h string) bool {
 			}
 		}
 	}
-	return true
+	return strings.Trim(h[strings.LastIndex(h, ".")+1:], "0123456789") != ""
 }
 
-// NormalizeHostnames normalizes, checks and deduplicates a list of domain names.
+// NormalizeHostnames normalizes, checks and deduplicates a list of domain names. An address copied
+// from a browser (“https://photos.example.com/”) gives its domain name.
 func NormalizeHostnames(in []string) ([]string, error) {
 	out := []string{}
 	for _, raw := range in {
 		if strings.TrimSpace(raw) == "" {
 			continue
 		}
-		h := NormalizeHostname(raw)
+		name := strings.ToLower(strings.TrimSpace(raw))
+		if _, address, ok := strings.Cut(name, "://"); ok {
+			name, _, _ = strings.Cut(address, "/")
+		}
+		h := NormalizeHostname(name)
 		if !IsValidHostname(h) {
 			return nil, fmt.Errorf("%q: %w", strings.TrimSpace(raw), ErrInvalidHostname)
 		}
@@ -104,6 +109,10 @@ func (s PortfolioSettings) Validate() (PortfolioSettings, error) {
 	if err != nil {
 		return s, err
 	}
+	if err := s.checkHeader(); err != nil {
+		return s, err
+	}
+	s.Intro = strings.TrimSpace(s.Intro)
 	s.AboutMD = strings.TrimSpace(s.AboutMD)
 	s.ContactMD = strings.TrimSpace(s.ContactMD)
 	s.NotifyEmail = strings.TrimSpace(s.NotifyEmail)
@@ -115,6 +124,7 @@ func (s PortfolioSettings) Validate() (PortfolioSettings, error) {
 		multiline bool
 	}{
 		{"tagline", s.Tagline, MaxTagline, false},
+		{"presentation", s.Intro, MaxIntro, true},
 		{"About page", s.AboutMD, MaxPageMarkdown, true},
 		{"Contact page", s.ContactMD, MaxPageMarkdown, true},
 		{"watermark text", s.Watermark.Text, MaxWatermarkText, false},

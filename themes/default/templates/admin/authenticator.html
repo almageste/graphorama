@@ -1,0 +1,14 @@
+{{define "content"}}
+<h1 class="admin-title">{{t "New authenticator app"}}</h1>
+<p class="admin-help">{{t "Scan this code with an authenticator app (Aegis, FreeOTP, Google Authenticator, 1Password…), then type the 6 digits it shows. The old app stops working after that."}}</p>
+{{if .Body.QRPath}}<svg class="admin-qr" viewBox="0 0 {{.Body.QRSize}} {{.Body.QRSize}}" role="img" aria-label="{{t "QR code to scan with the authenticator app"}}" shape-rendering="crispEdges"><path d="{{.Body.QRPath}}"/></svg>{{end}}
+<p class="admin-help">{{t "No camera? Type this key in the app:"}} <code class="admin-key">{{.Body.Spaced}}</code></p>
+<form class="admin-form" method="post" action="{{base}}/admin/login/authenticator">
+<input type="hidden" name="csrf" value="{{.CSRF}}">
+<input type="hidden" name="secret" value="{{.Body.Secret}}">
+<label for="code">{{t "Code"}}</label>
+<input id="code" name="code" inputmode="numeric" autocomplete="one-time-code" pattern="[0-9 ]{6,7}" maxlength="7" required autofocus>
+<button class="btn" type="submit">{{t "Set up this app"}}</button>
+</form>
+<p class="admin-help"><a class="admin-link" href="{{base}}/admin/login">{{t "Start over"}}</a></p>
+{{end}}

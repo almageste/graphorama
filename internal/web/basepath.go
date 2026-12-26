@@ -13,8 +13,8 @@ import (
 // carries the prefix.
 
 // withBasePath only serves the paths under base, stripped of the prefix. The root of the domain and
-// “/gallery” without a trailing “/” redirect to the gallery home page; /healthz also answers
-// outside the prefix for the host's probe. Everything else is not found.
+// “/gallery” without a trailing “/” redirect to the gallery home page; /healthz and
+// /domain-check also answer outside the prefix, for the host. Everything else is not found.
 func withBasePath(base string, next http.Handler) http.Handler {
 	if base == "" {
 		return next
@@ -38,7 +38,7 @@ func withBasePath(base string, next http.Handler) http.Handler {
 			}
 			w.Header().Set("Cache-Control", "no-store")
 			http.Redirect(w, r, target, http.StatusFound)
-		case p == "/healthz":
+		case p == "/healthz" || p == "/domain-check":
 			next.ServeHTTP(w, r)
 		default:
 			w.Header().Set("Cache-Control", "no-store")

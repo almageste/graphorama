@@ -1,4 +1,4 @@
-// Package s3store stores the files on an S3-compatible service (Scaleway Object Storage, OVHcloud,
+// Package s3store stores the files on an S3-compatible service (AWS, OVHcloud, Scaleway,
 // Garage…). One logical location = one bucket: “web” is publicly readable, “print” is private and
 // only read through a signed URL (S-01).
 package s3store
@@ -24,7 +24,7 @@ import (
 
 // Options describes the connection to the S3 service.
 type Options struct {
-	Endpoint        string // empty for AWS; https://s3.fr-par.scw.cloud for Scaleway
+	Endpoint        string // empty for AWS; https://s3.example.com elsewhere
 	Region          string
 	AccessKeyID     string
 	SecretAccessKey string
@@ -38,7 +38,7 @@ func NewClient(o Options) *s3.Client {
 		Credentials:  credentials.NewStaticCredentialsProvider(o.AccessKeyID, o.SecretAccessKey, ""),
 		BaseEndpoint: nilIfEmpty(o.Endpoint),
 		UsePathStyle: o.UsePathStyle,
-		// Scaleway and most S3-compatible services do not handle the default CRC checksums.
+		// Most S3-compatible services do not handle the default CRC checksums.
 		RequestChecksumCalculation: aws.RequestChecksumCalculationWhenRequired,
 		ResponseChecksumValidation: aws.ResponseChecksumValidationWhenRequired,
 	})
@@ -143,6 +143,22 @@ func (s store) Exists(ctx context.Context, key string) (bool, error) {
 	return err == nil, err
 }
 
+// Copy asks the service to copy the object: its content does not go through the server.
+func (s store) Copy(ctx context.Context, from, to string) error {
+	for _, key := range []string{from, to} {
+		if err := app.CheckFileKey(key); err != nil {
+			return err
+		}
+	}
+	// CheckFileKey leaves no character to escape in the source.
+	_, err := s.client.CopyObject(ctx, &s3.CopyObjectInput{Bucket: aws.String(s.bucket), Key: aws.String(to),
+		CopySource: aws.String(s.bucket + "/" + from)})
+	if isNotFound(err) {
+		return fmt.Errorf("%s: %w", from, app.ErrFileNotFound)
+	}
+	return err
+}
+
 func (s store) Delete(ctx context.Context, key string) error {
 	if err := app.CheckFileKey(key); err != nil {
 		return err
@@ -152,7 +168,7 @@ func (s store) Delete(ctx context.Context, key string) error {
 }
 
 // PublicStore serves the web files. publicBaseURL is the public URL of the bucket, for example
-// https://web.s3.fr-par.scw.cloud.
+// https://web.s3.example.com.
 type PublicStore struct {
 	store
 	publicBaseURL string

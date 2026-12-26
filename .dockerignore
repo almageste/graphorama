@@ -5,3 +5,5 @@
 data
 *.md
 coverage.out
+site
+docs

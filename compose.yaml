@@ -4,7 +4,7 @@
 
 services:
   db:
-    image: postgres:17-alpine
+    image: postgres:17-alpine@sha256:84962f84a57fd2e6333de040999ad81cb6497e10bbf428579955fec06c5db325
     environment:
       POSTGRES_USER: graphorama
       POSTGRES_PASSWORD: graphorama
@@ -41,7 +41,7 @@ services:
   # Local S3 server (Versity S3 Gateway, Apache 2.0), to try the S3 adapter.
   s3:
     profiles: ["s3"]
-    image: versity/versitygw:latest
+    image: versity/versitygw:latest@sha256:6c597c8e9f7aa4ea25ebc1c414349949d1b385a08eac84705e1ec2a876bb8158
     command: ["--access", "graphorama", "--secret", "graphorama-secret", "posix", "/data"]
     ports:
       - "127.0.0.1:7070:7070"

@@ -21,10 +21,13 @@ var _ app.PortfolioRepository = PortfolioRepository{}
 const selectPortfolio = `SELECT id, slug, name, hostnames, settings, created_at FROM portfolios `
 
 func (r PortfolioRepository) findOne(ctx context.Context, where string, args ...any) (domain.Portfolio, error) {
+	return scanPortfolio(r.Pool.QueryRow(ctx, selectPortfolio+where, args...))
+}
+
+func scanPortfolio(row pgx.Row) (domain.Portfolio, error) {
 	var p domain.Portfolio
 	var settings []byte
-	err := r.Pool.QueryRow(ctx, selectPortfolio+where, args...).
-		Scan(&p.ID, &p.Slug, &p.Name, &p.Hostnames, &settings, &p.CreatedAt)
+	err := row.Scan(&p.ID, &p.Slug, &p.Name, &p.Hostnames, &settings, &p.CreatedAt)
 	if errors.Is(err, pgx.ErrNoRows) {
 		return domain.Portfolio{}, app.ErrPortfolioNotFound
 	}
@@ -107,6 +110,28 @@ func (r PortfolioRepository) Count(ctx context.Context) (int, error) {
 
 func (r PortfolioRepository) First(ctx context.Context) (domain.Portfolio, error) {
 	return r.findOne(ctx, "ORDER BY created_at, id LIMIT 1")
+}
+
+func (r PortfolioRepository) List(ctx context.Context) ([]domain.Portfolio, error) {
+	rows, err := r.Pool.Query(ctx, selectPortfolio+"ORDER BY created_at, id")
+	if err != nil {
+		return nil, err
+	}
+	return pgx.CollectRows(rows, func(row pgx.CollectableRow) (domain.Portfolio, error) { return scanPortfolio(row) })
+}
+
+func (r PortfolioRepository) Delete(ctx context.Context, id domain.PortfolioID) error {
+	tag, err := r.Pool.Exec(ctx, "DELETE FROM portfolios WHERE id = $1", id)
+	if isForeignKeyViolation(err) {
+		return app.ErrPortfolioInUse
+	}
+	if err != nil {
+		return err
+	}
+	if tag.RowsAffected() == 0 {
+		return app.ErrPortfolioNotFound
+	}
+	return nil
 }
 
 // Create checks, with a lock held, that no other portfolio uses its hostnames: a unique index does

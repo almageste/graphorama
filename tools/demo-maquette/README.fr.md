@@ -6,7 +6,7 @@ Quatre séries, quatorze paysages dessinés par le programme (aucune vraie photo
 des formats de tirage et les textes « À propos » et « Contact » de la maquette.
 
 ```
-pip install numpy pillow
+pip install --require-hashes -r tools/demo-maquette/requirements.txt
 python3 tools/demo-maquette/photos.py /tmp/demo     # 14 JPEG + manifest.json
 DEMO_CONTENT=true DEMO_DIR=/tmp/demo go run ./cmd/server
 ```

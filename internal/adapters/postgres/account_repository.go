@@ -69,7 +69,30 @@ func (r UserRepository) SetPassword(ctx context.Context, id domain.UserID, hash 
 }
 
 func (r UserRepository) SetTOTPSecret(ctx context.Context, id domain.UserID, secret string) error {
-	return r.exec(ctx, id, `UPDATE users SET totp_secret = nullif($2, ''), totp_last_step = 0 WHERE id = $1`, secret)
+	return r.exec(ctx, id, `UPDATE users SET totp_secret = nullif($2, ''), totp_last_step = 0,
+		rescue_code_hash = NULL, rescue_expires_at = NULL WHERE id = $1`, secret)
+}
+
+func (r UserRepository) TOTPSecrets(ctx context.Context) (map[domain.UserID]string, error) {
+	rows, err := r.Pool.Query(ctx, `SELECT id, totp_secret FROM users WHERE totp_secret IS NOT NULL`)
+	if err != nil {
+		return nil, err
+	}
+	out := map[domain.UserID]string{}
+	var id, secret string
+	_, err = pgx.ForEachRow(rows, []any{&id, &secret}, func() error {
+		out[domain.UserID(id)] = secret
+		return nil
+	})
+	return out, err
+}
+
+func (r UserRepository) ReplaceTOTPSecret(ctx context.Context, id domain.UserID, old, value string) error {
+	if !isUUID(string(id)) {
+		return nil
+	}
+	_, err := r.Pool.Exec(ctx, `UPDATE users SET totp_secret = $3 WHERE id = $1 AND totp_secret = $2`, id, old, value)
+	return err
 }
 
 func (r UserRepository) UseTOTPStep(ctx context.Context, id domain.UserID, step int64) (bool, error) {
@@ -79,6 +102,36 @@ func (r UserRepository) UseTOTPStep(ctx context.Context, id domain.UserID, step 
 	// Condition within the update: two simultaneous sign-ins with the same code cannot both
 	// succeed.
 	tag, err := r.Pool.Exec(ctx, `UPDATE users SET totp_last_step = $2 WHERE id = $1 AND totp_last_step < $2`, id, step)
+	if err != nil {
+		return false, err
+	}
+	return tag.RowsAffected() == 1, nil
+}
+
+func (r UserRepository) SetRescueCode(ctx context.Context, id domain.UserID, hash string, expires time.Time) error {
+	return r.exec(ctx, id, `UPDATE users SET rescue_code_hash = $2, rescue_expires_at = $3, rescue_tries = 0 WHERE id = $1`, hash, expires)
+}
+
+func (r UserRepository) TryRescueCode(ctx context.Context, id domain.UserID, now time.Time, maxTries int) (string, error) {
+	if !isUUID(string(id)) {
+		return "", nil
+	}
+	// Condition within the update: simultaneous tries are counted one by one.
+	var hash string
+	err := r.Pool.QueryRow(ctx, `UPDATE users SET rescue_tries = rescue_tries + 1
+		WHERE id = $1 AND rescue_code_hash IS NOT NULL AND rescue_expires_at > $2 AND rescue_tries < $3
+		RETURNING rescue_code_hash`, id, now, maxTries).Scan(&hash)
+	if errors.Is(err, pgx.ErrNoRows) {
+		return "", nil
+	}
+	return hash, err
+}
+
+func (r UserRepository) UseRescueCode(ctx context.Context, id domain.UserID, hash string) (bool, error) {
+	if !isUUID(string(id)) {
+		return false, nil
+	}
+	tag, err := r.Pool.Exec(ctx, `UPDATE users SET rescue_code_hash = NULL, rescue_expires_at = NULL WHERE id = $1 AND rescue_code_hash = $2`, id, hash)
 	if err != nil {
 		return false, err
 	}
@@ -96,6 +149,25 @@ func (r UserRepository) AddMembership(ctx context.Context, m domain.Membership) 
 		return fmt.Errorf("membership: %w", app.ErrUserNotFound)
 	}
 	return err
+}
+
+func (r UserRepository) RemoveMembership(ctx context.Context, pid domain.PortfolioID, user domain.UserID) error {
+	return r.exec(ctx, user, `DELETE FROM memberships WHERE user_id = $1 AND portfolio_id = $2`, pid)
+}
+
+func (r UserRepository) Memberships(ctx context.Context, user domain.UserID) ([]domain.Membership, error) {
+	if !isUUID(string(user)) {
+		return []domain.Membership{}, nil
+	}
+	rows, err := r.Pool.Query(ctx, `SELECT portfolio_id, user_id, role FROM memberships WHERE user_id = $1`, user)
+	if err != nil {
+		return nil, err
+	}
+	return pgx.CollectRows(rows, func(row pgx.CollectableRow) (domain.Membership, error) {
+		var m domain.Membership
+		err := row.Scan(&m.PortfolioID, &m.UserID, &m.Role)
+		return m, err
+	})
 }
 
 func (r UserRepository) MembershipOf(ctx context.Context, pid domain.PortfolioID, user domain.UserID) (domain.Membership, error) {

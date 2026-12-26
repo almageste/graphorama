@@ -95,6 +95,16 @@ func (f apiFixture) call(t *testing.T, method, host, target, token string, body 
 	return w, out
 }
 
+// photo reads the photo of an API reply, with its file keys.
+func (f apiFixture) photo(t *testing.T, pid domain.PortfolioID, reply map[string]any) domain.Photo {
+	t.Helper()
+	p, err := f.gallery.Photos.FindByID(context.Background(), pid, domain.PhotoID(reply["id"].(string)))
+	if err != nil {
+		t.Fatal(err)
+	}
+	return p
+}
+
 // upload simulates the client sending the files of an upload plan directly.
 func (f apiFixture) upload(t *testing.T, plan map[string]any) {
 	t.Helper()
@@ -154,7 +164,7 @@ func TestAPIPublishFlow(t *testing.T) {
 
 	// 1. Upload plan: keys under the portfolio prefix, signed URLs.
 	w, plan := f.call(t, http.MethodPost, host, "/api/uploads/presign", tok, map[string]any{"widths": []int{480, 1200, 2000}, "print": true})
-	if w.Code != http.StatusOK || !strings.HasPrefix(plan["web_key_prefix"].(string), "p1/") || !strings.HasPrefix(plan["print_key"].(string), "p1/") || len(plan["web"].(map[string]any)) != 3 {
+	if w.Code != http.StatusOK || !strings.HasPrefix(plan["web_key_prefix"].(string), "uploads/p1/") || !strings.HasPrefix(plan["print_key"].(string), "uploads/p1/") || len(plan["web"].(map[string]any)) != 3 {
 		t.Fatalf("presign: %d %v", w.Code, plan)
 	}
 	photo := map[string]any{
@@ -185,7 +195,7 @@ func TestAPIPublishFlow(t *testing.T) {
 
 	// 4. Pushing the same photo again updates it, without a duplicate, and removes the old files
 	// (F-24).
-	oldPrefix := plan["web_key_prefix"].(string)
+	old := f.photo(t, "p1", created)
 	_, plan2 := f.call(t, http.MethodPost, host, "/api/uploads/presign", tok, map[string]any{"widths": []int{480, 1200, 2000}})
 	f.upload(t, plan2)
 	photo["web_key_prefix"], photo["print_key"], photo["products"] = plan2["web_key_prefix"], "", []string{}
@@ -198,10 +208,10 @@ func TestAPIPublishFlow(t *testing.T) {
 	if updated["id"] != created["id"] || updated["slug"] != "lac-d-automne" || updated["for_sale"] != false {
 		t.Errorf("update: %v", updated)
 	}
-	if ok, _ := f.web.Exists(context.Background(), oldPrefix+"/480.jpg"); ok {
+	if ok, _ := f.web.Exists(context.Background(), old.WebKeyPrefix+"/480.jpg"); ok {
 		t.Error("the old web files were not removed")
 	}
-	if ok, _ := f.print.Exists(context.Background(), plan["print_key"].(string)); ok {
+	if ok, _ := f.print.Exists(context.Background(), old.PrintKey); ok {
 		t.Error("the old print file was not removed")
 	}
 	_, list := f.call(t, http.MethodGet, host, "/api/photos", tok, nil)
@@ -224,11 +234,13 @@ func TestAPIPublishFlow(t *testing.T) {
 		t.Errorf("photo of p1 deleted by p2: %d", w.Code)
 	}
 
+	current := f.photo(t, "p1", created)
+
 	// 6. Deleting also removes the files (F-26).
 	if w, _ := f.call(t, http.MethodDelete, host, "/api/photos/"+created["id"].(string), tok, nil); w.Code != http.StatusNoContent {
 		t.Fatalf("deletion: %d", w.Code)
 	}
-	if ok, _ := f.web.Exists(context.Background(), plan2["web_key_prefix"].(string)+"/1200.jpg"); ok {
+	if ok, _ := f.web.Exists(context.Background(), current.WebKeyPrefix+"/1200.jpg"); ok {
 		t.Error("web file left after deletion")
 	}
 	if w, _ := f.call(t, http.MethodGet, host, "/api/photos/lac-d-automne", tok, nil); w.Code != http.StatusNotFound {
@@ -271,6 +283,7 @@ func TestAPIRejectsBadInput(t *testing.T) {
 		{"null byte in the identity", "/api/photos", nil, func(m map[string]any) { m["source_hash"] = "h\x00" }, http.StatusUnprocessableEntity},
 		{"valid", "/api/photos", nil, nil, http.StatusCreated},
 	}
+	var published any
 	for _, c := range cases {
 		body := c.body
 		if body == nil {
@@ -280,13 +293,17 @@ func TestAPIRejectsBadInput(t *testing.T) {
 			}
 			body = m
 		}
-		if w, out := f.call(t, http.MethodPost, host, c.path, tok, body); w.Code != c.want {
+		w, out := f.call(t, http.MethodPost, host, c.path, tok, body)
+		if w.Code != c.want {
 			t.Errorf("%s: %d %v, want %d", c.name, w.Code, out, c.want)
+		}
+		if ph, ok := out["photo"].(map[string]any); ok {
+			published = f.photo(t, "p1", ph).WebKeyPrefix
 		}
 	}
 	// The files of the published photo cannot serve another one (S-01).
 	m := base()
-	m["source_hash"] = "h2"
+	m["source_hash"], m["web_key_prefix"] = "h2", published
 	if w, out := f.call(t, http.MethodPost, host, "/api/photos", tok, m); w.Code != http.StatusConflict {
 		t.Errorf("files of another photo: %d %v, want 409", w.Code, out)
 	}

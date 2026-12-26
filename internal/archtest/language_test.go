@@ -22,8 +22,11 @@ func TestCodeIsInEnglish(t *testing.T) {
 	extensions := []string{".go", ".js", ".css", ".html", ".xml", ".json", ".sql", ".sh", ".py", ".yml", ".yaml", ".env", ".example"}
 	skipped := []string{
 		"themes/default/locales",            // translations of the interface
+		"site/src/content/i18n",             // words of the search of the documentation site
 		"tools/demo-maquette/manifest.json", // content of a French sample gallery
 		"internal/archtest/language_test.go",
+		"site/dist", // built documentation site, with its French pages
+		"site/.astro",
 	}
 	err := filepath.WalkDir(root, func(path string, d fs.DirEntry, err error) error {
 		if err != nil {
@@ -35,7 +38,7 @@ func TestCodeIsInEnglish(t *testing.T) {
 		}
 		rel = filepath.ToSlash(rel)
 		if d.IsDir() {
-			if rel == ".git" || rel == "data" || slices.Contains(skipped, rel) {
+			if rel == ".git" || rel == "data" || d.Name() == "node_modules" || slices.Contains(skipped, rel) {
 				return filepath.SkipDir
 			}
 			return nil

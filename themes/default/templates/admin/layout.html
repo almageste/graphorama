@@ -5,15 +5,18 @@
 <meta name="viewport" content="width=device-width, initial-scale=1">
 <meta name="robots" content="noindex, nofollow">
 <title>{{.Title}}</title>
-<link rel="icon" href="{{base}}/theme/favicon.ico" sizes="16x16 24x24 32x32 48x48">
-<link rel="icon" href="{{base}}/theme/favicon.svg" type="image/svg+xml">
-<link rel="stylesheet" href="{{base}}/theme/tokens.css">
-<link rel="stylesheet" href="{{base}}/theme/admin.css">
+{{if and .Portfolio .Portfolio.Icon}}{{with .Portfolio.Icon}}<link rel="icon" href="{{.URL}}" type="image/png" sizes="{{.Width}}x{{.Height}}">
+<link rel="apple-touch-icon" href="{{.URL}}">{{end}}{{else}}<link rel="icon" href="{{static}}/favicon.ico" sizes="16x16 24x24 32x32 48x48">
+<link rel="icon" href="{{static}}/favicon.svg" type="image/svg+xml">{{end}}
+<link rel="stylesheet" href="{{static}}/fonts.css">
+<link rel="stylesheet" href="{{static}}/tokens.css">
+<link rel="stylesheet" href="{{static}}/admin.css">{{range .Styles}}
+<link rel="stylesheet" href="{{.}}">{{end}}
 </head>
 {{if .User}}<body class="admin">
 <a class="skip-link" href="#content">{{t "Skip to content"}}</a>
 <aside class="admin-side">
-<a class="admin-side__logo" href="{{base}}/admin"><img src="{{base}}/theme/graphorama-logo.svg" alt="{{t "Graphorama, administration"}}" width="174" height="32"></a>
+<a class="admin-side__logo" href="{{base}}/admin"><img src="{{static}}/graphorama-logo.svg" alt="{{t "Graphorama, administration"}}" width="174" height="32"></a>
 {{with .Portfolio}}<div class="admin-side__portfolio"><span>{{t "Portfolio"}}</span><strong>{{.Name}}</strong></div>{{end}}
 <nav class="admin-nav" aria-label="{{t "Administration"}}">
 {{template "nav-items" .}}
@@ -31,7 +34,7 @@
 </main>
 </body>{{else}}<body class="admin admin--login">
 <main id="content" class="admin-login">
-<img class="admin-login__logo" src="{{base}}/theme/graphorama-logo.svg" alt="Graphorama" width="174" height="32">
+<img class="admin-login__logo" src="{{static}}/graphorama-logo.svg" alt="Graphorama" width="174" height="32">
 {{with .Portfolio}}<p class="admin-login__portfolio">{{.Name}}</p>{{end}}
 {{if .Notice}}<p class="admin-notice" role="status">{{.Notice}}</p>{{end}}
 {{if .Error}}<p class="admin-error" role="alert">{{.Error}}</p>{{end}}

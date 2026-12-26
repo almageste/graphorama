@@ -28,6 +28,9 @@ type API struct {
 	// Suggestions and ListSuggest: tag suggestions by AI (F-27). Optional.
 	Suggestions app.RecordSuggestions
 	ListSuggest app.ListSuggestions
+	// SuggestTags asks an AI for the tags of a photo uploaded from the admin (F-39); nil: no AI
+	// configured, nothing is offered.
+	SuggestTags *app.SuggestForPhoto
 }
 
 // UploadReceiver receives a file sent directly to the server (local storage only): the URL was
@@ -186,7 +189,7 @@ func (s *server) toAPIPhoto(p domain.Portfolio, ap app.AdminPhoto) apiPhoto {
 		URL: s.baseURL(p) + photoURL(ph.Slug), CreatedAt: ph.CreatedAt, UpdatedAt: ph.UpdatedAt,
 	}
 	if u, err := s.opts.Images.PublicURL(domain.WebKey(ph.WebKeyPrefix, 1200)); err == nil {
-		out.ImageURL = u
+		out.ImageURL = app.AbsoluteURL(s.baseURL(p), u)
 	}
 	for _, t := range ap.Tags {
 		out.Tags = append(out.Tags, t.Label)

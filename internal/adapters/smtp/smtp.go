@@ -1,4 +1,4 @@
-// Package smtp sends the emails through an SMTP server: Scaleway Transactional Email, a regular
+// Package smtp sends the emails through an SMTP server: a transactional service, a regular
 // provider, a test mailbox (Mailtrap, Mailpit) or the hosting provider's server. Standard library
 // only (net/smtp).
 package smtp

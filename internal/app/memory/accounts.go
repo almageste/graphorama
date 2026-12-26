@@ -20,19 +20,27 @@ import (
 
 // ---- Accounts ----
 
-// UserRepository keeps accounts and memberships in memory. Deleting an account or a membership
-// closes its sessions in Sessions, if set (like the cascade of the database).
+// UserRepository keeps accounts and memberships in memory. Deleting an account closes
+// its sessions in Sessions, if set (like the cascade of the database).
 type UserRepository struct {
 	mu          sync.Mutex
 	users       map[domain.UserID]domain.User
 	memberships map[domain.PortfolioID]map[domain.UserID]domain.Role
+	rescue      map[domain.UserID]rescueCode
 	Sessions    *AdminSessionRepository
+}
+
+type rescueCode struct {
+	hash    string
+	expires time.Time
+	tries   int
 }
 
 var _ app.UserRepository = (*UserRepository)(nil)
 
 func NewUserRepository() *UserRepository {
-	return &UserRepository{users: map[domain.UserID]domain.User{}, memberships: map[domain.PortfolioID]map[domain.UserID]domain.Role{}}
+	return &UserRepository{users: map[domain.UserID]domain.User{}, memberships: map[domain.PortfolioID]map[domain.UserID]domain.Role{},
+		rescue: map[domain.UserID]rescueCode{}}
 }
 
 func (r *UserRepository) Create(_ context.Context, u domain.User) error {
@@ -84,9 +92,66 @@ func (r *UserRepository) SetPassword(_ context.Context, id domain.UserID, hash s
 	return err
 }
 
-func (r *UserRepository) SetTOTPSecret(_ context.Context, id domain.UserID, secret string) error {
-	_, err := r.update(id, func(u *domain.User) bool { u.TOTPSecret, u.TOTPLastStep = secret, 0; return true })
+func (r *UserRepository) TOTPSecrets(context.Context) (map[domain.UserID]string, error) {
+	r.mu.Lock()
+	defer r.mu.Unlock()
+	out := map[domain.UserID]string{}
+	for id, u := range r.users {
+		if u.TOTPSecret != "" {
+			out[id] = u.TOTPSecret
+		}
+	}
+	return out, nil
+}
+
+func (r *UserRepository) ReplaceTOTPSecret(_ context.Context, id domain.UserID, old, value string) error {
+	_, err := r.update(id, func(u *domain.User) bool {
+		if u.TOTPSecret != old {
+			return false
+		}
+		u.TOTPSecret = value
+		return true
+	})
+	if errors.Is(err, app.ErrUserNotFound) {
+		return nil
+	}
 	return err
+}
+
+func (r *UserRepository) SetTOTPSecret(_ context.Context, id domain.UserID, secret string) error {
+	_, err := r.update(id, func(u *domain.User) bool {
+		u.TOTPSecret, u.TOTPLastStep = secret, 0
+		delete(r.rescue, id)
+		return true
+	})
+	return err
+}
+
+func (r *UserRepository) SetRescueCode(_ context.Context, id domain.UserID, hash string, expires time.Time) error {
+	_, err := r.update(id, func(*domain.User) bool { r.rescue[id] = rescueCode{hash: hash, expires: expires}; return true })
+	return err
+}
+
+func (r *UserRepository) TryRescueCode(_ context.Context, id domain.UserID, now time.Time, maxTries int) (string, error) {
+	r.mu.Lock()
+	defer r.mu.Unlock()
+	c, ok := r.rescue[id]
+	if !ok || !now.Before(c.expires) || c.tries >= maxTries {
+		return "", nil
+	}
+	c.tries++
+	r.rescue[id] = c
+	return c.hash, nil
+}
+
+func (r *UserRepository) UseRescueCode(_ context.Context, id domain.UserID, hash string) (bool, error) {
+	r.mu.Lock()
+	defer r.mu.Unlock()
+	if c, ok := r.rescue[id]; !ok || c.hash != hash {
+		return false, nil
+	}
+	delete(r.rescue, id)
+	return true, nil
 }
 
 func (r *UserRepository) UseTOTPStep(_ context.Context, id domain.UserID, step int64) (bool, error) {
@@ -127,6 +192,28 @@ func (r *UserRepository) AddMembership(_ context.Context, m domain.Membership) e
 	}
 	r.memberships[m.PortfolioID][m.UserID] = m.Role
 	return nil
+}
+
+func (r *UserRepository) RemoveMembership(_ context.Context, pid domain.PortfolioID, user domain.UserID) error {
+	r.mu.Lock()
+	defer r.mu.Unlock()
+	if _, ok := r.memberships[pid][user]; !ok {
+		return app.ErrUserNotFound
+	}
+	delete(r.memberships[pid], user)
+	return nil
+}
+
+func (r *UserRepository) Memberships(_ context.Context, user domain.UserID) ([]domain.Membership, error) {
+	r.mu.Lock()
+	defer r.mu.Unlock()
+	out := []domain.Membership{}
+	for pid, members := range r.memberships {
+		if role, ok := members[user]; ok {
+			out = append(out, domain.Membership{PortfolioID: pid, UserID: user, Role: role})
+		}
+	}
+	return out, nil
 }
 
 func (r *UserRepository) MembershipOf(_ context.Context, pid domain.PortfolioID, user domain.UserID) (domain.Membership, error) {

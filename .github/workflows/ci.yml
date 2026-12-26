@@ -1,12 +1,20 @@
+# Checks of the Go code, on each PR and on main. Two other workflows only run when their files
+# change, to spare the minutes of GitHub Actions: packaging.yml (image, installer) and docs.yml.
 name: CI
 
 on:
   pull_request:
+    # No test reads the excluded files.
+    paths: ["**", "!**.md", "!docs/**", "docs/examples/**"]
   push:
     branches: [main]
+    paths: ["**", "!**.md", "!docs/**", "docs/examples/**"]
 
+# "actions" and "pull-requests": to find the run of the merged PR.
 permissions:
   contents: read
+  actions: read
+  pull-requests: read
 
 concurrency:
   group: ci-${{ github.ref }}
@@ -17,47 +25,62 @@ jobs:
     name: Lint, types and tests
     runs-on: ubuntu-latest
     timeout-minutes: 15
+    env:
+      # Image processing, one pixel after the other: the race detector makes these tests about ten
+      # times slower. They run without it here, and with it twice a month (race.yml).
+      IMAGE_PACKAGES: ./internal/adapters/imaging ./internal/demo ./cmd/graphorama
     steps:
+      # Merging an up-to-date PR gives the very files that its own run has checked. Without an
+      # answer from GitHub, everything runs.
+      - name: Already checked in the pull request?
+        id: pr
+        if: github.event_name == 'push'
+        env:
+          GH_TOKEN: ${{ github.token }}
+          REPO: repos/${{ github.repository }}
+        run: |
+          tree() { gh api "$REPO/commits/$1" --jq .commit.tree.sha; }
+          main=$(tree "$GITHUB_SHA") || exit 0
+          for head in $(gh api "$REPO/commits/$GITHUB_SHA/pulls" --jq '.[] | select(.merged_at).head.sha'); do
+            [ "$(tree "$head")" = "$main" ] || continue
+            runs=$(gh api "$REPO/actions/workflows/ci.yml/runs?head_sha=$head&event=pull_request&status=success" --jq .total_count) || continue
+            [ "$runs" -gt 0 ] || continue
+            echo "Same files as $head, already checked."
+            echo "done=true" >> "$GITHUB_OUTPUT"
+            break
+          done
       - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+        if: steps.pr.outputs.done != 'true'
       - uses: actions/setup-go@d8cbb8045d7f43706b9177cceb36c1f91a6644d5 # v7.1.0
+        if: steps.pr.outputs.done != 'true'
         with:
           go-version-file: go.mod
-      - name: Formatting (gofmt)
+      - name: Formatting (gofmt, shellcheck)
+        if: steps.pr.outputs.done != 'true'
         run: |
           unformatted="$(gofmt -l .)"
           if [ -n "$unformatted" ]; then echo "Files to format: $unformatted"; exit 1; fi
-      - run: go vet ./...
-      - run: go run honnef.co/go/tools/cmd/staticcheck@2026.2.2 ./...
-      # The integration tests start PostgreSQL and an S3 server with Testcontainers.
-      - run: go test -race ./...
-
-  # Known vulnerabilities of the dependencies and the standard library (B14). Not blocking for
-  # now: an alert shows in the log, and Dependabot suggests the updates.
-  vuln:
-    name: Known vulnerabilities (govulncheck)
-    runs-on: ubuntu-latest
-    timeout-minutes: 10
-    continue-on-error: true
-    steps:
-      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
-      - uses: actions/setup-go@d8cbb8045d7f43706b9177cceb36c1f91a6644d5 # v7.1.0
-        with:
-          go-version-file: go.mod
-      - run: go run golang.org/x/vuln/cmd/govulncheck@v1.11.0 ./...
-
-  image:
-    name: Container image and startup
-    runs-on: ubuntu-latest
-    timeout-minutes: 15
-    steps:
-      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
-      - name: Start the application and its database with docker compose
-        run: docker compose up --build --detach --wait --wait-timeout 120
-      - name: Check /healthz and the home page
+          shellcheck tools/install/*.sh
+      - name: Analysis (vet, staticcheck)
+        if: steps.pr.outputs.done != 'true'
         run: |
-          curl --fail --silent http://localhost:8080/healthz
-          curl --fail --silent http://localhost:8080/ | grep -q '<span class="site-name__owner">My portfolio</span>'
-      - name: Logs on failure
-        if: failure()
-        run: docker compose logs
-      - run: docker compose down --volumes
+          go vet ./...
+          go run honnef.co/go/tools/cmd/staticcheck@2026.2.2 ./...
+      # The integration tests start PostgreSQL and an S3 server with Testcontainers.
+      - name: Tests
+        if: steps.pr.outputs.done != 'true'
+        run: |
+          go test $IMAGE_PACKAGES
+          go test -race $(go list ./... | grep -vxF "$(go list $IMAGE_PACKAGES)")
+      # The self-hosted installation runs PostgreSQL 18; the tests above run 17.
+      - name: Database tests on PostgreSQL 18
+        if: steps.pr.outputs.done != 'true'
+        env:
+          TEST_POSTGRES_IMAGE: postgres:18-alpine
+        run: go test ./internal/adapters/postgres/
+      # Known vulnerabilities of the dependencies and the standard library (B14). Not blocking for
+      # now: an alert shows in the log, and Dependabot suggests the updates.
+      - name: Known vulnerabilities (govulncheck)
+        if: steps.pr.outputs.done != 'true'
+        continue-on-error: true
+        run: go run golang.org/x/vuln/cmd/govulncheck@v1.11.0 ./...

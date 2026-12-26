@@ -126,10 +126,10 @@ func startGallery(t *testing.T) galleryServer {
 	srv := httptest.NewServer(nil)
 	t.Cleanup(srv.Close)
 	dir := t.TempDir()
-	pub, _ := localfs.NewPublicStore(filepath.Join(dir, "web"), srv.URL+"/media")
-	pub, _ = pub.EnableUploads(srv.URL+"/uploads", secret, clock)
-	priv, _ := localfs.NewPrivateStore(filepath.Join(dir, "print"), srv.URL+"/files", secret, clock)
-	priv, _ = priv.EnableUploads(srv.URL + "/uploads")
+	pub, _ := localfs.NewPublicStore(filepath.Join(dir, "web"), "/media")
+	pub, _ = pub.EnableUploads("/uploads", secret, clock)
+	priv, _ := localfs.NewPrivateStore(filepath.Join(dir, "print"), "/files", secret, clock)
+	priv, _ = priv.EnableUploads("/uploads")
 	gallery := app.Gallery{Photos: g.Photos, Series: g.Series, Tags: g.Tags}
 	suggestions := &memory.TagSuggestionRepository{Photos: g.Photos}
 	h, err := web.NewHandler(web.Options{

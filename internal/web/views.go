@@ -13,16 +13,32 @@ import (
 
 // View models (F-64): templates only receive these structures, ready to display.
 
+type LogoView struct {
+	URL           string
+	Width, Height int
+	// Size is small, medium or large.
+	Size string
+}
+
 type PortfolioView struct {
 	// Locale is the language of the interface (F-55).
 	Locale domain.Locale
 	Name   string
 	// Owner and Kind split the name shown in the header: “Alex · Photographs”.
-	Owner         string
-	Kind          string
-	HasAbout      bool
-	HasContact    bool
-	Tagline       string
+	Owner string
+	Kind  string
+	// HasSeries: at least one series has a published photo, so the “Series” menu leads somewhere.
+	HasSeries  bool
+	HasAbout   bool
+	HasContact bool
+	Tagline    string
+	// Intro is the presentation of the home page; empty: a sentence made from the series.
+	Intro string
+	// Logo replaces the name at the top of the site (F-67); nil: the name is written.
+	Logo *LogoView
+	// Icon is the picture of the browser tab and of the home screen of a phone (F-67); nil: the
+	// icon of the theme.
+	Icon          *LogoView
 	GalleryLayout string
 	PhotoLayout   string
 	Year          int
@@ -30,6 +46,8 @@ type PortfolioView struct {
 	// custom CSS), empty if it has none (F-62).
 	ThemeName string
 	StyleURL  string
+	// Fonts are the font files to load early.
+	Fonts []string
 	// HasCart shows the “Cart” link of the menu (online sales open, Q-03).
 	HasCart bool
 }
@@ -106,6 +124,8 @@ type HomeView struct {
 	Recent      []PhotoCard
 	Series      []SeriesCard
 	SeriesCount string
+	// DefaultIntro replaces a presentation that was not written.
+	DefaultIntro string
 	// SeriesURL leads to the first series (“Browse the series”).
 	SeriesURL string
 }

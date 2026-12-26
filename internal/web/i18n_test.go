@@ -102,11 +102,17 @@ func TestCatalogIsComplete(t *testing.T) {
 		t.Fatal(err)
 	}
 	used[desc.Name] = true
-	for _, d := range slices.Concat(desc.Colors, desc.Fonts) {
-		used[d.Label] = true
+	for _, c := range desc.Colors {
+		used[c.Label], used[c.Hint] = true, true
+		for _, sw := range c.Swatches {
+			used[sw.Label] = true
+		}
 	}
-	for _, c := range desc.Choices {
-		used[c.Label] = true
+	for _, f := range desc.Fonts {
+		used[f.Label] = true
+	}
+	for _, set := range slices.Concat(desc.Pairs, desc.Styles) {
+		used[set.Label] = true
 	}
 	err = fs.WalkDir(theme, "templates", func(path string, d fs.DirEntry, err error) error {
 		if err != nil || d.IsDir() {

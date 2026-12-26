@@ -127,7 +127,12 @@ func (uc PublishPhoto) Execute(ctx context.Context, pid domain.PortfolioID, in P
 	if p, err = domain.NewPhoto(p); err != nil {
 		return PublishResult{}, err
 	}
-	if err := uc.checkWebFiles(ctx, p); err != nil {
+	web, err := uc.checkWebFiles(ctx, p)
+	if err != nil {
+		if errors.Is(err, domain.ErrInvalidWebFile) {
+			// Refused for good: nothing of it stays readable, print file included.
+			uc.removeUpload(ctx, pid, in)
+		}
 		return PublishResult{}, err
 	}
 	if p.PrintKey != "" {
@@ -158,7 +163,11 @@ func (uc PublishPhoto) Execute(ctx context.Context, pid domain.PortfolioID, in P
 		return PublishResult{}, err
 	}
 
+	if p, err = uc.keepUpload(ctx, p, web); err != nil {
+		return PublishResult{}, err
+	}
 	if err := uc.Photos.Save(ctx, p); err != nil {
+		uc.removeReplaced(ctx, p, domain.Photo{WebKeyPrefix: in.WebKeyPrefix, PrintKey: in.PrintKey})
 		return PublishResult{}, err
 	}
 	if err := uc.Photos.SetTags(ctx, pid, p.ID, tags); err != nil {
@@ -172,6 +181,7 @@ func (uc PublishPhoto) Execute(ctx context.Context, pid domain.PortfolioID, in P
 	if !created {
 		uc.removeReplaced(ctx, old, p)
 	}
+	uc.removeUpload(ctx, pid, in)
 	return PublishResult{Photo: p, Created: created, Replaced: replaced}, nil
 }
 
@@ -210,42 +220,88 @@ func (uc PublishPhoto) Conflicts(ctx context.Context, pid domain.PortfolioID, in
 	return nil, nil
 }
 
-// checkOwnKey checks that a key designates a file of the portfolio (prefix “<portfolio>/”).
+// checkOwnKey checks that a key designates a file of the portfolio: just sent
+// (“uploads/<portfolio>/”) or already in place (“<portfolio>/”).
 func checkOwnKey(pid domain.PortfolioID, key string, prefix bool) error {
 	check := key
 	if prefix {
 		check = domain.WebKey(key, domain.WebWidths[0])
 	}
-	if err := CheckFileKey(check); err != nil || !strings.HasPrefix(key, string(pid)+"/") {
+	if err := CheckFileKey(check); err != nil || !(isUpload(pid, key) || strings.HasPrefix(key, string(pid)+"/")) {
 		return fmt.Errorf("key %q: %w", key, ErrInvalidUpload)
 	}
 	return nil
 }
 
+func isUpload(pid domain.PortfolioID, key string) bool {
+	return strings.HasPrefix(key, uploadPrefixOf(pid))
+}
+
+// keepUpload gives the files just sent their final keys, which no upload URL designates: a published
+// photo can no longer be replaced by whoever still holds one. The web files written are the very bytes
+// that were checked. Each publication has its own prefix (versioned names, P-02).
+func (uc PublishPhoto) keepUpload(ctx context.Context, p domain.Photo, web map[int][]byte) (domain.Photo, error) {
+	kept, sent := p, domain.Photo{WebKeyPrefix: p.WebKeyPrefix, PrintKey: p.PrintKey}
+	undo := func(err error) (domain.Photo, error) {
+		uc.removeReplaced(ctx, kept, sent)
+		return domain.Photo{}, err
+	}
+	if isUpload(p.PortfolioID, p.WebKeyPrefix) {
+		kept.WebKeyPrefix = string(p.PortfolioID) + "/" + uc.IDs.NewID()
+		for w, body := range web {
+			if err := uc.WebFiles.Put(ctx, domain.WebKey(kept.WebKeyPrefix, w), body,
+				PutOptions{ContentType: "image/jpeg", CacheControl: WebCacheControl}); err != nil {
+				return undo(err)
+			}
+		}
+	}
+	if isUpload(p.PortfolioID, p.PrintKey) {
+		kept.PrintKey = string(p.PortfolioID) + "/" + uc.IDs.NewID() + "/print.jpg"
+		if err := uc.PrintFiles.Copy(ctx, p.PrintKey, kept.PrintKey); err != nil {
+			return undo(err)
+		}
+	}
+	return kept, nil
+}
+
+// removeUpload deletes the files just sent, on a best-effort basis.
+func (uc PublishPhoto) removeUpload(ctx context.Context, pid domain.PortfolioID, in PhotoInput) {
+	var sent domain.Photo
+	if isUpload(pid, in.WebKeyPrefix) {
+		sent.WebKeyPrefix = in.WebKeyPrefix
+	}
+	if isUpload(pid, in.PrintKey) {
+		sent.PrintKey = in.PrintKey
+	}
+	uc.removeReplaced(ctx, sent, domain.Photo{})
+}
+
 // checkWebFiles checks the web files before publishing (S-01, S-02): those of the displayed sizes
 // must exist, and any file present under the prefix must be a JPEG without metadata, no larger than
 // its size. The server does not take the client's word for it: an original sent by mistake to a web
-// location is refused (domain.ErrInvalidWebFile). Only the header is read, no image is decoded
-// (F-22).
-func (uc PublishPhoto) checkWebFiles(ctx context.Context, p domain.Photo) error {
+// location is refused (domain.ErrInvalidWebFile). The files are read whole, to see what could follow
+// the image, but no image is decoded (F-22). Returns their content by width.
+func (uc PublishPhoto) checkWebFiles(ctx context.Context, p domain.Photo) (map[int][]byte, error) {
 	required := p.WebSizes()
+	files := map[int][]byte{}
 	for _, w := range domain.WebWidths {
 		key := domain.WebKey(p.WebKeyPrefix, w)
-		head, err := uc.WebFiles.GetFirstBytes(ctx, key, domain.MaxWebHeaderBytes)
+		file, err := uc.WebFiles.GetFirstBytes(ctx, key, domain.MaxWebFileBytes+1)
 		if errors.Is(err, ErrFileNotFound) {
 			if slices.Contains(required, w) {
-				return fmt.Errorf("%s: %w", key, ErrMissingFile)
+				return nil, fmt.Errorf("%s: %w", key, ErrMissingFile)
 			}
 			continue
 		}
 		if err != nil {
-			return err
+			return nil, err
 		}
-		if err := p.CheckWebFile(w, head); err != nil {
-			return fmt.Errorf("%s: %w", key, err)
+		if err := p.CheckWebFile(w, file); err != nil {
+			return nil, fmt.Errorf("%s: %w", key, err)
 		}
+		files[w] = file
 	}
-	return nil
+	return files, nil
 }
 
 func mustExist(ctx context.Context, files FileStore, key string) error {

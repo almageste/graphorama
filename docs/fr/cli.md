@@ -105,6 +105,8 @@ Avec un fournisseur d'IA configuré, `push` demande à un modèle de vision de p
 
 ```sh
 GRAPHORAMA_AI_KEY=…        # clé Scaleway Generative APIs (hébergé en France), modèle Mistral Small 3.2
+# une clé limitée à un projet Scaleway demande aussi l'adresse de ce projet :
+# GRAPHORAMA_AI_URL=https://api.scaleway.ai/<identifiant du projet>/v1
 # ou un modèle local avec Ollama, sans rien envoyer hors de la machine :
 GRAPHORAMA_AI_URL=http://localhost:11434/v1
 GRAPHORAMA_AI_MODEL=qwen2.5vl

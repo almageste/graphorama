@@ -1,30 +1,7 @@
 /* Example theme "Sepia": copy of the tokens of the default theme, with warmer colors.
    A theme only contains the files it replaces (here static/tokens.css and theme.json). */
 
-/* Fonts Instrument Serif and Instrument Sans, served by the site (SIL OFL 1.1, fonts/OFL.txt):
-   no request to a third-party service. */
-@font-face {
-  font-family: "Instrument Serif";
-  font-style: normal;
-  font-weight: 400;
-  font-display: swap;
-  src: url("fonts/instrument-serif.woff2") format("woff2");
-}
-@font-face {
-  font-family: "Instrument Serif";
-  font-style: italic;
-  font-weight: 400;
-  font-display: swap;
-  src: url("fonts/instrument-serif-italic.woff2") format("woff2");
-}
-@font-face {
-  font-family: "Instrument Sans";
-  font-style: normal;
-  font-weight: 400 600;
-  font-display: swap;
-  src: url("fonts/instrument-sans.woff2") format("woff2");
-}
-
+/* The fonts are declared in fonts.css of the default theme. */
 :root {
   /* Couleurs */
   --color-background: #f3ede2;          /* papier ancien */

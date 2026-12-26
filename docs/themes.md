@@ -9,17 +9,35 @@ The whole presentation of the public site comes from a **theme**: `html/template
 
 ## Adjust the appearance from the administration
 
-**Appearance** page of the administration:
+The **Appearance** page of the administration shows the real pages of the site next to the settings,
+as on a computer or on a phone. Each change shows at once in this preview, and **nothing changes on
+the site before you publish**: your changes wait in a draft, that you find again at your next visit.
+After a publication, *Go back to the previous version* undoes it.
 
-- **Theme**, if several themes are installed (see below);
-- **Galleries**: regular grid or mosaic; **photo page**: standard or full screen;
-- **Colors** and **fonts** that the theme declares adjustable. A text/background contrast below
-  4.5:1 (WCAG AA accessibility threshold) is refused;
-- **Custom CSS**, added after the theme: 20,000 characters at most, not counting spaces and line
-  breaks (sanitizing reformats the CSS; the version shown back can be saved again as is).
+- **Style**: six ready-made styles, each sets the colors, the fonts and the layouts at once;
+- **Colors**: background, text and touch of color. The softer shades (lines, captions) follow. A
+  text/background contrast below 4.5:1 (WCAG AA accessibility threshold) blocks the publication, and
+  *Correct it for me* finds the closest readable color;
+- **Fonts**: seven pairs, or one font for each kind of title (site name, series, photos) with
+  italics, bold and small capitals. The site serves these fonts itself: no request to a third party;
+- **Logo and name**: the name and its subtitle, or a logo (PNG or JPEG) in three sizes. The picture
+  is reduced to 800 × 240 pixels at most and encoded again: its metadata does not go online;
+- **Site icon**: the picture of the browser tab, of the bookmarks and of the home screen of a phone,
+  for the site and its admin (PNG or JPEG, square, reduced to 192 pixels). Without one, the icon of
+  the theme;
+- **Home page texts**: the tagline, in large type, and an optional presentation;
+- **Layouts**: regular grid or masonry for a series; caption beside the photo or full screen;
+- **Advanced**: custom CSS, added after the theme: 20,000 characters at most, not counting spaces
+  and line breaks (sanitizing reformats the CSS; the version shown back can be saved again as is);
+- **Save this look** and **Load a look**: a small `.zip` file with the style, colors, fonts, layouts
+  and custom CSS, without your texts, your logo or your icon. A look that is loaded arrives in the draft. This
+  file holds no template: to share a complete theme, share its folder (see below);
+- **Theme**, if several themes are installed (see below).
+
+A click on the name, a text or a photo in the preview opens its setting. The page also works without JavaScript, one submission per change.
 
 These settings are served in a style sheet of the portfolio, `/portfolio.css?v=…`, loaded after
-the theme. The `v` parameter changes with the content: a change shows right away.
+the theme. The `v` parameter changes with the content: a publication shows right away.
 
 ### What custom CSS can contain
 
@@ -59,6 +77,10 @@ A gallery can live in a subfolder (`BASE_PATH=/gallery`). The addresses given to
 with `{{base}}`: `href="{{base}}/photos"`, `action="{{base}}/checkout"`. A script reads the
 subfolder from `<html data-base="{{base}}">`, as `gallery.js` does.
 
+Always link to the static files through `.Static` (`{{static}}` in the admin templates), never
+through `/theme/` written by hand: this address contains a version that changes with the files, so
+that a browser never combines the style sheets of two releases.
+
 ### Texts and translations
 
 The English text is the key: a template writes `{{t "Your cart is empty."}}`, and
@@ -69,16 +91,31 @@ have one file per language: `templates/mail/order-customer.en.txt`, `order-custo
 
 ```json
 {
-  "name": "Light gallery",
-  "colors": [{"token": "--color-accent", "label": "Accent", "default": "#d7372b"}],
+  "name": "My theme",
+  "colors": [{"token": "--color-accent", "label": "Accent", "hint": "(small markers)", "default": "#d7372b",
+              "swatches": [{"label": "Red", "value": "#d7372b"}]}],
   "contrast": [["--color-text", "--color-background"]],
-  "fonts": [{"token": "--font-headings", "label": "Heading font", "default": "instrument-serif"}],
-  "font_choices": [{"key": "instrument-serif", "label": "Instrument Serif", "stack": "\"Instrument Serif\", Georgia, serif"}]
+  "derived": [{"token": "--color-muted", "mix": 72, "min_contrast": 4.5}],
+  "fonts": [{"token": "--font-headings", "label": "Series titles", "default": "instrument-serif", "variants": "--headings"}],
+  "font_choices": [{"key": "instrument-serif", "label": "Instrument Serif", "stack": "\"Instrument Serif\", Georgia, serif",
+                    "scale": 1, "file": "instrument-serif.woff2", "no_bold": true}],
+  "font_pairs": [{"key": "gallery", "label": "Gallery", "tokens": {"--font-headings": "instrument-serif"}}],
+  "styles": [{"key": "light", "label": "Light gallery", "gallery_layout": "grid", "photo_layout": "standard",
+              "tokens": {"--color-background": "#fafaf7", "--font-headings": "instrument-serif"}}]
 }
 ```
 
-- `colors`: adjustable CSS variables, with their default value (the one in `tokens.css`);
+Everything is optional. Labels are texts of the interface: their translation goes in `locales/`.
+
+- `colors`: adjustable CSS variables, with their default value (the one in `tokens.css`) and the
+  colors suggested;
 - `contrast`: pairs of colors whose contrast must stay at 4.5:1 or more;
+- `derived`: variables computed from the text and the background once one of them changes: `mix` is
+  the share of text, in percent, `min_contrast` a contrast to keep with the background;
 - `fonts` and `font_choices`: adjustable font variables and fonts offered. Only fonts that are
   already available (served by the theme or installed on the device) make sense: the site loads no
-  font from a third-party service.
+  font from a third-party service. `variants` is the prefix of the variables for italics, bold and
+  small capitals (`--headings-style`, `--headings-weight`, `--headings-caps`), `scale` corrects the size of a font
+  that looks larger than the others, `file` is loaded early, `no_bold` and `no_italic` warn that the
+  browser will imitate them;
+- `font_pairs` and `styles`: ready-made sets of values. A value left out is the default one.

@@ -1,0 +1,43 @@
+# Publishes the documentation site, https://graphorama.app, with GitHub Pages (F-58). The built pages
+# go to the gh-pages branch. Nothing happens as long as the repository is private: the free plan of
+# GitHub only serves Pages for public repositories. Settings to make once: site/README.md.
+name: Documentation site
+
+on:
+  push:
+    branches: [main]
+    paths: [docs/**, site/**, brand/**, tools/install/install.sh, .github/workflows/site.yml]
+  workflow_dispatch:
+
+permissions:
+  contents: write
+
+concurrency:
+  group: site
+  cancel-in-progress: true
+
+jobs:
+  publish:
+    name: Publish graphorama.app
+    if: ${{ !github.event.repository.private && github.ref == 'refs/heads/main' }}
+    runs-on: ubuntu-latest
+    timeout-minutes: 10
+    steps:
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+      - run: docker run --rm -v "$PWD:/repo" -w /repo/site -e ASTRO_TELEMETRY_DISABLED=1 "$(docker build -q site/builder)" sh -c "npm ci --no-audit --no-fund && npm run build"
+      - name: Push the pages
+        env:
+          GH_TOKEN: ${{ github.token }}
+        run: |
+          pages=$(mktemp -d)
+          cp -r site/dist/. "$pages"
+          cd "$pages"
+          echo graphorama.app > CNAME
+          touch .nojekyll
+          git init --quiet --initial-branch gh-pages
+          git config user.name "github-actions[bot]"
+          git config user.email "41898282+github-actions[bot]@users.noreply.github.com"
+          git add --all
+          git commit --quiet --message "Documentation of ${GITHUB_SHA::12}"
+          # A single commit, rebuilt each time: the history of the pages is that of docs/.
+          git push --quiet --force "https://x-access-token:$GH_TOKEN@github.com/$GITHUB_REPOSITORY.git" gh-pages
