@@ -89,13 +89,16 @@ if (viewer && typeof viewer.showModal === "function") {
   if (new URLSearchParams(window.location.search).has("fullscreen")) open();
 }
 
-// Order (F-40): the button shows the total for the chosen format and quantity.
+// Order (F-40): the button shows the total for the chosen format and quantity. An order holds one
+// print of a limited edition (F-72).
 for (const form of document.querySelectorAll("[data-checkout]")) {
   const total = form.querySelector("[data-checkout-total]");
   const quantity = form.querySelector('input[name="quantity"]');
   const euros = new Intl.NumberFormat(document.documentElement.lang, { style: "currency", currency: "EUR", minimumFractionDigits: 0, maximumFractionDigits: 2 });
   const update = () => {
     const chosen = form.querySelector('input[name="product"]:checked');
+    quantity.readOnly = Boolean(chosen && chosen.hasAttribute("data-limited"));
+    if (quantity.readOnly) quantity.value = "1";
     const n = Number(quantity.value);
     total.textContent = chosen && Number.isInteger(n) && n >= 1 && n <= Number(quantity.max)
       ? " · " + euros.format((Number(chosen.dataset.price) * n) / 100) : "";

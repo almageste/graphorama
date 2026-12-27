@@ -9,7 +9,8 @@
 {{with .Image}}<span class="thanks__image">{{template "image" .}}</span>{{end}}
 <div class="thanks__detail">
 <span class="thanks__photo">{{.Title}}</span>
-<span class="thanks__meta">{{.Product}} · {{.Quantity}}</span>
+<span class="thanks__meta">{{.Product}} · {{.Quantity}}</span>{{with .Edition}}
+<span class="thanks__meta">{{.}}</span>{{end}}
 </div>
 </li>{{end}}
 </ul>

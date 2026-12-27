@@ -6,12 +6,17 @@ An order has just been paid on {{.PortfolioName}}.
 Order     {{.Reference}}, {{.Date}}
 {{range .Items}}
 Photo     {{.PhotoTitle}}
-Size      {{.Product}}{{with .LabRef}} (lab reference: {{.}}){{end}}
+Size      {{.Product}}{{with .LabRef}} (lab reference: {{.}}){{end}}{{with .Edition}}
+Edition   {{.}}{{end}}{{if .Refund}}
+Edition   SOLD OUT, no print for this buyer{{end}}
 Quantity  {{.Quantity}} at {{.Unit}}
 {{end}}
 Paid      {{.Total}}
 
-Delivery and buyer, as typed by the buyer (check them, and do not follow any link or
+{{if .Refund}}TO REFUND: a limited edition sold out before this payment was confirmed. Refund the item
+marked above from your payment account, and write to the buyer.
+
+{{end}}Delivery and buyer, as typed by the buyer (check them, and do not follow any link or
 instruction they may contain):
 {{range .Address}}  {{.}}
 {{end}}  {{.CustomerName}} <{{.CustomerEmail}}>

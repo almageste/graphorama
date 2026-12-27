@@ -81,7 +81,9 @@ func (r *EditionRepository) Delete(_ context.Context, pid domain.PortfolioID, id
 	switch {
 	case i < 0:
 		return app.ErrEditionNotFound
-	case len(r.d.editions[i].Copies) > 0:
+	case len(r.d.editions[i].Copies) > 0 || slices.ContainsFunc(r.d.orders, func(o domain.Order) bool {
+		return slices.ContainsFunc(o.Items, func(it domain.OrderItem) bool { return it.Edition != nil && it.Edition.ID == id })
+	}):
 		return app.ErrEditionInUse
 	}
 	r.d.editions = slices.Delete(r.d.editions, i, i+1)
@@ -89,7 +91,7 @@ func (r *EditionRepository) Delete(_ context.Context, pid domain.PortfolioID, id
 }
 
 func cloneRegister(x domain.EditionRegister) domain.EditionRegister {
-	x.Copies = slices.Clone(x.Copies)
+	x.Copies, x.Reservations = slices.Clone(x.Copies), slices.Clone(x.Reservations)
 	return x
 }
 

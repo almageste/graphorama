@@ -156,7 +156,7 @@ type PrintView struct {
 func (uc PrintOrder) View(ctx context.Context, v OrderView) (PrintView, error) {
 	out := PrintView{}
 	for _, it := range v.Items {
-		if it.Product.Provider == uc.Printing.Lab {
+		if it.Product.Provider == uc.Printing.Lab && it.Edition == nil {
 			out.Items++
 		}
 	}
@@ -189,7 +189,8 @@ func (uc PrintOrder) items(ctx context.Context, o domain.Order) (items []labItem
 		if err != nil {
 			return nil, false, fmt.Errorf("product %s: %w", it.ProductID, err)
 		}
-		if product.Provider != uc.Printing.Lab {
+		// A limited print is not sent straight to the buyer: the artist numbers and signs it (F-74).
+		if product.Provider != uc.Printing.Lab || it.Edition != nil {
 			continue
 		}
 		photo, err := uc.Photos.FindByID(ctx, o.PortfolioID, it.PhotoID)

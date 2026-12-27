@@ -23,6 +23,8 @@ type RecordPayment struct {
 	Products ProductRepository
 	IDs      IDGenerator
 	Clock    Clock
+	// Editions gives the limited sizes (F-72); nil: every size is free.
+	Editions EditionRepository
 }
 
 // PaymentResult describes how a notification was handled.
@@ -69,8 +71,20 @@ func (uc RecordPayment) Execute(ctx context.Context, e PaymentEndpoint, payload 
 		if err != nil {
 			return PaymentResult{}, fmt.Errorf("%s %s, product %s: %w (%v)", p.Provider, p.Ref, it.Product, ErrPaymentTarget, err)
 		}
-		items = append(items, domain.OrderItem{PhotoID: it.Photo, ProductID: it.Product, Quantity: it.Quantity,
-			UnitAmountCents: it.UnitAmountCents, PhotoTitle: photo.Title, ProductLabel: product.Label})
+		item := domain.OrderItem{PhotoID: it.Photo, ProductID: it.Product, Quantity: it.Quantity,
+			UnitAmountCents: it.UnitAmountCents, PhotoTitle: photo.Title, ProductLabel: product.Label}
+		// Without a reservation, the size was still free when the payment page opened: the print was
+		// not sold as a numbered one.
+		if p.Reservation != "" {
+			e, err := editionOf(ctx, uc.Editions, p.Portfolio, it.Photo, it.Product)
+			if err != nil {
+				return PaymentResult{}, err
+			}
+			if e != nil {
+				item.Edition = &domain.OrderEdition{ID: e.ID, CopyID: domain.CopyID(uc.IDs.NewID()), Size: e.Size}
+			}
+		}
+		items = append(items, item)
 	}
 	// The texts entered by the buyer at the provider are bounded: they come back in the admin and
 	// in the photographer's email.
@@ -82,7 +96,7 @@ func (uc RecordPayment) Execute(ctx context.Context, e PaymentEndpoint, payload 
 		ID: domain.OrderID(uc.IDs.NewID()), PortfolioID: p.Portfolio,
 		Items:       items,
 		AmountCents: p.AmountCents, Currency: p.Currency, Status: domain.OrderPaid,
-		PaymentProvider: p.Provider, PaymentRef: p.Ref, Test: p.Test,
+		PaymentProvider: p.Provider, PaymentRef: p.Ref, Test: p.Test, Reservation: p.Reservation,
 		CustomerName: p.CustomerName, CustomerEmail: p.CustomerEmail, Shipping: p.Shipping,
 		CreatedAt: uc.Clock.Now().UTC(),
 	}

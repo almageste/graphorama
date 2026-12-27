@@ -86,12 +86,17 @@ type OrderMailView struct {
 	AtLab bool
 	// CanReply: a reply to the email reaches the photographer (notification address).
 	CanReply bool
+	// Refund: at least one limited print has no number.
+	Refund bool
 }
 
 // OrderMailItemView is an item of the email.
 type OrderMailItemView struct {
 	PhotoTitle, PhotoURL, Product, LabRef string
 	Quantity, Unit                        string
+	// Edition is the number of a limited print; Refund: sold out in the meantime, no print left.
+	Edition string
+	Refund  bool
 }
 
 func (m *MailTemplates) OrderMail(to domain.OrderRecipient, d app.OrderMail) (string, string, error) {
@@ -115,6 +120,12 @@ func (m *MailTemplates) OrderMail(to domain.OrderRecipient, d app.OrderMail) (st
 	for _, it := range d.Items {
 		item := OrderMailItemView{PhotoTitle: oneLine(it.PhotoTitle), PhotoURL: it.PhotoURL, Product: oneLine(it.ProductLabel),
 			LabRef: oneLine(it.Product.ProviderRef), Quantity: copies(tr, it.Quantity), Unit: mailPrice(tr, it.UnitAmountCents, o.Currency)}
+		if e := it.Edition; e != nil {
+			if item.Refund = e.Number == 0; !item.Refund {
+				item.Edition = tr.T("no. %d of %d", e.Number, e.Size)
+			}
+			v.Refund = v.Refund || item.Refund
+		}
 		if item.PhotoTitle == "" {
 			item.PhotoTitle = tr.T("untitled photo")
 		}

@@ -114,6 +114,8 @@ type CartItemView struct {
 	Unit           string
 	Quantity       int
 	Amount         string
+	// Edition describes a limited print, whose quantity stays at one.
+	Edition string
 }
 
 // cartNotice is the message of the "Cart" page for its "cart" parameter.
@@ -121,6 +123,8 @@ func cartNotice(tr *translator, key string) string {
 	switch key {
 	case "added":
 		return tr.T("The print is in your cart.")
+	case "limited":
+		return tr.T("The print is in your cart: an order holds one print of a limited edition at most.")
 	case "removed":
 		return tr.T("The item has been removed from your cart.")
 	case "capped":
@@ -148,6 +152,7 @@ func (s *server) cart(w http.ResponseWriter, r *http.Request, p domain.Portfolio
 	for n := 1; n <= domain.MaxOrderQuantity; n++ {
 		view.Quantities = append(view.Quantities, n)
 	}
+	var stock func(domain.EditionRegister) app.Stock
 	count := 0
 	for _, it := range v.Items {
 		item := CartItemView{Title: it.Photo.Title, PhotoURL: s.path(photoURL(it.Photo.Slug)), Photo: it.Photo.Slug, Product: string(it.Product.ID),
@@ -155,6 +160,12 @@ func (s *server) cart(w http.ResponseWriter, r *http.Request, p domain.Portfolio
 			Amount: tr.Price(it.AmountCents(), it.Product.Currency)}
 		if img, err := s.image(it.Photo, "8rem", 480, false); err == nil {
 			item.Image = &img
+		}
+		if it.Edition != nil {
+			if stock == nil {
+				stock = s.opts.Checkout.Stock(r.Context(), p.ID)
+			}
+			item.Edition = editionText(tr, *it.Edition, stock(*it.Edition))
 		}
 		view.Items = append(view.Items, item)
 		count += it.Quantity
@@ -212,8 +223,11 @@ func (s *server) cartAdd(w http.ResponseWriter, r *http.Request, p domain.Portfo
 		return
 	}
 	lines := app.MergeCartLines(append(readCart(r), l))
-	capped := false
+	capped, limited := false, false
 	for i := range lines {
+		if v.Items[0].Edition != nil && lines[i].PhotoSlug == l.PhotoSlug && lines[i].Product == l.Product && lines[i].Quantity > 1 {
+			lines[i].Quantity, limited = 1, true
+		}
 		if lines[i].Quantity > domain.MaxOrderQuantity {
 			lines[i].Quantity, capped = domain.MaxOrderQuantity, true
 		}
@@ -225,6 +239,10 @@ func (s *server) cartAdd(w http.ResponseWriter, r *http.Request, p domain.Portfo
 	s.writeCart(w, lines)
 	if capped {
 		back("cart=capped")
+		return
+	}
+	if limited {
+		back("cart=limited")
 		return
 	}
 	back("cart=added")

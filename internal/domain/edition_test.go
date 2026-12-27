@@ -20,7 +20,7 @@ func register(t *testing.T, size int) *EditionRegister {
 
 func sell(t *testing.T, r *EditionRegister, order string, test bool) EditionCopy {
 	t.Helper()
-	c, err := r.Sell(CopyID("c-"+order), OrderID(order), test, editionDay)
+	c, err := r.Sell(CopyID("c-"+order), OrderID(order), "", test, editionDay)
 	if err != nil {
 		t.Fatalf("sale %s: %v", order, err)
 	}
@@ -48,7 +48,7 @@ func TestEditionSell(t *testing.T) {
 	if c := sell(t, r, "o2", false); c.Number != 2 {
 		t.Errorf("payment opened before the closing: %+v", c)
 	}
-	if _, err := r.Sell("c3", "o3", false, editionDay); !errors.Is(err, ErrEditionSoldOut) || r.Left(false) != 0 {
+	if _, err := r.Sell("c3", "o3", "", false, editionDay); !errors.Is(err, ErrEditionSoldOut) || r.Left(false) != 0 {
 		t.Errorf("third sale of an edition of 2: %v", err)
 	}
 	// A cancelled order gives its number back, and does not get another one if its payment
@@ -93,29 +93,29 @@ func TestEditionAnnounceSigned(t *testing.T) {
 
 func TestEditionResize(t *testing.T) {
 	r := register(t, 5)
-	if err := r.Resize(10); err != nil {
+	if err := r.Resize(10, editionDay); err != nil {
 		t.Errorf("growing before the first print: %v", err)
 	}
 	sell(t, r, "test", true)
-	if err := r.Resize(12); err != nil {
+	if err := r.Resize(12, editionDay); err != nil {
 		t.Errorf("growing after a test sale: %v", err)
 	}
 	if _, err := r.Record("c1", 4, "", "", editionDay); err != nil {
 		t.Fatal(err)
 	}
 	for size, want := range map[int]error{13: ErrEditionGrows, 3: ErrEditionTooSmall, 0: ErrInvalidEditionSize} {
-		if err := r.Resize(size); !errors.Is(err, want) || r.Size != 12 {
+		if err := r.Resize(size, editionDay); !errors.Is(err, want) || r.Size != 12 {
 			t.Errorf("size %d: %v (size %d), want %v", size, err, r.Size, want)
 		}
 	}
-	if err := r.Resize(4); err != nil || r.Size != 4 {
+	if err := r.Resize(4, editionDay); err != nil || r.Size != 4 {
 		t.Errorf("reducing: %v", err)
 	}
 	// The promise holds even if the only print was cancelled.
 	if err := r.Release("c1", editionDay); err != nil {
 		t.Fatal(err)
 	}
-	if err := r.Resize(5); !errors.Is(err, ErrEditionGrows) {
+	if err := r.Resize(5, editionDay); !errors.Is(err, ErrEditionGrows) {
 		t.Errorf("growing after a cancelled print: %v", err)
 	}
 }
@@ -196,5 +196,79 @@ func TestEditionLifeOfACopy(t *testing.T) {
 	SortCopies(r.Copies)
 	if ids := []CopyID{r.Copies[0].ID, r.Copies[1].ID, r.Copies[2].ID, r.Copies[3].ID}; ids[0] != a.ID || ids[1] != "a2" || ids[2] != b.ID || ids[3] != "c-c" {
 		t.Errorf("order of the register: %v", ids)
+	}
+}
+
+func TestEditionReservations(t *testing.T) {
+	r := register(t, 2)
+	later := editionDay.Add(40 * time.Minute)
+	reserve := func(id ReservationID, buyer string, test bool, at time.Time) error {
+		return r.Reserve(EditionReservation{ID: id, Buyer: buyer, Test: test, ExpiresAt: at.Add(40 * time.Minute)}, at)
+	}
+	for _, id := range []ReservationID{"a", "b"} {
+		if err := reserve(id, string(id), false, editionDay); err != nil {
+			t.Fatal(err)
+		}
+	}
+	if err := reserve("c", "c", false, editionDay); !errors.Is(err, ErrEditionReserved) || r.Left(false) != 2 || r.Available(false, editionDay) != 0 {
+		t.Errorf("third payment page for two prints: %v", err)
+	}
+	// The same visitor opens the payment page again: they do not block themselves.
+	if err := reserve("a2", "a", false, editionDay); err != nil || len(r.Reservations) != 2 {
+		t.Errorf("second page of the same visitor: %v, %+v", err, r.Reservations)
+	}
+	// Nothing else takes a print that is being paid for.
+	if err := r.Resize(1, editionDay); !errors.Is(err, ErrEditionReserved) {
+		t.Errorf("reducing below the open payments: %v", err)
+	}
+	if _, err := r.Record("m", 0, "", "", editionDay); !errors.Is(err, ErrEditionReserved) {
+		t.Errorf("print entered by hand: %v", err)
+	}
+	// The first page of “a” is paid as well: its print went to the second one.
+	if _, err := r.Sell("x", "ox", "a", false, editionDay); !errors.Is(err, ErrEditionSoldOut) {
+		t.Errorf("replaced page: %v", err)
+	}
+	if c, err := r.Sell("cb", "ob", "b", false, editionDay); err != nil || c.Number != 1 || len(r.Reservations) != 1 {
+		t.Errorf("reserved print: %+v, %v", c, err)
+	}
+	// Once expired, the reservation frees the print; a late payment still gets it if nobody else does.
+	if r.Available(false, later) != 1 {
+		t.Errorf("expired reservation: %d available", r.Available(false, later))
+	}
+	if err := reserve("d", "d", false, later); err != nil {
+		t.Fatal(err)
+	}
+	if _, err := r.Sell("ca", "oa", "a2", false, later); !errors.Is(err, ErrEditionSoldOut) {
+		t.Errorf("late payment while someone else pays: %v", err)
+	}
+	r.CancelReservation("d")
+	if c, err := r.Sell("ca", "oa", "a2", false, later); err != nil || c.Number != 2 {
+		t.Errorf("late payment of a free print: %+v, %v", c, err)
+	}
+	if err := reserve("e", "e", false, later); !errors.Is(err, ErrEditionSoldOut) {
+		t.Errorf("sold out: %v", err)
+	}
+}
+
+func TestEditionReservationsTestModeAndClosing(t *testing.T) {
+	r := register(t, 1)
+	x := EditionReservation{ID: "t", Buyer: "t", Test: true, ExpiresAt: editionDay.Add(time.Hour)}
+	if err := r.Reserve(x, editionDay); err != nil {
+		t.Fatal(err)
+	}
+	if r.Available(true, editionDay) != 0 || r.Available(false, editionDay) != 1 {
+		t.Error("a test payment page holds no real print")
+	}
+	x.ID, x.Buyer, x.Test = "r", "r", false
+	if err := r.Reserve(x, editionDay); err != nil {
+		t.Errorf("real payment: %v", err)
+	}
+	r.Close(editionDay)
+	x.ID, x.Buyer = "z", "z"
+	if err := r.Reserve(x, editionDay); !errors.Is(err, ErrEditionClosed) {
+		t.Errorf("closed edition: %v", err)
+	}
+	if c, err := r.Sell("c", "o", "r", false, editionDay); err != nil || c.Number != 1 {
+		t.Errorf("page opened before the closing: %+v, %v", c, err)
 	}
 }

@@ -45,6 +45,7 @@ func PaymentProvider(t *testing.T, newProvider func(t *testing.T) (app.PaymentPr
 		},
 		Currency:   "EUR",
 		SuccessURL: "https://photos.example.com/thanks", CancelURL: "https://photos.example.com/cart",
+		CardOnly: true, Reservation: "90000000-0000-4000-8000-0000000000f1",
 	}
 	buyer := Buyer{Name: "Camille Rivière", Email: "camille@example.com", Shipping: domain.Address{
 		Name: "Camille Rivière", Line1: "12 rue des Lilas", Line2: "Bâtiment B", PostalCode: "35000", City: "Rennes", Country: "FR"}}
@@ -66,13 +67,16 @@ func PaymentProvider(t *testing.T, newProvider func(t *testing.T) (app.PaymentPr
 		if p.Name() == "" {
 			t.Error("provider without a name")
 		}
+		if !p.TestMode() {
+			t.Error("the tests run in test mode")
+		}
 		s := open(t, p)
 		payload, sig := sim.Pay(t, s.Ref, buyer)
 		got, paid, err := p.ParseWebhook(payload, sig)
 		if err != nil || !paid {
 			t.Fatalf("payment: paid=%v, %v", paid, err)
 		}
-		want := app.Payment{Provider: p.Name(), Ref: s.Ref, Test: true, Portfolio: req.Portfolio,
+		want := app.Payment{Provider: p.Name(), Ref: s.Ref, Test: true, Portfolio: req.Portfolio, Reservation: req.Reservation,
 			Items: []app.PaymentItem{
 				{Photo: req.Items[0].Photo, Product: req.Items[0].Product, Quantity: 2, UnitAmountCents: 6500},
 				{Photo: req.Items[1].Photo, Product: req.Items[1].Product, Quantity: 1, UnitAmountCents: 4500},

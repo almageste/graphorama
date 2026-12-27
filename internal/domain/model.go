@@ -124,6 +124,8 @@ type Order struct {
 	TrackingToken string
 	// PaymentProvider and PaymentRef identify the payment (S-06: one order per payment).
 	PaymentProvider, PaymentRef string
+	// Reservation is the one of the payment page (F-72); only used when the order is recorded.
+	Reservation ReservationID
 	// Test: paid in the test mode of the provider, without real money.
 	Test                        bool
 	CustomerName, CustomerEmail string
@@ -146,6 +148,18 @@ type OrderItem struct {
 	UnitAmountCents int
 	PhotoTitle      string
 	ProductLabel    string
+	// Edition is set for a print of a limited edition (F-72).
+	Edition *OrderEdition
+}
+
+// OrderEdition is the print of a limited edition sold with an item.
+type OrderEdition struct {
+	ID EditionID
+	// CopyID identifies the line of the register, given when the order is recorded.
+	CopyID CopyID
+	// Number and Size read “number 3 of 30”, as sold. Number 0: the edition was sold out when the
+	// payment was confirmed, the item is to be refunded.
+	Number, Size int
 }
 
 // Address is a delivery address.

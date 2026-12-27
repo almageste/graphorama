@@ -2,6 +2,7 @@ package web
 
 import (
 	"context"
+	"crypto/rand"
 	"errors"
 	"io"
 	"net/http"
@@ -30,6 +31,12 @@ func purchaseError(tr *translator, key string) string {
 		return tr.T("Your cart already holds %d items, the maximum: order them, then carry on.", domain.MaxCartLines)
 	case "cart":
 		return tr.T("An item in your cart is no longer available, or its quantity is above %d: check the cart, then try again.", domain.MaxOrderQuantity)
+	case "one":
+		return tr.T("An order holds one print of a limited edition at most.")
+	case "reserved":
+		return tr.T("Someone is buying the last print of this limited edition. Try again in %d minutes: if they give up, it will be back on sale.", int(app.ReservationTime.Minutes()))
+	case "sold-out":
+		return tr.T("This limited edition is no longer for sale.")
 	case "empty":
 		return tr.T("Your cart is empty.")
 	}
@@ -112,6 +119,23 @@ func (s *server) withSales(h func(http.ResponseWriter, *http.Request, domain.Por
 	})
 }
 
+// buyerCookie recognizes the browser that opened a payment page holding limited prints: if it comes
+// back and starts again, it does not find its own reservation in the way (F-72). It lives as long as
+// the reservation, and only exists for these purchases.
+const buyerCookie = "graphorama_buyer"
+
+func readBuyer(r *http.Request) string {
+	if c, err := r.Cookie(buyerCookie); err == nil && len(c.Value) == len(rand.Text()) && validProductID(c.Value) {
+		return c.Value
+	}
+	return rand.Text()
+}
+
+func (s *server) writeBuyer(w http.ResponseWriter, buyer string) {
+	http.SetCookie(w, &http.Cookie{Name: buyerCookie, Value: buyer, Path: s.cookiePath("/"), Secure: s.opts.HTTPS, HttpOnly: true,
+		SameSite: http.SameSiteLaxMode, MaxAge: int(app.ReservationTime.Seconds())})
+}
+
 func (s *server) checkout(w http.ResponseWriter, r *http.Request, p domain.Portfolio) {
 	r.Body = http.MaxBytesReader(w, r.Body, 4<<10)
 	if err := r.ParseForm(); err != nil {
@@ -150,12 +174,22 @@ func (s *server) checkout(w http.ResponseWriter, r *http.Request, p domain.Portf
 		back("too-many")
 		return
 	}
+	in.Buyer = readBuyer(r)
 	session, err := s.opts.Checkout.Execute(r.Context(), p.ID, in)
 	switch {
 	case err == nil:
+		if session.Reserved {
+			s.writeBuyer(w, in.Buyer)
+		}
 		s.redirect(w, r, session.URL, http.StatusSeeOther)
 	case errors.Is(err, app.ErrSalesClosed):
 		s.notFound(w, r, p)
+	case errors.Is(err, app.ErrOneCopy):
+		back("one")
+	case errors.Is(err, domain.ErrEditionReserved):
+		back("reserved")
+	case errors.Is(err, domain.ErrEditionSoldOut), errors.Is(err, domain.ErrEditionClosed):
+		back("sold-out")
 	case errors.Is(err, app.ErrEmptyCart):
 		back("empty")
 	case errors.Is(err, app.ErrCartTooLarge):
@@ -288,6 +322,8 @@ type ThanksItem struct {
 	PhotoURL string
 	Product  string
 	Quantity string
+	// Edition is the number of a limited print, or why it has none.
+	Edition string
 }
 
 // thanks is the return page after payment. It shows the order if the provider's notification has
@@ -309,7 +345,7 @@ func (s *server) thanks(w http.ResponseWriter, r *http.Request, p domain.Portfol
 				view.TrackingURL = s.path(app.TrackingPath(o))
 			}
 			for _, it := range v.Items {
-				item := ThanksItem{Title: it.PhotoTitle, Product: it.ProductLabel, Quantity: copies(tr, it.Quantity)}
+				item := ThanksItem{Title: it.PhotoTitle, Product: it.ProductLabel, Quantity: copies(tr, it.Quantity), Edition: soldEdition(tr, it.Edition)}
 				if it.Photo.Status == domain.PhotoPublished {
 					item.PhotoURL = s.path(photoURL(it.Photo.Slug))
 					if img, err := s.image(it.Photo, "10rem", 480, true); err == nil {

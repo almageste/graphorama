@@ -886,5 +886,15 @@
   "Limited edition of %d print|Limited edition of %d prints": "Série limitée à %d exemplaire|Série limitée à %d exemplaires",
   "sold out": "épuisée",
   "sale ended": "vente terminée",
-  "%d left|%d left": "%d restant|%d restants"
+  "%d left|%d left": "%d restant|%d restants",
+  "last print being purchased|last prints being purchased": "dernier exemplaire en cours d'achat|derniers exemplaires en cours d'achat",
+  "This limited edition sold out before your payment was confirmed: the photographer will contact you to refund this print.": "Cette série limitée s'est épuisée avant la confirmation de votre paiement : le photographe va vous contacter pour rembourser ce tirage.",
+  "Limited edition, no. %d of %d": "Série limitée, n° %d sur %d",
+  "no. %d of %d": "n° %d sur %d",
+  "An order holds one print of a limited edition at most.": "Une commande contient au plus un exemplaire d'une série limitée.",
+  "The print is in your cart: an order holds one print of a limited edition at most.": "Le tirage est dans votre panier : une commande contient au plus un exemplaire d'une série limitée.",
+  "Someone is buying the last print of this limited edition. Try again in %d minutes: if they give up, it will be back on sale.": "Quelqu'un est en train d'acheter le dernier exemplaire de cette série limitée. Réessayez dans %d minutes : en cas d'abandon, il sera remis en vente.",
+  "This limited edition is no longer for sale.": "Cette série limitée n'est plus en vente.",
+  "A visitor is paying for a print of this edition: try again in 40 minutes.": "Un visiteur est en train de payer un tirage de cette série : réessayez dans 40 minutes.",
+  "This limited edition sold out before the payment was confirmed: there is no print left for this buyer. Refund this item from your payment account, and write to them.": "Cette série limitée s'est épuisée avant la confirmation du paiement : il ne reste aucun tirage pour cet acheteur. Remboursez cet article depuis votre compte de paiement, et écrivez-lui."
 }

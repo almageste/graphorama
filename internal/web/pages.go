@@ -183,12 +183,22 @@ func (s *server) photo(w http.ResponseWriter, r *http.Request, p domain.Portfoli
 		view.Tags = append(view.Tags, Link{URL: s.path(tagURL(t.Slug)), Label: t.Label})
 	}
 	online := len(page.Products) > 0 && s.canSell(r.Context(), p.ID)
+	stock := func(e domain.EditionRegister) app.Stock {
+		return app.Stock{Left: e.Left(false), Available: e.Left(false)}
+	}
+	if len(page.Editions) > 0 && online {
+		stock = s.opts.Checkout.Stock(r.Context(), p.ID)
+	}
 	for _, pr := range page.Products {
 		view.Products = append(view.Products, ProductView{ID: string(pr.ID), Label: pr.Label, Price: tr.Price(pr.PriceCents, pr.Currency),
 			PriceCents: pr.PriceCents, Online: online && pr.SoldOnline()})
 		if e, ok := page.Editions[pr.ID]; ok {
 			last := &view.Products[len(view.Products)-1]
-			last.Edition, last.Online = editionText(tr, e), false
+			st := stock(e)
+			last.Edition, last.Limited = editionText(tr, e, st), true
+			if e.ClosedAt != nil || st.Left == 0 {
+				last.Online, view.SoldOut = false, online
+			}
 		}
 		if last := &view.Products[len(view.Products)-1]; last.Online && !view.CanSell {
 			last.Checked, view.CanSell = true, true
@@ -215,20 +225,34 @@ func (s *server) photo(w http.ResponseWriter, r *http.Request, p domain.Portfoli
 }
 
 // editionText describes a limited size to the visitors (F-71).
-func editionText(tr *translator, e domain.EditionRegister) string {
+func editionText(tr *translator, e domain.EditionRegister, st app.Stock) string {
 	parts := []string{tr.N("Limited edition of %d print|Limited edition of %d prints", e.Size)}
 	if e.Signed {
 		parts = append(parts, tr.N("signed|signed", e.Size))
 	}
-	switch left := e.Left(false); {
-	case left == 0:
+	switch {
+	case st.Left == 0:
 		parts = append(parts, tr.T("sold out"))
 	case e.ClosedAt != nil:
 		parts = append(parts, tr.T("sale ended"))
+	case st.Available == 0:
+		parts = append(parts, tr.N("last print being purchased|last prints being purchased", st.Left))
 	default:
-		parts = append(parts, tr.N("%d left|%d left", left))
+		parts = append(parts, tr.N("%d left|%d left", st.Available))
 	}
 	return strings.Join(parts, " · ")
+}
+
+// soldEdition tells the buyer which print of a limited edition they bought (F-72); empty for a free
+// size.
+func soldEdition(tr *translator, e *domain.OrderEdition) string {
+	switch {
+	case e == nil:
+		return ""
+	case e.Number == 0:
+		return tr.T("This limited edition sold out before your payment was confirmed: the photographer will contact you to refund this print.")
+	}
+	return tr.T("Limited edition, no. %d of %d", e.Number, e.Size)
 }
 
 func (s *server) notFound(w http.ResponseWriter, r *http.Request, p domain.Portfolio) {

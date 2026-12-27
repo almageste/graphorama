@@ -93,6 +93,7 @@ var editionErrors = map[string]struct {
 	"numbered":  {domain.ErrEditionTooSmall, msg("A print already has a higher number: choose a larger number of prints.")},
 	"signed":    {domain.ErrEditionSigned, msg("A print is already numbered: the prints stay announced as signed.")},
 	"duplicate": {app.ErrDuplicateEdition, msg("This size already has a limited edition.")},
+	"paying":    {domain.ErrEditionReserved, msg("A visitor is paying for a print of this edition: try again in 40 minutes.")},
 	"product":   {app.ErrProductNotOffered, msg("This photo does not offer this size: tick the product on its page and save first.")},
 	"used":      {app.ErrEditionInUse, msg("The register of this edition is not empty: close the edition instead.")},
 	"confirm":   {errors.New("not confirmed"), msg("Tick the box to confirm the end of the sale.")},

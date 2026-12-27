@@ -36,6 +36,10 @@ var (
 	ErrEditionSigned = errors.New("prints already numbered were announced as signed")
 	// ErrEditionSoldOut: every number is taken.
 	ErrEditionSoldOut = errors.New("no print left in this edition")
+	// ErrEditionReserved: the last prints are held by open payment pages.
+	ErrEditionReserved = errors.New("the last prints are being paid for")
+	// ErrEditionClosed: the sale has ended.
+	ErrEditionClosed = errors.New("the sale of this edition has ended")
 	// ErrNumberTaken: the requested number is taken, or outside the edition.
 	ErrNumberTaken = errors.New("this number is not free")
 	// ErrCopyNotFound: no such copy in the edition.
@@ -108,10 +112,62 @@ type EditionCopy struct {
 // takesNumber tells whether the number cannot be given to someone else.
 func (c EditionCopy) takesNumber() bool { return c.Status == CopyHeld || c.Status == CopyDestroyed }
 
+// EditionReservation holds a print for an open payment page (F-72). It bears no number: the number
+// is given when the payment is confirmed.
+type EditionReservation struct {
+	ID ReservationID
+	// Buyer tells the payment pages of the same visitor: the last one replaces the others.
+	Buyer     string
+	Test      bool
+	ExpiresAt time.Time
+}
+
 // EditionRegister is an edition with all its copies.
 type EditionRegister struct {
 	Edition
-	Copies []EditionCopy
+	Copies       []EditionCopy
+	Reservations []EditionReservation
+}
+
+// reserved counts the prints held by open payment pages. As for the numbers, a test payment page
+// only counts for other test payments.
+func (r EditionRegister) reserved(test bool, at time.Time) int {
+	n := 0
+	for _, x := range r.Reservations {
+		if x.ExpiresAt.After(at) && (test || !x.Test) {
+			n++
+		}
+	}
+	return n
+}
+
+// Available is the number of prints that a new buyer can still get.
+func (r EditionRegister) Available(test bool, at time.Time) int {
+	return max(0, r.Left(test)-r.reserved(test, at))
+}
+
+// Reserve holds a print until the payment page expires.
+func (r *EditionRegister) Reserve(x EditionReservation, at time.Time) error {
+	if r.ClosedAt != nil {
+		return ErrEditionClosed
+	}
+	if r.Left(x.Test) == 0 {
+		return ErrEditionSoldOut
+	}
+	kept := slices.DeleteFunc(slices.Clone(r.Reservations), func(o EditionReservation) bool {
+		return !o.ExpiresAt.After(at) || (x.Buyer != "" && o.Buyer == x.Buyer && o.Test == x.Test)
+	})
+	if next := (EditionRegister{Edition: r.Edition, Copies: r.Copies, Reservations: kept}); next.Available(x.Test, at) == 0 {
+		return ErrEditionReserved
+	}
+	x.ExpiresAt = x.ExpiresAt.UTC()
+	r.Reservations = append(kept, x)
+	return nil
+}
+
+// CancelReservation gives up a reservation whose payment page did not open.
+func (r *EditionRegister) CancelReservation(id ReservationID) {
+	r.Reservations = slices.DeleteFunc(slices.Clone(r.Reservations), func(x EditionReservation) bool { return x.ID == id })
 }
 
 // taken returns the numbers in use. Test sales only count for other test sales, so that trying a
@@ -136,7 +192,7 @@ func (r EditionRegister) Started() bool {
 }
 
 // Resize changes the number of prints.
-func (r *EditionRegister) Resize(size int) error {
+func (r *EditionRegister) Resize(size int, at time.Time) error {
 	if err := checkEditionSize(size); err != nil {
 		return err
 	}
@@ -147,6 +203,9 @@ func (r *EditionRegister) Resize(size int) error {
 		if n > size {
 			return fmt.Errorf("number %d: %w", n, ErrEditionTooSmall)
 		}
+	}
+	if size-len(r.taken(false, false)) < r.reserved(false, at) {
+		return ErrEditionReserved
 	}
 	r.Size = size
 	return nil
@@ -183,17 +242,22 @@ func (r EditionRegister) firstFree(test bool) int {
 
 // Sell gives the lowest free number to a paid order. The same order always gets the same copy: a
 // payment notification can come back. The sale may have been closed since the payment page was
-// opened: the payment is honored anyway.
-func (r *EditionRegister) Sell(id CopyID, order OrderID, test bool, at time.Time) (EditionCopy, error) {
+// opened: the payment is honored anyway. A payment confirmed after its reservation expired only gets
+// a print that nobody else is paying for.
+func (r *EditionRegister) Sell(id CopyID, order OrderID, reservation ReservationID, test bool, at time.Time) (EditionCopy, error) {
 	for _, c := range slices.Backward(r.Copies) {
 		if c.OrderID == order {
 			return c, nil
 		}
 	}
+	held := slices.ContainsFunc(r.Reservations, func(x EditionReservation) bool {
+		return x.ID == reservation && x.Test == test && x.ExpiresAt.After(at)
+	})
 	n := r.firstFree(test)
-	if n == 0 {
+	if n == 0 || (!held && r.Available(test, at) == 0) {
 		return EditionCopy{}, ErrEditionSoldOut
 	}
+	r.CancelReservation(reservation)
 	return r.add(EditionCopy{ID: id, Number: n, OrderID: order, Test: test}, at), nil
 }
 
@@ -203,6 +267,9 @@ func (r *EditionRegister) Record(id CopyID, number int, holder, note string, at 
 	holder, note, err := copyTexts(holder, note)
 	if err != nil {
 		return EditionCopy{}, err
+	}
+	if r.Left(false) > 0 && r.Available(false, at) == 0 {
+		return EditionCopy{}, ErrEditionReserved
 	}
 	if number == 0 {
 		if number = r.firstFree(false); number == 0 {
@@ -335,4 +402,17 @@ func endOrder(c EditionCopy) int {
 		return 0
 	}
 	return 1
+}
+
+// Take gives an item of the order its print, or number 0 if the edition is sold out: the payment is
+// already collected, the order is recorded anyway.
+func (e *OrderEdition) Take(r *EditionRegister, o Order) error {
+	e.Size = r.Size
+	c, err := r.Sell(e.CopyID, o.ID, o.Reservation, o.Test, o.CreatedAt)
+	if errors.Is(err, ErrEditionSoldOut) {
+		e.CopyID, e.Number = "", 0
+		return nil
+	}
+	e.CopyID, e.Number = c.ID, c.Number
+	return err
 }

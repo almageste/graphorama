@@ -38,8 +38,22 @@ Sur la page d'une photo dans l'administration, *Séries limitées* fixe le nombr
 format, par exemple 30 en 20 × 30 cm. Les autres formats restent libres, ou ont leur propre série,
 par exemple 2 en 40 × 60 cm. Le format doit être un tirage coché dans les produits proposés.
 
-- La page publique affiche le nombre d'exemplaires, s'ils sont signés, et combien il en reste. Un
-  format limité ne se commande pas encore en ligne.
+- La page publique affiche le nombre d'exemplaires, s'ils sont signés, et combien il en reste. Les
+  navigateurs la gardent une minute : le paiement vérifie de nouveau.
+- Une commande contient au plus un exemplaire d'une série, et un panier avec un tirage limité se
+  paie seulement par carte. L'ouverture de la page de paiement réserve l'exemplaire pendant
+  41 minutes. Le numéro, le plus petit encore libre, est donné à la confirmation du paiement : il
+  figure sur la page « Merci », sur la page de suivi, dans les e-mails et sur la page de la commande.
+- Le temps de la réservation, un cookie reconnaît le navigateur qui a ouvert la page de paiement :
+  un acheteur qui revient et recommence n'est pas bloqué par sa propre réservation. Il est nécessaire
+  à l'achat et ne contient qu'un nombre aléatoire.
+- Dans de rares cas, un paiement est confirmé longtemps après l'expiration de sa page, alors que
+  quelqu'un d'autre a acheté le dernier exemplaire. La commande est alors enregistrée sans numéro :
+  l'administration et votre e-mail vous demandent de rembourser cet article, depuis votre compte
+  Stripe.
+- Un achat en mode test de Stripe ne prend pas de vrai numéro.
+- Avec l'impression automatique, les tirages limités ne partent pas encore chez Gelato : commandez-les
+  à la main.
 - Le nombre d'exemplaires peut changer jusqu'au premier tirage numéroté. Ensuite, il ne peut que
   baisser, et des tirages annoncés comme signés le restent : ce sont des promesses aux acheteurs.
 - Terminer une série arrête sa vente pour de bon. Une série ne se supprime que tant qu'aucun tirage

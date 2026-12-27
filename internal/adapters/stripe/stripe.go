@@ -35,8 +35,9 @@ const (
 // graphorama_item_0, graphorama_item_1…: “photo product quantity unit_price” (Stripe: at most 50
 // keys and 500 characters per value).
 const (
-	metaPortfolio  = "graphorama_portfolio"
-	metaItemPrefix = "graphorama_item_"
+	metaPortfolio   = "graphorama_portfolio"
+	metaReservation = "graphorama_reservation"
+	metaItemPrefix  = "graphorama_item_"
 	// Sessions opened before the cart existed (a single item): still read when they are paid.
 	metaPhoto    = "graphorama_photo"
 	metaProduct  = "graphorama_product"
@@ -147,6 +148,9 @@ func (p *Provider) CreateCheckout(ctx context.Context, req app.CheckoutRequest) 
 	if !req.ExpiresAt.IsZero() {
 		f.Set("expires_at", strconv.FormatInt(req.ExpiresAt.Unix(), 10))
 	}
+	if req.CardOnly {
+		f.Set("payment_method_types[0]", "card")
+	}
 	f.Set("success_url", req.SuccessURL)
 	f.Set("cancel_url", req.CancelURL)
 	f.Set("client_reference_id", string(req.Portfolio))
@@ -154,6 +158,9 @@ func (p *Provider) CreateCheckout(ctx context.Context, req app.CheckoutRequest) 
 		return app.CheckoutSession{}, fmt.Errorf("%d items: expected between 1 and %d", len(req.Items), maxItems)
 	}
 	meta := map[string]string{metaPortfolio: string(req.Portfolio)}
+	if req.Reservation != "" {
+		meta[metaReservation] = string(req.Reservation)
+	}
 	for i, it := range req.Items {
 		li := fmt.Sprintf("line_items[%d]", i)
 		f.Set(li+"[quantity]", strconv.Itoa(it.Quantity))
@@ -321,6 +328,7 @@ func (p *Provider) ParseWebhook(payload []byte, signature string) (app.Payment, 
 	return app.Payment{
 		Provider: p.Name(), Ref: s.ID, Test: !s.Livemode,
 		Portfolio: domain.PortfolioID(s.Metadata[metaPortfolio]), Items: items,
+		Reservation: domain.ReservationID(s.Metadata[metaReservation]),
 		AmountCents: s.AmountTotal, Currency: strings.ToUpper(s.Currency),
 		CustomerName: name, CustomerEmail: s.CustomerDetails.Email,
 		Shipping: domain.Address{Name: ship.Name, Line1: ship.Address.Line1, Line2: ship.Address.Line2,

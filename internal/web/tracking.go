@@ -67,7 +67,7 @@ func (s *server) tracking(w http.ResponseWriter, r *http.Request, p domain.Portf
 		view.Steps = append(view.Steps, step)
 	}
 	for _, it := range v.Items {
-		item := ThanksItem{Title: it.Title, Product: it.Product, Quantity: copies(tr, it.Quantity)}
+		item := ThanksItem{Title: it.Title, Product: it.Product, Quantity: copies(tr, it.Quantity), Edition: soldEdition(tr, it.Edition)}
 		if it.Photo != nil {
 			item.PhotoURL = s.path(photoURL(it.Photo.Slug))
 			if img, err := s.image(*it.Photo, "10rem", 480, true); err == nil {

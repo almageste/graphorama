@@ -85,51 +85,9 @@ func (r EditionRepository) Change(ctx context.Context, pid domain.PortfolioID, i
 		return domain.EditionRegister{}, app.ErrEditionNotFound
 	}
 	var out domain.EditionRegister
-	err := pgx.BeginFunc(ctx, r.Pool, func(tx pgx.Tx) error {
-		e, err := scanEdition(tx.QueryRow(ctx, `SELECT `+editionColumns+` FROM editions WHERE portfolio_id = $1 AND id = $2 FOR UPDATE`, pid, id))
-		if err != nil {
-			return err
-		}
-		list := []domain.EditionRegister{e}
-		if err := addCopies(ctx, tx, pid, list); err != nil {
-			return err
-		}
-		out = list[0]
-		before := slices.Clone(out.Copies)
-		if err := fn(&out); err != nil {
-			return err
-		}
-		if _, err := tx.Exec(ctx, `UPDATE editions SET size = $3, signed = $4, closed_at = $5 WHERE portfolio_id = $1 AND id = $2`,
-			pid, id, out.Size, out.Signed, out.ClosedAt); err != nil {
-			return err
-		}
-		// The lines that end come first: their number may go to a new line.
-		var added []domain.EditionCopy
-		for _, c := range out.Copies {
-			i := slices.IndexFunc(before, func(b domain.EditionCopy) bool { return b.ID == c.ID })
-			if i < 0 {
-				added = append(added, c)
-				continue
-			}
-			if before[i] == c {
-				continue
-			}
-			if _, err := tx.Exec(ctx, `UPDATE edition_copies SET status = $4, holder = $5, note = $6, signed_at = $7, ended_at = $8
-				WHERE portfolio_id = $1 AND edition_id = $2 AND id = $3`,
-				pid, id, c.ID, c.Status, c.Holder, c.Note, c.SignedAt, c.EndedAt); err != nil {
-				return err
-			}
-		}
-		for _, c := range added {
-			if _, err := tx.Exec(ctx, `INSERT INTO edition_copies (portfolio_id, edition_id, id, number, proof, status, order_id, test,
-					holder, note, assigned_at, signed_at, ended_at) VALUES ($1, $2, $3, $4, $5, $6, $7, $8, $9, $10, $11, $12, $13)`,
-				pid, id, c.ID, c.Number, c.Proof, c.Status, nullIfZero(string(c.OrderID)), c.Test,
-				c.Holder, c.Note, c.AssignedAt, c.SignedAt, c.EndedAt); err != nil {
-				return err
-			}
-		}
-		domain.SortCopies(out.Copies)
-		return nil
+	err := pgx.BeginFunc(ctx, r.Pool, func(tx pgx.Tx) (err error) {
+		out, err = changeEdition(ctx, tx, pid, id, fn)
+		return err
 	})
 	if isForeignKeyViolation(err) {
 		err = app.ErrOrderNotFound
@@ -137,6 +95,66 @@ func (r EditionRepository) Change(ctx context.Context, pid domain.PortfolioID, i
 	if err != nil {
 		return domain.EditionRegister{}, err
 	}
+	return out, nil
+}
+
+// changeEdition is Change within a transaction.
+func changeEdition(ctx context.Context, tx pgx.Tx, pid domain.PortfolioID, id domain.EditionID, fn func(*domain.EditionRegister) error) (domain.EditionRegister, error) {
+	var out domain.EditionRegister
+	e, err := scanEdition(tx.QueryRow(ctx, `SELECT `+editionColumns+` FROM editions WHERE portfolio_id = $1 AND id = $2 FOR UPDATE`, pid, id))
+	if err != nil {
+		return out, err
+	}
+	list := []domain.EditionRegister{e}
+	if err := addCopies(ctx, tx, pid, list); err != nil {
+		return out, err
+	}
+	out = list[0]
+	before, reservations := slices.Clone(out.Copies), slices.Clone(out.Reservations)
+	if err := fn(&out); err != nil {
+		return out, err
+	}
+	if _, err := tx.Exec(ctx, `UPDATE editions SET size = $3, signed = $4, closed_at = $5 WHERE portfolio_id = $1 AND id = $2`,
+		pid, id, out.Size, out.Signed, out.ClosedAt); err != nil {
+		return out, err
+	}
+	// The lines that end come first: their number may go to a new line.
+	var added []domain.EditionCopy
+	for _, c := range out.Copies {
+		i := slices.IndexFunc(before, func(b domain.EditionCopy) bool { return b.ID == c.ID })
+		if i < 0 {
+			added = append(added, c)
+			continue
+		}
+		if before[i] == c {
+			continue
+		}
+		if _, err := tx.Exec(ctx, `UPDATE edition_copies SET status = $4, holder = $5, note = $6, signed_at = $7, ended_at = $8
+			WHERE portfolio_id = $1 AND edition_id = $2 AND id = $3`,
+			pid, id, c.ID, c.Status, c.Holder, c.Note, c.SignedAt, c.EndedAt); err != nil {
+			return out, err
+		}
+	}
+	for _, c := range added {
+		if _, err := tx.Exec(ctx, `INSERT INTO edition_copies (portfolio_id, edition_id, id, number, proof, status, order_id, test,
+				holder, note, assigned_at, signed_at, ended_at) VALUES ($1, $2, $3, $4, $5, $6, $7, $8, $9, $10, $11, $12, $13)`,
+			pid, id, c.ID, c.Number, c.Proof, c.Status, nullIfZero(string(c.OrderID)), c.Test,
+			c.Holder, c.Note, c.AssignedAt, c.SignedAt, c.EndedAt); err != nil {
+			return out, err
+		}
+	}
+	if !slices.Equal(reservations, out.Reservations) {
+		if _, err := tx.Exec(ctx, `DELETE FROM edition_reservations WHERE portfolio_id = $1 AND edition_id = $2`, pid, id); err != nil {
+			return out, err
+		}
+		for _, x := range out.Reservations {
+			if _, err := tx.Exec(ctx, `INSERT INTO edition_reservations (portfolio_id, edition_id, id, buyer, test, expires_at)
+				VALUES ($1, $2, $3, $4, $5, $6)`, pid, id, x.ID, x.Buyer, x.Test, x.ExpiresAt); err != nil {
+				return out, err
+			}
+		}
+	}
+	domain.SortCopies(out.Copies)
 	return out, nil
 }
 
@@ -160,7 +178,7 @@ type querier interface {
 	Query(ctx context.Context, sql string, args ...any) (pgx.Rows, error)
 }
 
-// addCopies completes the editions with their registers, in one query.
+// addCopies completes the editions with their registers and their reservations.
 func addCopies(ctx context.Context, q querier, pid domain.PortfolioID, list []domain.EditionRegister) error {
 	if len(list) == 0 {
 		return nil
@@ -188,6 +206,25 @@ func addCopies(ctx context.Context, q querier, pid domain.PortfolioID, list []do
 	}
 	for i := range list {
 		domain.SortCopies(list[i].Copies)
+	}
+	if err := rows.Err(); err != nil {
+		return err
+	}
+	rows, err = q.Query(ctx, `SELECT edition_id, id, buyer, test, expires_at FROM edition_reservations
+		WHERE portfolio_id = $1 AND edition_id = ANY($2::uuid[]) ORDER BY expires_at, id`, pid, ids)
+	if err != nil {
+		return err
+	}
+	defer rows.Close()
+	for rows.Next() {
+		var e domain.EditionID
+		var x domain.EditionReservation
+		if err := rows.Scan(&e, &x.ID, &x.Buyer, &x.Test, &x.ExpiresAt); err != nil {
+			return err
+		}
+		x.ExpiresAt = x.ExpiresAt.UTC()
+		reg := &list[index[e]]
+		reg.Reservations = append(reg.Reservations, x)
 	}
 	return rows.Err()
 }

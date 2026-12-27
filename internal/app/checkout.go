@@ -1,7 +1,6 @@
 package app
 
 import (
-	"cmp"
 	"context"
 	"errors"
 	"fmt"
@@ -21,6 +20,8 @@ var (
 	ErrEmptyCart = errors.New("the cart is empty")
 	// ErrCartTooLarge: the cart exceeds domain.MaxCartLines items.
 	ErrCartTooLarge = errors.New("the cart holds too many items")
+	// ErrOneCopy: an order holds one print of an edition at most (F-72).
+	ErrOneCopy = errors.New("an order holds one print of a limited edition at most")
 )
 
 // CheckoutSuccessPath is the return page after payment; {CHECKOUT_SESSION_ID} is replaced with the
@@ -40,6 +41,8 @@ type CartItem struct {
 	Photo    domain.Photo
 	Product  domain.Product
 	Quantity int
+	// Edition is nil for a free size (F-70).
+	Edition *domain.EditionRegister
 }
 
 // AmountCents is the price of the item (unit price × quantity).
@@ -78,11 +81,8 @@ func resolveCartLine(ctx context.Context, photos PhotoRepository, editions Editi
 	}
 	for _, p := range products {
 		if p.ID == l.Product && p.SoldOnline() {
-			// A limited size is not ordered like a free one (F-70).
-			if e, err := editionOf(ctx, editions, pid, photo.ID, p.ID); err != nil || e != nil {
-				return CartItem{}, cmp.Or(err, ErrProductNotOffered)
-			}
-			return CartItem{Photo: photo, Product: p, Quantity: l.Quantity}, nil
+			e, err := editionOf(ctx, editions, pid, photo.ID, p.ID)
+			return CartItem{Photo: photo, Product: p, Quantity: l.Quantity, Edition: e}, err
 		}
 	}
 	return CartItem{}, ErrProductNotOffered
@@ -110,6 +110,18 @@ type ShowCart struct {
 	Photos PhotoRepository
 	// Editions gives the limited sizes; nil: every size is free.
 	Editions EditionRepository
+	// Payments tells whether the sales are in test mode; nil: real sales.
+	Payments Payments
+}
+
+// salesInTest tells whether the payments of the portfolio move no real money: the test sales have
+// their own numbers. An account that cannot be read is not a test account.
+func salesInTest(ctx context.Context, payments Payments, pid domain.PortfolioID) bool {
+	if payments == nil {
+		return false
+	}
+	p, err := payments.For(ctx, pid)
+	return err == nil && p.TestMode()
 }
 
 func (uc ShowCart) Execute(ctx context.Context, pid domain.PortfolioID, lines []CartLine) (CartView, error) {
@@ -127,6 +139,15 @@ func (uc ShowCart) Execute(ctx context.Context, pid domain.PortfolioID, lines []
 		}
 		if err != nil {
 			return CartView{}, err
+		}
+		if e := item.Edition; e != nil {
+			// The last print may be held by the payment page that this visitor just left: it stays in
+			// the cart, the payment will tell.
+			if e.ClosedAt != nil || e.Left(salesInTest(ctx, uc.Payments, pid)) == 0 {
+				v.Dropped++
+				continue
+			}
+			item.Quantity, l.Quantity = 1, 1
 		}
 		v.Currency = item.Product.Currency
 		v.Items = append(v.Items, item)
@@ -147,6 +168,9 @@ type CheckoutInput struct {
 	FromCart bool
 	// Locale is the language of the portfolio (F-55).
 	Locale domain.Locale
+	// Buyer is a random identifier of the browser: its new payment page replaces the previous one
+	// for the limited prints.
+	Buyer string
 }
 
 // StartCheckout opens the payment page for items offered for published photos.
@@ -159,6 +183,26 @@ type StartCheckout struct {
 	// Holds prevents photos and products from being deleted while the payment is open.
 	Holds OrderRepository
 	Clock Clock
+	// IDs names the reservations of the limited prints; without it, they are not sold.
+	IDs IDGenerator
+}
+
+// Stock describes the prints of an edition for a visitor (F-71).
+type Stock struct {
+	// Left has no owner yet; Available is what remains once the open payment pages are counted.
+	Left, Available int
+}
+
+// Stock returns a function that counts the prints left in the editions of a portfolio.
+func (uc StartCheckout) Stock(ctx context.Context, pid domain.PortfolioID) func(domain.EditionRegister) Stock {
+	test := salesInTest(ctx, uc.Payments, pid)
+	return func(e domain.EditionRegister) Stock {
+		s := Stock{Left: e.Left(test)}
+		if s.Available = s.Left; uc.Clock != nil {
+			s.Available = e.Available(test, uc.Clock.Now())
+		}
+		return s
+	}
 }
 
 // CheckoutLifetime: how long the payment page can be paid (Stripe requires at least 30 minutes; one
@@ -169,8 +213,12 @@ const CheckoutLifetime = 31 * time.Minute
 // notification arrives.
 const checkoutHoldMargin = 10 * time.Minute
 
+// ReservationTime is how long an unpaid payment page holds a limited print (F-72).
+const ReservationTime = CheckoutLifetime + checkoutHoldMargin
+
 // Execute returns ErrEmptyCart, ErrCartTooLarge, or the error of the first refused item
-// (ErrPhotoNotFound, ErrProductNotOffered, domain.ErrInvalidQuantity).
+// (ErrPhotoNotFound, ErrProductNotOffered, domain.ErrInvalidQuantity, ErrOneCopy, and for a limited
+// edition domain.ErrEditionSoldOut, ErrEditionReserved or ErrEditionClosed).
 func (uc StartCheckout) Execute(ctx context.Context, pid domain.PortfolioID, in CheckoutInput) (CheckoutSession, error) {
 	if uc.Payments == nil {
 		return CheckoutSession{}, ErrSalesClosed
@@ -191,10 +239,20 @@ func (uc StartCheckout) Execute(ctx context.Context, pid domain.PortfolioID, in 
 		success += "&cart=empty"
 	}
 	req := CheckoutRequest{Portfolio: pid, SuccessURL: success, CancelURL: in.BaseURL + in.CancelPath, Locale: in.Locale}
+	var editions []domain.EditionID
 	for _, l := range lines {
 		item, err := resolveCartLine(ctx, uc.Photos, uc.Editions, pid, l)
 		if err != nil {
 			return CheckoutSession{}, err
+		}
+		if item.Edition != nil {
+			switch {
+			case uc.Clock == nil || uc.IDs == nil:
+				return CheckoutSession{}, ErrProductNotOffered
+			case item.Quantity > 1:
+				return CheckoutSession{}, ErrOneCopy
+			}
+			editions = append(editions, item.Edition.ID)
 		}
 		// A payment page has a single currency.
 		if req.Currency != "" && item.Product.Currency != req.Currency {
@@ -222,5 +280,34 @@ func (uc StartCheckout) Execute(ctx context.Context, pid domain.PortfolioID, in 
 			}
 		}
 	}
-	return provider.CreateCheckout(ctx, req)
+	if len(editions) == 0 {
+		return provider.CreateCheckout(ctx, req)
+	}
+	// A delayed payment could be confirmed long after the reservation: card only (F-72).
+	req.CardOnly, req.Reservation = true, domain.ReservationID(uc.IDs.NewID())
+	x := domain.EditionReservation{ID: req.Reservation, Buyer: in.Buyer, Test: provider.TestMode(), ExpiresAt: req.ExpiresAt.Add(checkoutHoldMargin)}
+	for i, id := range editions {
+		if _, err := uc.Editions.Change(ctx, pid, id, func(r *domain.EditionRegister) error { return r.Reserve(x, uc.Clock.Now()) }); err != nil {
+			return CheckoutSession{}, errors.Join(err, uc.cancelReservation(ctx, pid, editions[:i], x.ID))
+		}
+	}
+	session, err := provider.CreateCheckout(ctx, req)
+	if err != nil {
+		return CheckoutSession{}, errors.Join(err, uc.cancelReservation(ctx, pid, editions, x.ID))
+	}
+	session.Reserved = true
+	return session, nil
+}
+
+// cancelReservation frees the prints of a payment page that did not open, even if the visitor left.
+func (uc StartCheckout) cancelReservation(ctx context.Context, pid domain.PortfolioID, editions []domain.EditionID, id domain.ReservationID) error {
+	var errs []error
+	for _, e := range editions {
+		_, err := uc.Editions.Change(context.WithoutCancel(ctx), pid, e, func(r *domain.EditionRegister) error {
+			r.CancelReservation(id)
+			return nil
+		})
+		errs = append(errs, err)
+	}
+	return errors.Join(errs...)
 }

@@ -285,7 +285,8 @@ type ProductRepository interface {
 // OrderRepository stores the orders (F-35; created by the payment since J4).
 type OrderRepository interface {
 	// Create records an order and gives it the next number of the portfolio. ErrDuplicateOrder if
-	// the payment has already produced an order (S-06).
+	// the payment has already produced an order (S-06). In the same step, an item with an Edition gets
+	// its number (domain.EditionRegister.Sell), or number 0 if the edition is sold out.
 	Create(ctx context.Context, o domain.Order) (domain.Order, error)
 	// List returns the orders of the portfolio, most recent first.
 	List(ctx context.Context, portfolio domain.PortfolioID) ([]domain.Order, error)
@@ -354,7 +355,7 @@ type EditionRepository interface {
 	// Change applies fn to the register and saves the result, or nothing if fn fails. Changes of the
 	// same edition run one after the other: two buyers never get the same number. fn changes the
 	// size, the mention of the signature, the closing date and the copies; it removes no copy and
-	// calls no repository.
+	// calls no repository. The reservations are replaced by those of the register.
 	Change(ctx context.Context, portfolio domain.PortfolioID, id domain.EditionID, fn func(*domain.EditionRegister) error) (domain.EditionRegister, error)
 	// Delete removes an edition whose register is empty; otherwise ErrEditionInUse.
 	Delete(ctx context.Context, portfolio domain.PortfolioID, id domain.EditionID) error
@@ -748,6 +749,10 @@ type CheckoutRequest struct {
 	ExpiresAt time.Time
 	// Locale is the language of the payment page: that of the portfolio (F-55).
 	Locale domain.Locale
+	// CardOnly refuses the delayed payment methods, confirmed after the page expires (F-72).
+	CardOnly bool
+	// Reservation holds the limited prints of the page; it comes back in Payment.
+	Reservation domain.ReservationID
 }
 
 // CheckoutSession is a payment page open at the provider.
@@ -755,6 +760,8 @@ type CheckoutSession struct {
 	// Ref identifies the payment at the provider; the order takes it over (PaymentRef).
 	Ref string
 	URL string
+	// Reserved: the page holds prints of limited editions (set by StartCheckout).
+	Reserved bool
 }
 
 // PaymentItem is a paid item: it comes back as CheckoutItem gave it.
@@ -777,12 +784,16 @@ type Payment struct {
 	// Test: no real money moved (test mode of the provider).
 	Test     bool
 	Shipping domain.Address
+	// Reservation is the one of the request, empty without a limited print.
+	Reservation domain.ReservationID
 }
 
 // PaymentProvider opens payment pages and reads the provider's notifications.
 type PaymentProvider interface {
 	// Name is the name of the provider, recorded in the order (“stripe”).
 	Name() string
+	// TestMode: no real money moves (test key).
+	TestMode() bool
 	// CreateCheckout opens a payment page; ErrPaymentUnavailable if the provider is unreachable or
 	// refuses the request.
 	CreateCheckout(ctx context.Context, req CheckoutRequest) (CheckoutSession, error)

@@ -118,6 +118,8 @@ type ProductView struct {
 	// Edition describes a limited size (F-71): “Limited edition of 30 prints · signed · 12 left”;
 	// empty for a free size.
 	Edition string
+	// Limited: an order holds one copy.
+	Limited bool
 	// Checked is the format chosen by default: the first orderable one.
 	Checked bool
 }
@@ -172,6 +174,8 @@ type PhotoView struct {
 	// CanSell is true when a payment method is configured and at least one format can be ordered
 	// online (capability, SPEC §6).
 	CanSell bool
+	// SoldOut: the sales are open, but no print of the photo is left.
+	SoldOut bool
 	// Slug identifies the photo in the order form.
 	Slug string
 	// PaymentBy names the payment provider (“Stripe”).
