@@ -17,7 +17,7 @@
 <td>{{.Date}}</td>
 <td>{{if .Signed}}{{.Signed}}{{else}}<span class="admin-muted">{{t "Not signed"}}</span>{{end}}</td>
 <td>{{.Status}}{{with .StatusAt}}<br><span class="admin-muted">{{.}}</span>{{end}}</td>
-<td>{{if .Held}}<details class="admin-copy"><summary class="admin-link" aria-label="{{t "Change print %s" .Number}}">{{t "Change"}}</summary>
+<td>{{with .CertificateURL}}<a class="admin-link" href="{{.}}">{{t "Certificate"}}</a>{{end}}{{if .Held}}<details class="admin-copy"><summary class="admin-link" aria-label="{{t "Change print %s" .Number}}">{{t "Change"}}</summary>
 <form class="admin-form" method="post" action="{{base}}/admin/editions/{{$.Body.ID}}/copies/{{.ID}}">
 <input type="hidden" name="csrf" value="{{$.CSRF}}">
 {{if .Signed}}<button class="btn btn--small btn--secondary" name="do" value="unsign">{{t "Erase the signature"}}</button>

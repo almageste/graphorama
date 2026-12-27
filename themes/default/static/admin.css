@@ -295,6 +295,21 @@ code { font-family: ui-monospace, "SF Mono", Menlo, monospace; font-size: .875em
 .admin-split + .admin-card, .admin-table-wrap + .admin-card { margin-top: 1.5rem; }
 .admin-register { margin-bottom: 1.5rem; }
 .admin-table tr.is-off td { color: var(--color-muted); }
+.admin-certificate { max-width: 40rem; padding: 3rem; background: var(--color-surface); border: 1px solid var(--color-rule); text-align: center; }
+.admin-certificate__site { margin: 0 0 1rem; color: var(--color-muted); }
+.admin-certificate__image img { display: block; width: auto; max-width: 100%; height: auto; max-height: 20rem; margin: 2rem auto 1.5rem; }
+.admin-certificate__photo { margin: 0; font-family: var(--font-headings); font-size: 1.75rem; }
+.admin-certificate__number { margin: .25rem 0 2rem; font-weight: 600; }
+.admin-certificate__facts { display: grid; grid-template-columns: auto 1fr; gap: .75rem 1.5rem; margin: 0; text-align: left; }
+.admin-certificate__facts dt { color: var(--color-muted); }
+.admin-certificate__facts dd { margin: 0; }
+.admin-certificate__line { display: block; height: 1.25rem; border-bottom: 1px solid currentColor; }
+.admin-certificate__line--tall { height: 4rem; }
+@media print {
+  .admin-side, .skip-link, .admin-certificate__help { display: none; }
+  .admin:has(.admin-certificate) { display: block; background: none; }
+  .admin-certificate { margin: 0 auto; border: 0; break-inside: avoid; }
+}
 .admin-copy summary { cursor: pointer; }
 .admin-copy .admin-form { display: flex; flex-direction: column; align-items: flex-start; gap: .5rem; margin-top: .5rem; min-width: 15rem; }
 .admin-copy .btn { margin: 0; text-align: left; white-space: normal; }

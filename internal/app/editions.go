@@ -13,8 +13,10 @@ type Editions struct {
 	Photos   PhotoRepository
 	// Orders gives the orders of the register (F-73).
 	Orders OrderRepository
-	IDs    IDGenerator
-	Clock  Clock
+	// Artists names the author on the certificates (F-75); nil: no artist.
+	Artists ArtistRepository
+	IDs     IDGenerator
+	Clock   Clock
 }
 
 func (uc Editions) ListByPhoto(ctx context.Context, pid domain.PortfolioID, photo domain.PhotoID) ([]domain.EditionRegister, error) {

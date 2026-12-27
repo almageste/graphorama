@@ -943,5 +943,11 @@
   "Limited print: Gelato sends it to its author, who numbers it, signs it and ships it to the buyer. Then mark the order as shipped.": "Tirage limité : Gelato l'envoie à son auteur, qui le numérote, le signe et l'expédie à l'acheteur. Marquez ensuite la commande comme expédiée.",
   "Add the address of %s": "Ajouter l'adresse : %s",
   "The site had no artist when this limited print was sold: order it by hand. Add an artist with their address, and the next ones will be sent to them.": "Le site n'avait aucun artiste quand ce tirage limité a été vendu : commandez-le à la main. Ajoutez un artiste avec son adresse, et les prochains lui seront envoyés.",
-  "Your limited print goes through its author, who numbers and signs it before shipping it to you.": "Votre tirage limité passe par son auteur, qui le numérote et le signe avant de vous l'expédier."
+  "Your limited print goes through its author, who numbers and signs it before shipping it to you.": "Votre tirage limité passe par son auteur, qui le numérote et le signe avant de vous l'expédier.",
+  "Certificate": "Certificat",
+  "Certificate of authenticity": "Certificat d'authenticité",
+  "No. %d of %d": "N° %d sur %d",
+  "Artist's proof no. %d": "Épreuve d'artiste n° %d",
+  "Limited edition of %d print in this size|Limited edition of %d prints in this size": "Série limitée à %d tirage dans ce format|Série limitée à %d tirages dans ce format",
+  "Print this page from your browser: only the certificate comes out. Sign it by hand, and give it with the print.": "Imprimez cette page depuis votre navigateur : seul le certificat sort. Signez-le à la main et joignez-le au tirage."
 }

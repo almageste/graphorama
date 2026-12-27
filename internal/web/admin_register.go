@@ -26,6 +26,8 @@ type CopyRow struct {
 	Proof, Test      bool
 	// Held: the print still has an owner, its line can change. CanRelease: the number can be sold again.
 	Held, CanRelease bool
+	// CertificateURL is the certificate to print (F-75); empty for a test sale.
+	CertificateURL string
 }
 
 // copyStatusLabels are message keys.
@@ -36,6 +38,7 @@ var copyStatusLabels = map[domain.CopyStatus]string{
 
 func (s *server) registerAdminRegister(admin *http.ServeMux) {
 	admin.HandleFunc("GET /admin/editions/{id}/register.csv", s.withAdmin(s.adminRegisterCSV))
+	admin.HandleFunc("GET /admin/editions/{id}/copies/{copy}/certificate", s.withAdmin(s.adminCertificate))
 	admin.HandleFunc("POST /admin/editions/{id}/copies", s.withAdmin(s.adminCopyRecord))
 	admin.HandleFunc("POST /admin/editions/{id}/copies/{copy}", s.withAdmin(s.adminCopyChange))
 }
@@ -59,6 +62,9 @@ func (s *server) copyRows(tr *translator, v app.RegisterView) []CopyRow {
 		row := CopyRow{ID: string(c.ID), Number: copyNumber(tr, c), Date: day(&c.AssignedAt), Holder: c.Holder, Note: c.Note, Signed: day(c.SignedAt),
 			Status: tr.T(copyStatusLabels[c.Status]), StatusAt: day(c.EndedAt), Proof: c.Proof, Test: c.Test, Held: c.Status == domain.CopyHeld}
 		row.CanRelease = row.Held && c.SignedAt == nil
+		if row.Held && !c.Test {
+			row.CertificateURL = s.path("/admin/editions/" + string(v.ID) + "/copies/" + string(c.ID) + "/certificate")
+		}
 		if o, ok := v.Orders[c.OrderID]; ok {
 			row.OrderURL, row.Order, row.OrderCancelled = s.path("/admin/orders/"+string(o.ID)), o.Reference(), o.Status == domain.OrderCancelled
 			row.Holder = o.CustomerName
@@ -169,4 +175,39 @@ func (s *server) adminRegisterCSV(w http.ResponseWriter, r *http.Request, a admi
 			csvText(row.Holder), csvText(row.Note), day(c.SignedAt), row.Status, day(c.EndedAt), yes(c.Test)})
 	}
 	out.Flush()
+}
+
+// CertificateView is a certificate of authenticity to print (F-75).
+type CertificateView struct {
+	EditionID, Site, Photo, Author, Size, Number, Edition string
+	// Signed is empty as long as the print is not signed: the date is then written by hand.
+	Signed string
+	// Image is the address of the web size of the photo.
+	Image string
+}
+
+func (s *server) adminCertificate(w http.ResponseWriter, r *http.Request, a adminRequest) {
+	id := domain.EditionID(r.PathValue("id"))
+	c, err := s.opts.Admin.Editions.Certificate(r.Context(), a.Portfolio.ID, id, domain.CopyID(r.PathValue("copy")))
+	if err != nil {
+		s.editionFailed(w, r, a, err)
+		return
+	}
+	product, err := s.opts.Admin.Catalog.Find(r.Context(), a.Portfolio.ID, c.Edition.ProductID)
+	if err != nil {
+		s.serverError(w, r, err)
+		return
+	}
+	view := CertificateView{EditionID: string(id), Site: a.Portfolio.Name, Photo: c.Photo.Title, Author: c.Author, Size: product.Label,
+		Number: a.T("No. %d of %d", c.Copy.Number, c.Edition.Size), Edition: a.N("Limited edition of %d print in this size|Limited edition of %d prints in this size", c.Edition.Size)}
+	if c.Copy.Proof {
+		view.Number = a.T("Artist's proof no. %d", c.Copy.Number)
+	}
+	if c.Copy.SignedAt != nil {
+		view.Signed = a.translator.Date(c.Copy.SignedAt.In(adminZone))
+	}
+	if img, err := s.image(c.Photo, "24rem", 960, true); err == nil {
+		view.Image = img.Src
+	}
+	s.renderAdmin(w, r, http.StatusOK, "certificate", s.adminPage(a, a.T("Certificate of authenticity"), "photos", view))
 }

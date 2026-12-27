@@ -123,6 +123,25 @@ func TestAdminRegister(t *testing.T) {
 		t.Errorf("release after a cancellation: %s", loc)
 	}
 
+	// Certificates (F-75): only for a real print that still has an owner, without its name.
+	if err := f.gallery.Artists.Save(ctx, domain.Artist{ID: "ar", PortfolioID: f.alpha.ID, Name: "Lou Martin", Default: true}); err != nil {
+		t.Fatal(err)
+	}
+	e, err := f.gallery.Editions.Find(ctx, f.alpha.ID, "ed")
+	if err != nil {
+		t.Fatal(err)
+	}
+	for _, c := range e.Copies {
+		rec := b.do("GET", page+"/copies/"+string(c.ID)+"/certificate", nil)
+		got := rec.Body.String()
+		if held := c.Status == domain.CopyHeld; held != (rec.Code == http.StatusOK) {
+			t.Errorf("certificate of %+v: %d", c, rec.Code)
+		} else if want := map[bool]string{true: "Épreuve d&#39;artiste n° 1", false: "sur 3"}[c.Proof]; held &&
+			(!strings.Contains(got, want) || !strings.Contains(got, "Lou Martin") || strings.Contains(got, "Galerie") || strings.Contains(got, "HYPERLINK")) {
+			t.Errorf("certificate of %+v", c)
+		}
+	}
+
 	rec := b.do("GET", page+"/register.csv", nil)
 	lines, err := csv.NewReader(strings.NewReader(strings.TrimPrefix(rec.Body.String(), "\ufeff"))).ReadAll()
 	if err != nil || len(lines) != 7 || rec.Header().Get("Cache-Control") != "no-store" || !strings.Contains(rec.Header().Get("Content-Disposition"), "lac-d-automne-3.csv") {
@@ -141,7 +160,7 @@ func TestAdminRegister(t *testing.T) {
 	if err := f.gallery.Editions.Create(ctx, domain.Edition{ID: "ed-beta", PortfolioID: "p-beta", PhotoID: "ph-beta", ProductID: "pr-beta", Size: 3, CreatedAt: now}); err != nil {
 		t.Fatal(err)
 	}
-	for _, c := range []struct{ method, path string }{{"GET", "/admin/editions/ed-beta/register.csv"}, {"POST", "/admin/editions/ed-beta/copies"}, {"POST", "/admin/editions/ed-beta/copies/c"}} {
+	for _, c := range []struct{ method, path string }{{"GET", "/admin/editions/ed-beta/register.csv"}, {"GET", "/admin/editions/ed-beta/copies/c/certificate"}, {"POST", "/admin/editions/ed-beta/copies"}, {"POST", "/admin/editions/ed-beta/copies/c"}} {
 		var form url.Values
 		if c.method == "POST" {
 			form = url.Values{"csrf": {csrf}, "do": {"destroy"}}
