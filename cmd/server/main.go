@@ -282,7 +282,7 @@ func run(ctx context.Context, logger *slog.Logger, lookup config.Lookup) error {
 	webOpts.Checkout = &app.StartCheckout{Photos: gallery.Photos, Editions: gallery.Editions, Images: publicFiles, Payments: payments, Holds: orders, Clock: clock, IDs: ids}
 	webOpts.Cart = &app.ShowCart{Photos: gallery.Photos, Editions: gallery.Editions, Payments: payments}
 	webOpts.PaymentWebhook = &web.PaymentWebhook{Path: "/webhooks/stripe", SignatureHeader: "Stripe-Signature",
-		Record: app.RecordPayment{Payments: payments, Orders: orders, Photos: gallery.Photos, Products: products, IDs: ids, Clock: clock, Editions: gallery.Editions}}
+		Record: app.RecordPayment{Payments: payments, Orders: orders, Photos: gallery.Photos, Products: products, IDs: ids, Clock: clock, Editions: gallery.Editions, Artists: gallery.Artists}}
 	webOpts.Thanks = &app.ShowThanks{Orders: orders, Photos: gallery.Photos, Products: products, Provider: "stripe"}
 	webOpts.NotifyOrder = &app.NotifyOrder{Mailer: mailer, Templates: mailTemplates, Portfolios: portfolios,
 		Users: users, Orders: orders, Photos: gallery.Photos, Products: products, Clock: clock}
@@ -301,7 +301,7 @@ func run(ctx context.Context, logger *slog.Logger, lookup config.Lookup) error {
 	}
 	printing := app.SitePrinting{Accounts: postgres.PrintAccountRepository{Pool: pool}, Box: users.Box, Lab: "gelato", Open: openGelato}
 	webOpts.PrintOrder = &app.PrintOrder{Printing: printing, Records: postgres.PrintRecordRepository{Pool: pool}, Orders: orders,
-		Portfolios: portfolios, Photos: gallery.Photos, Products: products, PrintFiles: privateFiles, Clock: clock}
+		Portfolios: portfolios, Photos: gallery.Photos, Products: products, Artists: gallery.Artists, Users: users, PrintFiles: privateFiles, Clock: clock}
 	webOpts.Track = &app.TrackOrder{Orders: orders, Photos: gallery.Photos, Records: postgres.PrintRecordRepository{Pool: pool}, Lab: printing.Lab}
 	webOpts.PrintWebhook = &web.PrintWebhook{Path: "/webhooks/gelato", SignatureHeader: gelato.SignatureHeader}
 	tokens := postgres.APITokenRepository{Pool: pool}

@@ -4,6 +4,7 @@ import (
 	"context"
 	"errors"
 	"fmt"
+	"slices"
 	"strings"
 	"time"
 
@@ -73,7 +74,11 @@ func (uc NotifyOrder) PrintFailed(ctx context.Context, pid domain.PortfolioID, i
 // AdminMailNeeded: once an order is at the lab, there is nothing left to do by hand, and its email
 // only goes to a notification address set on purpose (F-41).
 func AdminMailNeeded(p domain.Portfolio, o domain.Order) bool {
-	return p.Settings.NotifyEmail != "" || o.Status == domain.OrderPaid
+	if p.Settings.NotifyEmail != "" || o.Status == domain.OrderPaid {
+		return true
+	}
+	// The lab ships a limited print to its author, who has to sign it and send it on (F-74).
+	return slices.ContainsFunc(o.Items, func(it domain.OrderItem) bool { return it.Edition != nil })
 }
 
 // ErrNoRecipient: no address for this recipient (neither a notification address nor a member).
@@ -203,10 +208,14 @@ func (uc NotifyOrder) send(ctx context.Context, to domain.OrderRecipient, m Orde
 
 // adminAddresses: the notification address of the portfolio (F-34), otherwise its members.
 func (uc NotifyOrder) adminAddresses(ctx context.Context, p domain.Portfolio) ([]string, error) {
+	return adminAddresses(ctx, uc.Users, p)
+}
+
+func adminAddresses(ctx context.Context, users UserRepository, p domain.Portfolio) ([]string, error) {
 	if p.Settings.NotifyEmail != "" {
 		return []string{p.Settings.NotifyEmail}, nil
 	}
-	members, err := uc.Users.ListMembers(ctx, p.ID)
+	members, err := users.ListMembers(ctx, p.ID)
 	if err != nil {
 		return nil, err
 	}

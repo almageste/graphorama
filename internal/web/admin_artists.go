@@ -127,7 +127,7 @@ func (s *server) adminArtistForm(w http.ResponseWriter, r *http.Request, a admin
 	msg := ""
 	switch r.URL.Query().Get("error") {
 	case "photos":
-		msg = a.T("This artist is the author of photos: choose another author on their pages first.")
+		msg = a.T("This artist is the author of photos: choose another author on their pages first. An artist whose limited prints were sold stays in the list.")
 	case "default":
 		msg = a.T("This artist is the default author: choose another default artist first.")
 	}

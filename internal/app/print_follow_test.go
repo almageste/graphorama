@@ -61,7 +61,7 @@ func TestPrintNotifications(t *testing.T) {
 		t.Errorf("outage: %v", err)
 	}
 	f.lab.Down = false
-	if res, err := f.print.Refresh(ctx, f.pid, f.order.ID); err != nil || res.Changed {
+	if res, err := f.print.Refresh(ctx, f.pid, f.order.ID, ""); err != nil || res.Changed {
 		t.Errorf("read on request: %+v, %v", res, err)
 	}
 	// Order of another shop on the same account.
@@ -90,7 +90,7 @@ func TestPrintNotificationBeforeReply(t *testing.T) {
 	}
 	payload, sig := f.lab.Notify(job.Ref)
 	now := f.clock.Now()
-	if _, ok, err := f.records.Claim(ctx, f.pid, f.order.ID, "gelato", now, now); err != nil || !ok {
+	if _, ok, err := f.records.Claim(ctx, f.pid, f.order.ID, "", "gelato", now, now); err != nil || !ok {
 		t.Fatal(ok, err)
 	}
 	if _, err := f.print.Notified(ctx, f.pid, payload, sig); !errors.Is(err, app.ErrPrintUnavailable) {
@@ -139,7 +139,7 @@ func TestPrintStoppedAtTheLab(t *testing.T) {
 	ctx := context.Background()
 	f := newPrintFixture(t)
 	f.connect(t, true)
-	if _, err := f.print.Refresh(ctx, f.pid, f.order.ID); !errors.Is(err, app.ErrNoPrintRecord) {
+	if _, err := f.print.Refresh(ctx, f.pid, f.order.ID, ""); !errors.Is(err, app.ErrNoPrintRecord) {
 		t.Errorf("never sent: %v", err)
 	}
 	if _, _, err := f.print.Execute(ctx, f.pid, f.order.ID, base); err != nil {
@@ -149,7 +149,7 @@ func TestPrintStoppedAtTheLab(t *testing.T) {
 	if err := f.lab.Cancel(ctx, rec0(f).Ref); err != nil {
 		t.Fatal(err)
 	}
-	if res, err := f.print.Refresh(ctx, f.pid, f.order.ID); err != nil || res.Problem != "state:cancelled" || f.status(t) != domain.OrderPaid {
+	if res, err := f.print.Refresh(ctx, f.pid, f.order.ID, ""); err != nil || res.Problem != "state:cancelled" || f.status(t) != domain.OrderPaid {
 		t.Errorf("deleted draft: %+v, %v", res, err)
 	}
 	if secret, err := f.manage.WebhookSecret(ctx, f.pid); err != nil || len(secret) < 20 || app.IsSealed(secret) {

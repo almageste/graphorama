@@ -24,6 +24,8 @@ type RecordPayment struct {
 	IDs      IDGenerator
 	Clock    Clock
 	// Editions gives the limited sizes (F-72); nil: every size is free.
+	// Artists gives the author of a limited print (F-74); nil: no artist.
+	Artists  ArtistRepository
 	Editions EditionRepository
 }
 
@@ -81,7 +83,14 @@ func (uc RecordPayment) Execute(ctx context.Context, e PaymentEndpoint, payload 
 				return PaymentResult{}, err
 			}
 			if e != nil {
+				author, err := authorOf(ctx, uc.Artists, photo)
+				if err != nil {
+					return PaymentResult{}, err
+				}
 				item.Edition = &domain.OrderEdition{ID: e.ID, CopyID: domain.CopyID(uc.IDs.NewID()), Size: e.Size}
+				if author != nil {
+					item.Edition.ArtistID = author.ID
+				}
 			}
 		}
 		items = append(items, item)

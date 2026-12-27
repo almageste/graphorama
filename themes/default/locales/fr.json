@@ -833,7 +833,7 @@
   "This artist does not exist or has been deleted.": "Cet artiste n'existe pas ou a été supprimé.",
   "The name of the artist is required (%d characters at most).": "Le nom de l'artiste est obligatoire (%d caractères au plus).",
   "Incomplete address: enter at least the street, the city and the country in two letters (FR, BE…), or leave everything empty.": "Adresse incomplète : indiquez au moins la rue, la ville et le pays en deux lettres (FR, BE…), ou laissez tout vide.",
-  "This artist is the author of photos: choose another author on their pages first.": "Cet artiste est l'auteur de photos : choisissez d'abord un autre auteur sur leurs pages.",
+  "This artist is the author of photos: choose another author on their pages first. An artist whose limited prints were sold stays in the list.": "Cet artiste est l'auteur de photos : choisissez d'abord un autre auteur sur leurs pages. Un artiste dont des tirages limités ont été vendus reste dans la liste.",
   "This artist is the default author: choose another default artist first.": "Cet artiste est l'auteur par défaut : choisissez d'abord un autre artiste par défaut.",
   "The authors of the photos. Their name appears on the page of each photo.": "Les auteurs des photos. Leur nom apparaît sur la page de chaque photo.",
   "Delivery address": "Adresse de réception",
@@ -936,5 +936,12 @@
   "This print changed in the meantime: here is its current state.": "Ce tirage a changé entre-temps : voici son état actuel.",
   "This print is not in the register.": "Ce tirage n'est pas dans le registre.",
   "This print belongs to a buyer: cancel the order first.": "Ce tirage appartient à un acheteur : annulez d'abord la commande.",
-  "Enter the date of the signature, today at the latest.": "Indiquez la date de la signature, aujourd'hui au plus tard."
+  "Enter the date of the signature, today at the latest.": "Indiquez la date de la signature, aujourd'hui au plus tard.",
+  "The parcel went back to the sender. Check the address of the author.": "Le colis est revenu à l'expéditeur. Vérifiez l'adresse de l'auteur.",
+  "The author of this photo has no delivery address, to receive the print and sign it. Add it in Artists, then try again.": "L'auteur de cette photo n'a pas d'adresse de livraison pour recevoir le tirage et le signer. Ajoutez-la dans Artistes, puis réessayez.",
+  "Printing by Gelato, for %s": "Impression par Gelato, pour %s",
+  "Limited print: Gelato sends it to its author, who numbers it, signs it and ships it to the buyer. Then mark the order as shipped.": "Tirage limité : Gelato l'envoie à son auteur, qui le numérote, le signe et l'expédie à l'acheteur. Marquez ensuite la commande comme expédiée.",
+  "Add the address of %s": "Ajouter l'adresse : %s",
+  "The site had no artist when this limited print was sold: order it by hand. Add an artist with their address, and the next ones will be sent to them.": "Le site n'avait aucun artiste quand ce tirage limité a été vendu : commandez-le à la main. Ajoutez un artiste avec son adresse, et les prochains lui seront envoyés.",
+  "Your limited print goes through its author, who numbers and signs it before shipping it to you.": "Votre tirage limité passe par son auteur, qui le numérote et le signe avant de vous l'expédier."
 }

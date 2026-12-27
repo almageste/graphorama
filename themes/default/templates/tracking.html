@@ -7,6 +7,7 @@
 <ol class="tracking">{{range .Steps}}
 <li class="tracking__step{{if .Done}} is-done{{end}}"><span class="tracking__dot" aria-hidden="true"></span><span>{{.Label}}{{with .When}}<br><span class="thanks__meta">{{.}}</span>{{end}}</span></li>{{end}}
 </ol>
+{{if .Signed}}<p class="thanks__meta tracking__signed">{{t "Your limited print goes through its author, who numbers and signs it before shipping it to you."}}</p>{{end}}
 {{with .Shipments}}<div class="tracking__parcels">
 <h2 class="tracking__title">{{if gt (len .) 1}}{{t "Parcels"}}{{else}}{{t "Parcel"}}{{end}}</h2>
 {{range .}}<p>{{.Carrier}} {{if .URL}}<a href="{{.URL}}" rel="noopener noreferrer nofollow" target="_blank">{{.Code}}</a>{{else}}{{.Code}}{{end}}</p>{{end}}

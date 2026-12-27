@@ -82,19 +82,19 @@ func (r OrderRepository) Create(ctx context.Context, o domain.Order) (domain.Ord
 		saved.Items = append([]domain.OrderItem(nil), o.Items...)
 		for i := range saved.Items {
 			it := &saved.Items[i]
-			var edition, number, size any
+			var edition, number, size, artist any
 			if it.Edition != nil {
 				// The number is given in the same transaction: never a paid order that lost its print.
 				e := *it.Edition
 				if _, err := changeEdition(ctx, tx, o.PortfolioID, e.ID, func(r *domain.EditionRegister) error { return e.Take(r, o) }); err != nil {
 					return err
 				}
-				it.Edition, edition, number, size = &e, e.ID, nullIfZero(e.Number), e.Size
+				it.Edition, edition, number, size, artist = &e, e.ID, nullIfZero(e.Number), e.Size, nullIfZero(e.ArtistID)
 			}
 			if _, err := tx.Exec(ctx, `INSERT INTO order_items (portfolio_id, order_id, position, photo_id, product_id, quantity,
-				unit_amount_cents, photo_title, product_label, edition_id, edition_number, edition_size)
-				VALUES ($1, $2, $3, $4, $5, $6, $7, $8, $9, $10, $11, $12)`,
-				o.PortfolioID, o.ID, i, it.PhotoID, it.ProductID, it.Quantity, it.UnitAmountCents, it.PhotoTitle, it.ProductLabel, edition, number, size); err != nil {
+				unit_amount_cents, photo_title, product_label, edition_id, edition_number, edition_size, artist_id)
+				VALUES ($1, $2, $3, $4, $5, $6, $7, $8, $9, $10, $11, $12, $13)`,
+				o.PortfolioID, o.ID, i, it.PhotoID, it.ProductID, it.Quantity, it.UnitAmountCents, it.PhotoTitle, it.ProductLabel, edition, number, size, artist); err != nil {
 				return err
 			}
 		}
@@ -120,7 +120,7 @@ func (r OrderRepository) withItems(ctx context.Context, pid domain.PortfolioID, 
 		ids[i], index[o.ID] = string(o.ID), i
 	}
 	rows, err := r.Pool.Query(ctx, `SELECT order_id, photo_id, product_id, quantity, unit_amount_cents, photo_title, product_label,
-		coalesce(edition_id::text, ''), coalesce(edition_number, 0), coalesce(edition_size, 0)
+		coalesce(edition_id::text, ''), coalesce(edition_number, 0), coalesce(edition_size, 0), coalesce(artist_id::text, '')
 		FROM order_items WHERE portfolio_id = $1 AND order_id = ANY($2::uuid[]) ORDER BY order_id, position`, pid, ids)
 	if err != nil {
 		return nil, err
@@ -131,7 +131,7 @@ func (r OrderRepository) withItems(ctx context.Context, pid domain.PortfolioID, 
 		var it domain.OrderItem
 		var e domain.OrderEdition
 		if err := rows.Scan(&id, &it.PhotoID, &it.ProductID, &it.Quantity, &it.UnitAmountCents, &it.PhotoTitle, &it.ProductLabel,
-			&e.ID, &e.Number, &e.Size); err != nil {
+			&e.ID, &e.Number, &e.Size, &e.ArtistID); err != nil {
 			return nil, err
 		}
 		if e.ID != "" {

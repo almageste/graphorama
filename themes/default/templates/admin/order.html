@@ -46,20 +46,21 @@
 <li class="admin-steps__item{{if .Done}} is-done{{end}}"><span class="admin-steps__dot" aria-hidden="true"></span><span><span class="admin-steps__label">{{.Label}}</span><br><span class="admin-muted">{{if .Done}}{{.When}}{{else}}{{t "Upcoming"}}{{end}}</span></span></li>{{end}}
 </ol>
 {{with .Body.TrackingURL}}<p><a class="admin-link" href="{{.}}" target="_blank" rel="noopener">{{t "See the page of the buyer"}}</a></p>{{end}}
-{{with .Body.Print}}<div class="admin-order__block">
-<h2 class="admin-label">{{t "Printing by Gelato"}}</h2>
+{{range .Body.Prints}}<div class="admin-order__block">
+<h2 class="admin-label">{{if .Artist}}{{t "Printing by Gelato, for %s" .Artist}}{{else}}{{t "Printing by Gelato"}}{{end}}</h2>
+{{if .Artist}}<p class="admin-muted">{{t "Limited print: Gelato sends it to its author, who numbers it, signs it and ships it to the buyer. Then mark the order as shipped."}}</p>{{end}}
 <p><span class="chip chip--{{.Chip}}">{{.State}}</span>{{with .Ref}} <span class="admin-muted">{{.}}</span>{{end}}</p>
-{{if .Partial}}<p class="admin-muted">{{t "Some items of this order are to be printed by hand."}}</p>{{end}}
 {{with .Problem}}<p class="admin-error" role="alert">{{.}}</p>{{end}}
+{{if and .Artist .NoAddress .CanSend}}<p><a class="admin-link" href="{{base}}/admin/artists/{{.ArtistID}}">{{t "Add the address of %s" .Artist}}</a></p>{{end}}
 {{range .Shipments}}<p class="admin-muted">{{.Carrier}} {{if .URL}}<a class="admin-link" href="{{.URL}}" rel="noopener noreferrer" target="_blank">{{.Code}}</a>{{else}}{{.Code}}{{end}}</p>{{end}}
 {{if .CanRefresh}}<form method="post" action="{{base}}/admin/orders/{{$.Body.ID}}/print">
-<input type="hidden" name="csrf" value="{{$.CSRF}}"><input type="hidden" name="do" value="refresh">
+<input type="hidden" name="csrf" value="{{$.CSRF}}"><input type="hidden" name="do" value="refresh"><input type="hidden" name="artist" value="{{.ArtistID}}">
 <button class="btn btn--secondary admin-order__action" type="submit">{{t "Read the state at Gelato"}}</button>
 </form>{{end}}
 {{if .TestPayment}}<p class="admin-muted"><strong>{{t "Test payment"}}</strong> · {{t "nobody paid for real, but a confirmed print is billed by Gelato."}}</p>{{end}}
 {{if .CanConfirm}}<p class="admin-muted">{{t "Gelato prepared a draft: nothing is printed nor billed until you confirm it."}}</p>
 <form method="post" action="{{base}}/admin/orders/{{$.Body.ID}}/print">
-<input type="hidden" name="csrf" value="{{$.CSRF}}"><input type="hidden" name="do" value="confirm">
+<input type="hidden" name="csrf" value="{{$.CSRF}}"><input type="hidden" name="do" value="confirm"><input type="hidden" name="artist" value="{{.ArtistID}}">
 <button class="btn admin-order__action" type="submit">{{t "Print the order"}}</button>
 </form>{{end}}
 {{if .CanSend}}<form class="admin-form" method="post" action="{{base}}/admin/orders/{{$.Body.ID}}/print">
@@ -74,6 +75,8 @@
 <button class="btn admin-order__action" type="submit">{{if .Problem}}{{t "Try again"}}{{else}}{{t "Send to Gelato"}}{{end}}</button>
 </form>{{end}}
 </div>{{end}}
+{{if .Body.PrintByHand}}<p class="admin-muted">{{t "Some items of this order are to be printed by hand."}}</p>{{end}}
+{{if .Body.PrintNoAuthor}}<p class="admin-muted">{{t "The site had no artist when this limited print was sold: order it by hand. Add an artist with their address, and the next ones will be sent to them."}}</p>{{end}}
 {{range .Body.Actions}}<form method="post" action="{{base}}/admin/orders/{{$.Body.ID}}/status">
 <input type="hidden" name="csrf" value="{{$.CSRF}}"><input type="hidden" name="from" value="{{$.Body.Status}}"><input type="hidden" name="to" value="{{.To}}">
 <button class="btn{{if .Danger}} btn--secondary btn--danger-text{{end}} admin-order__action" type="submit">{{.Label}}</button>

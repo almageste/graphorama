@@ -67,7 +67,7 @@ func TestTrackingPage(t *testing.T) {
 		}
 	}
 
-	rec, _, err := records.Claim(ctx, "p1", "o1", "gelato", at, at)
+	rec, _, err := records.Claim(ctx, "p1", "o1", "", "gelato", at, at)
 	if err != nil {
 		t.Fatal(err)
 	}

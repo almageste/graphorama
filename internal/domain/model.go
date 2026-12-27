@@ -157,6 +157,9 @@ type OrderEdition struct {
 	ID EditionID
 	// CopyID identifies the line of the register, given when the order is recorded.
 	CopyID CopyID
+	// ArtistID is the author of the photo at the time of the sale, who signs the print (F-74); empty if
+	// the portfolio had no artist.
+	ArtistID ArtistID
 	// Number and Size read “number 3 of 30”, as sold. Number 0: the edition was sold out when the
 	// payment was confirmed, the item is to be refunded.
 	Number, Size int
