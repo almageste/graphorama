@@ -3,6 +3,7 @@ package memory
 import (
 	"cmp"
 	"context"
+	"crypto/rand"
 	"fmt"
 	"slices"
 	"time"
@@ -36,14 +37,14 @@ func (r *OrderRepository) Create(_ context.Context, o domain.Order) (domain.Orde
 	o.Items = slices.Clone(o.Items)
 	n := 0
 	for _, x := range r.d.orders {
-		if x.PaymentProvider == o.PaymentProvider && x.PaymentRef == o.PaymentRef {
+		if x.PortfolioID == o.PortfolioID && x.PaymentProvider == o.PaymentProvider && x.PaymentRef == o.PaymentRef {
 			return o, fmt.Errorf("%s %s: %w", o.PaymentProvider, o.PaymentRef, app.ErrDuplicateOrder)
 		}
 		if x.PortfolioID == o.PortfolioID {
 			n = max(n, x.Number)
 		}
 	}
-	o.Number = n + 1
+	o.Number, o.TrackingToken = n+1, rand.Text()
 	r.d.orders = append(r.d.orders, o)
 	return o, nil
 }
@@ -79,6 +80,17 @@ func (r *OrderRepository) FindByPayment(_ context.Context, pid domain.PortfolioI
 	defer r.d.mu.Unlock()
 	for _, o := range r.d.orders {
 		if o.PortfolioID == pid && o.PaymentProvider == provider && o.PaymentRef == ref {
+			return o, nil
+		}
+	}
+	return domain.Order{}, app.ErrOrderNotFound
+}
+
+func (r *OrderRepository) FindByTracking(_ context.Context, pid domain.PortfolioID, token string) (domain.Order, error) {
+	r.d.mu.Lock()
+	defer r.d.mu.Unlock()
+	for _, o := range r.d.orders {
+		if o.PortfolioID == pid && token != "" && o.TrackingToken == token {
 			return o, nil
 		}
 	}
@@ -143,6 +155,21 @@ func (r *OrderRepository) ReleaseNotification(_ context.Context, pid domain.Port
 	for _, o := range r.d.orders {
 		if o.PortfolioID == pid && o.ID == id {
 			delete(r.d.notifyClaims, string(id)+"/"+string(to))
+			return nil
+		}
+	}
+	return app.ErrOrderNotFound
+}
+
+func (r *OrderRepository) UpdateShipping(_ context.Context, pid domain.PortfolioID, id domain.OrderID, a domain.Address) error {
+	r.d.mu.Lock()
+	defer r.d.mu.Unlock()
+	for i, x := range r.d.orders {
+		if x.PortfolioID == pid && x.ID == id {
+			if x.Status != domain.OrderPaid {
+				return app.ErrOrderChanged
+			}
+			r.d.orders[i].Shipping = a
 			return nil
 		}
 	}

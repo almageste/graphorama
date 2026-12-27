@@ -31,7 +31,7 @@
 {{with .Body.Emails}}<div class="admin-order__block">
 <h2 class="admin-label">{{t "Emails"}}</h2>
 <ul class="admin-order__emails">{{range .}}
-<li><span class="chip chip--{{if .Sent}}published{{else}}pending{{end}}">{{if .Sent}}{{t "Sent"}}{{else}}{{t "To send"}}{{end}}</span> {{.Label}}<br><span class="admin-muted">{{.When}}</span></li>{{end}}
+<li><span class="chip chip--{{if .Sent}}published{{else if .Skipped}}hidden{{else}}pending{{end}}">{{if .Sent}}{{t "Sent"}}{{else if .Skipped}}{{t "Not needed"}}{{else}}{{t "To send"}}{{end}}</span> {{.Label}}<br><span class="admin-muted">{{.When}}</span></li>{{end}}
 </ul>
 {{if $.Body.CanResend}}<form method="post" action="{{base}}/admin/orders/{{$.Body.ID}}/emails">
 <input type="hidden" name="csrf" value="{{$.CSRF}}">
@@ -44,6 +44,35 @@
 <ol class="admin-steps">{{range .Body.Steps}}
 <li class="admin-steps__item{{if .Done}} is-done{{end}}"><span class="admin-steps__dot" aria-hidden="true"></span><span><span class="admin-steps__label">{{.Label}}</span><br><span class="admin-muted">{{if .Done}}{{.When}}{{else}}{{t "Upcoming"}}{{end}}</span></span></li>{{end}}
 </ol>
+{{with .Body.TrackingURL}}<p><a class="admin-link" href="{{.}}" target="_blank" rel="noopener">{{t "See the page of the buyer"}}</a></p>{{end}}
+{{with .Body.Print}}<div class="admin-order__block">
+<h2 class="admin-label">{{t "Printing by Gelato"}}</h2>
+<p><span class="chip chip--{{.Chip}}">{{.State}}</span>{{with .Ref}} <span class="admin-muted">{{.}}</span>{{end}}</p>
+{{if .Partial}}<p class="admin-muted">{{t "Some items of this order are to be printed by hand."}}</p>{{end}}
+{{with .Problem}}<p class="admin-error" role="alert">{{.}}</p>{{end}}
+{{range .Shipments}}<p class="admin-muted">{{.Carrier}} {{if .URL}}<a class="admin-link" href="{{.URL}}" rel="noopener noreferrer" target="_blank">{{.Code}}</a>{{else}}{{.Code}}{{end}}</p>{{end}}
+{{if .CanRefresh}}<form method="post" action="{{base}}/admin/orders/{{$.Body.ID}}/print">
+<input type="hidden" name="csrf" value="{{$.CSRF}}"><input type="hidden" name="do" value="refresh">
+<button class="btn btn--secondary admin-order__action" type="submit">{{t "Read the state at Gelato"}}</button>
+</form>{{end}}
+{{if .TestPayment}}<p class="admin-muted"><strong>{{t "Test payment"}}</strong> · {{t "nobody paid for real, but a confirmed print is billed by Gelato."}}</p>{{end}}
+{{if .CanConfirm}}<p class="admin-muted">{{t "Gelato prepared a draft: nothing is printed nor billed until you confirm it."}}</p>
+<form method="post" action="{{base}}/admin/orders/{{$.Body.ID}}/print">
+<input type="hidden" name="csrf" value="{{$.CSRF}}"><input type="hidden" name="do" value="confirm">
+<button class="btn admin-order__action" type="submit">{{t "Print the order"}}</button>
+</form>{{end}}
+{{if .CanSend}}<form class="admin-form" method="post" action="{{base}}/admin/orders/{{$.Body.ID}}/print">
+<input type="hidden" name="csrf" value="{{$.CSRF}}"><input type="hidden" name="do" value="send">
+{{with .Address}}<input type="hidden" name="address" value="1">
+<label for="ship-name">{{t "Name"}}</label><input id="ship-name" name="name" value="{{.Name}}" maxlength="200" required>
+<label for="ship-line1">{{t "Address"}}</label><input id="ship-line1" name="line1" value="{{.Line1}}" maxlength="200" required>
+<label for="ship-line2">{{t "Address, second line"}}</label><input id="ship-line2" name="line2" value="{{.Line2}}" maxlength="200">
+<label for="ship-postal">{{t "Postcode"}}</label><input id="ship-postal" name="postal_code" value="{{.PostalCode}}" maxlength="200">
+<label for="ship-city">{{t "City"}}</label><input id="ship-city" name="city" value="{{.City}}" maxlength="200" required>
+<label for="ship-country">{{t "Country (two letters)"}}</label><input id="ship-country" name="country" value="{{.Country}}" maxlength="2" required>{{end}}
+<button class="btn admin-order__action" type="submit">{{if .Problem}}{{t "Try again"}}{{else}}{{t "Send to Gelato"}}{{end}}</button>
+</form>{{end}}
+</div>{{end}}
 {{range .Body.Actions}}<form method="post" action="{{base}}/admin/orders/{{$.Body.ID}}/status">
 <input type="hidden" name="csrf" value="{{$.CSRF}}"><input type="hidden" name="from" value="{{$.Body.Status}}"><input type="hidden" name="to" value="{{.To}}">
 <button class="btn{{if .Danger}} btn--secondary btn--danger-text{{end}} admin-order__action" type="submit">{{.Label}}</button>

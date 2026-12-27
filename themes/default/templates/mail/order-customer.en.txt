@@ -17,6 +17,9 @@ Delivery to
 {{end}}
 {{if gt (len .Items) 1}}The prints are made{{else}}The print is made{{end}} from the original file and ordered from the lab within a few
 days.
+
+Follow your order (printing, shipping, tracking number):
+{{.TrackingURL}}
 {{if .CanReply}}
 Any question? Just reply to this email.
 {{end}}

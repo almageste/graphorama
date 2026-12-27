@@ -34,7 +34,7 @@ de nouveau `latest`.
 La **base de données** (textes, comptes, commandes, apparence) est enregistrée chaque nuit dans
 `/opt/graphorama/backups`, et gardée 14 jours. Les **photos** ne sont pas dans cette copie de nuit,
 ni la clé `SECRETS_KEY` de `/opt/graphorama/settings.env`, qui chiffre dans la base les secrets des
-applications d'authentification. Une sauvegarde complète contient les deux.
+applications d'authentification et les clés Stripe. Une sauvegarde complète contient les deux.
 
 Une **sauvegarde complète**, avec les photos, tient en une commande :
 
@@ -93,8 +93,9 @@ sudo graphorama-server restart
 
 :::caution
 Ne changez pas et ne supprimez pas la ligne `SECRETS_KEY` : les codes des applications d'authentification ne
-marcheraient plus. Si elle est perdue, `sudo graphorama-server user reset` suivi de votre adresse e-mail
-rouvre votre compte.
+marcheraient plus et les commandes seraient suspendues. Si elle est perdue, `sudo graphorama-server user reset`
+suivi de votre adresse e-mail rouvre votre compte ; saisissez ensuite à nouveau votre clé Stripe dans la page
+*Paiement*.
 :::
 
 ## Toutes les commandes

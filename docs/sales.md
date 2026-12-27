@@ -6,7 +6,7 @@ Graphorama sells prints (or objects), paid by card with **Stripe Checkout**. The
 format and a quantity on the photo page, orders right away or fills a cart, pays on the Stripe
 page, and the order appears in the administration. You then pass it on to the lab.
 
-Sales are optional: without a Stripe configuration, the photo page shows the formats and their
+Sales are optional: without a Stripe account, the photo page shows the formats and their
 prices, with a link to the Contact page.
 
 ## What the buyer sees
@@ -30,40 +30,64 @@ The price always comes from the catalog, never from the form: changing the page 
 does not change the amount. A format below €0.50 (minimum of a card payment) stays displayed,
 without online purchase.
 
-## Configure Stripe
+## Connect your Stripe account
+
+Each site is paid on its own Stripe account, connected in its administration.
 
 1. Create an account on [stripe.com](https://stripe.com). **Test mode** works right away, without
    activating the account or giving bank details.
-2. In *Developers > API keys*, copy the secret test key (`sk_test_…`). To limit its rights, create
-   a restricted key instead (`rk_test_…`) with only the "Checkout Sessions: write" permission.
-3. Set the environment variables of the server:
+2. In Stripe, open *Developers > API keys* and create a **restricted key**. Allow *write* for
+   **Checkout Sessions** and for **Webhook Endpoints**, and nothing else.
+3. In the administration, open *Payment*, paste the key and type your password.
 
-   ```
-   STRIPE_SECRET_KEY=sk_test_…
-   STRIPE_WEBHOOK_SECRET=whsec_…    # next step
-   STRIPE_SHIPPING_COUNTRIES=FR     # delivery countries, separated by commas
-   ```
+That is all: Graphorama checks the key and creates the webhook, the address that Stripe calls once
+a payment is collected. The Order button appears on the photos that have a format for sale. Start
+with a test key (`rk_test_…`) and pay with the card `4242 4242 4242 4242`; then enter a live key
+(`rk_live_…`) to sell for real. A live key is only accepted if the site is on https.
 
-4. In *Developers > Webhooks*, add a destination:
-   - URL: `https://<your site>/webhooks/stripe`;
-   - events: `checkout.session.completed` and `checkout.session.async_payment_succeeded`.
+The key is encrypted with `SECRETS_KEY`, a setting of the server that the
+[installation with one command](install.md) already contains, and it is never shown again: the
+page only gives its last four characters. Without `SECRETS_KEY`, no account can be connected.
 
-   Stripe then shows the signing secret `whsec_…`: this is `STRIPE_WEBHOOK_SECRET`. For a server
-   on your computer, `stripe listen --forward-to localhost:3000/webhooks/stripe` (Stripe CLI)
-   gives a temporary secret.
+- **Renew the key**: enter the new one in the same page. If it belongs to the same Stripe account,
+  the webhook does not change.
+- **Change the account, or disconnect it**: the previous key is erased. A payment already open
+  still gives its order, for a week. After that, you can delete the webhook named "Graphorama" in
+  *Developers > Webhooks* of the previous account.
 
-The server refuses to start if the configuration is incomplete, and refuses a live key
-(`sk_live_…`) if the site is not on https. On startup, the log shows `payment="stripe (test mode)"`.
+Delivery is limited to France by default: `STRIPE_SHIPPING_COUNTRIES=FR,BE,CH` changes it, for all
+the sites of the server.
+
+### On the server instead
+
+The person who runs the server can also set an account with environment variables. It only serves
+the **first site** of the server, as long as this site has no account of its own.
+
+```
+STRIPE_SECRET_KEY=rk_test_…
+STRIPE_WEBHOOK_SECRET=whsec_…
+```
+
+Create the webhook by hand in *Developers > Webhooks*, with the URL
+`https://<your site>/webhooks/stripe` and the events `checkout.session.completed` and
+`checkout.session.async_payment_succeeded`: Stripe then shows its secret `whsec_…`. For a server on
+your computer, `stripe listen --forward-to localhost:3000/webhooks/stripe` (Stripe CLI) gives a
+temporary one.
+
+The server refuses to start if this configuration is incomplete, and refuses a live key if the site
+is not on https. On startup, the log shows `payment="stripe (test mode)"`.
+
+### The price paid
 
 The buyer always pays the price shown on the gallery, in euros: each payment session turns off the
 automatic currency conversion of Stripe (Adaptive Pricing), even if it is enabled in the
-dashboard. Delivery is limited to France by default.
+dashboard.
 
 ## The order
 
 When the payment is collected, Stripe calls the webhook. Graphorama:
 
-- checks the signature (HMAC-SHA256 with `STRIPE_WEBHOOK_SECRET`) and refuses a notification older
+- checks the signature (HMAC-SHA256 with the secret of the webhook) and refuses a notification older
   than 5 minutes, which prevents an old notification from being replayed;
 - creates the order with the "paid" status, with the amount actually paid, the delivery address
   and the email address of the buyer; it appears in *Admin > Orders*;
@@ -99,6 +123,78 @@ Each connection (IP address, or /64 block in IPv6) can open 20 payments per 10-m
 beyond that, the photo page (or the cart) asks to try again later. This prevents a script from
 filling the Stripe dashboard or exhausting its call limit.
 
+## The page of the buyer
+
+Each order has a page of its own, whose link is in the confirmation email and on the "Thank you" page.
+It shows the progress (paid, at the lab, shipped, delivered), the items, and the tracking number when the
+order is printed [with Gelato](#print-automatically-with-gelato). For an order printed by hand, it follows
+the status you choose in the administration.
+
+Whoever has the link can read the page. It therefore shows no name, no address, no amount and no file, and search
+engines do not index it. The link cannot be guessed. The page of an order in the administration also
+links to it, so that you can send it again.
+
+## Print automatically with Gelato
+
+[Gelato](https://www.gelato.com) prints and ships an order for you, close to the buyer. It is optional:
+without it, you send each order to your lab yourself.
+
+1. In your Gelato account, add a payment method, then create an API key in the *Developer* section.
+2. In the administration, open *Printing*, paste the key and type your password. Like the Stripe key, it is
+   encrypted with `SECRETS_KEY` and never shown again.
+3. In *Products*, set the printing of a product to *Gelato* and type its lab reference: the product UID
+   of the Gelato catalog. Graphorama checks that Gelato knows it.
+
+You choose what happens when an order is paid:
+
+- **draft** (at first): the order waits at Gelato. Nothing is printed nor billed until you click
+  "Print the order" on its page in the administration;
+- **print as soon as an order is paid**: nothing left to do. The email to the photographer is then only
+  sent if a notification address is set.
+
+An order paid in the test mode of Stripe always stays a draft, whatever this setting: a test card costs nothing to
+the visitor, whereas Gelato would bill you for a real print.
+
+Gelato bills you for each print; the buyer pays you the price of your catalog. Mind the difference: it
+is not checked.
+
+Gelato receives the name, the address and the email of the buyer, and a private link to the print file,
+valid for 15 minutes. The buyer never receives this file.
+
+If an order cannot be sent, you receive an email and its page says why: no print file, unknown lab
+reference, refused key, or an address that is too long for the labels of Gelato (25 characters for the
+first name and for the last name, 35 for each line, 30 for the city). Nothing is cut: correct it there and
+click "Try again". An order whose reply was lost is looked for at Gelato before it is sent again, so that it is
+never printed twice.
+
+An order cancelled in the administration is cancelled at Gelato too, as long as it is not printed. When
+some items are not printed by Gelato, the order stays in those to process: print the draft first, then send the
+others to your lab and mark the order as sent.
+
+If you connect another Gelato account, the orders already sent stay in the previous one: follow and cancel
+them there. Graphorama tells you when an order cancelled here may still be printed.
+
+### Follow the orders
+
+For the states and the tracking number to come back by themselves, tell Gelato where to report them. In the
+*Developer* section of your Gelato account, create a webhook with what the *Printing* page gives you:
+
+- its address, `https://<your site>/webhooks/gelato/<identifier>`, with the HTTP POST method;
+- the events *order status updated* and *order item tracking code updated*;
+- the authorization type HMAC-SHA256, with the header `X-Gelato-Signature` and the secret shown after your
+  password.
+
+The order then moves to "sent to the lab" and "shipped" on its own, and its page shows the parcel. You
+receive an email when Gelato needs you: order on hold, failed, cancelled or returned. Without a
+webhook, the "Read the state at Gelato" button on the page of an order does the same on request.
+
+If you disconnect Gelato and connect it again, the secret changes: copy the new one into the webhook.
+
+An order that failed or was cancelled at Gelato is not sent again by Graphorama: have it printed again
+there or by hand. A refund is made in Stripe.
+
+The print file must fit the proportions of the product: Graphorama does not check it.
+
 ## Emails
 
 Once the order is recorded, two emails are sent, in the language of the portfolio:
@@ -106,7 +202,7 @@ Once the order is recorded, two emails are sent, in the language of the portfoli
 - to the photographer: photo, format, quantity, amount paid, buyer and delivery address, with a
   link to the order in the admin. "Reply" writes to the buyer. It goes to the notification address
   of the settings, otherwise to the accounts of the portfolio;
-- to the buyer: the summary of their order. "Reply" writes to the photographer if a notification
+- to the buyer: the summary of their order, with the link to follow it. "Reply" writes to the photographer if a notification
   address is set in the settings; otherwise the email does not invite a reply (the address of an
   account is used to sign in to the admin and is never shown).
 
@@ -150,7 +246,16 @@ STRIPE_SECRET_KEY=sk_test_fake STRIPE_WEBHOOK_SECRET=whsec_fake \
 ```
 
 The fake Stripe also accepts `POST /c/pay/<session>/resend`, which sends the notification of a
-paid session again, like the "Resend" button of the Stripe dashboard.
+paid session again, like the "Resend" button of the Stripe dashboard. Its payments are test payments; the
+`-live` option presents them as real ones, to try printing without confirmation.
+
+Its test keys `sk_test_alpha` and `sk_test_beta` belong to two other accounts: connect them in the
+*Payment* page of two sites (with `SECRETS_KEY` set) to try separate accounts. The payment page names
+the account that is paid.
+
+To try automatic printing, start the fake Gelato (`go run ./tools/fake-gelato`), set
+`GELATO_API_URL=http://localhost:12112` on the server and connect the key `fake-gelato-key` in *Printing*. The
+orders show up on http://localhost:12112, where you can also copy the webhook and move them forward.
 
 To see the emails locally, start Mailpit (`docker run -p 1025:1025 -p 8025:8025 axllent/mailpit`)
 and add `SMTP_HOST=localhost SMTP_PORT=1025 SMTP_TLS=none MAIL_FROM=gallery@example.com`: the

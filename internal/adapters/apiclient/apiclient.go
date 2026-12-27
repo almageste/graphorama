@@ -127,7 +127,13 @@ func (c *Client) do(ctx context.Context, method, path string, in, out any) error
 			if strings.HasPrefix(path, "/api/photos/") {
 				return fmt.Errorf("%w: %s", app.ErrPhotoNotFound, strings.TrimPrefix(path, "/api/photos/"))
 			}
+			if path == backupPath {
+				return app.ErrNoBackup
+			}
 		case http.StatusConflict:
+			if path == backupPath {
+				return app.ErrBackupRecent
+			}
 			if len(e.Changes) > 0 {
 				return &app.OverwriteError{Photo: e.Photo, Revision: e.Revision, Changes: e.Changes}
 			}
@@ -405,4 +411,30 @@ func (c *Client) FetchImage(ctx context.Context, raw string) ([]byte, error) {
 		return nil, fmt.Errorf("image %s: %d", u.Path, resp.StatusCode)
 	}
 	return io.ReadAll(io.LimitReader(resp.Body, 50<<20))
+}
+
+const backupPath = "/api/backup"
+
+func (c *Client) StartBackup(ctx context.Context) (app.BackupStatus, error) {
+	return c.backup(ctx, http.MethodPost)
+}
+
+func (c *Client) BackupStatus(ctx context.Context) (app.BackupStatus, error) {
+	return c.backup(ctx, http.MethodGet)
+}
+
+func (c *Client) backup(ctx context.Context, method string) (app.BackupStatus, error) {
+	var out struct {
+		State       app.BackupState `json:"state"`
+		At          time.Time       `json:"at"`
+		LastSuccess *time.Time      `json:"last_success"`
+	}
+	if err := c.do(ctx, method, backupPath, nil, &out); err != nil {
+		return app.BackupStatus{}, err
+	}
+	st := app.BackupStatus{State: out.State, At: out.At}
+	if out.LastSuccess != nil {
+		st.LastSuccess = *out.LastSuccess
+	}
+	return st, nil
 }

@@ -43,8 +43,14 @@ type Admin struct {
 	Orders *app.ManageOrders
 	// Settings: portfolio settings (F-34); nil: section missing.
 	Settings *app.ManageSettings
+	// Backups: copies of the server outside it, in the settings (F-69); nil: missing.
+	Backups *app.Backups
 	// Appearance: appearance editor (F-65 to F-67); nil: section missing.
 	Appearance *app.EditAppearance
+	// Payment: payment account of the portfolio (F-47); nil: section missing.
+	Payment *AdminPayment
+	// Printing: account of the print provider (F-43); nil: section missing.
+	Printing *AdminPrinting
 	// Tokens: API tokens of the CLI (S-04); nil: section missing.
 	Tokens *app.APITokens
 	// Suggestions: review queue of the tags suggested by AI (F-36, F-37); nil: missing.
@@ -71,11 +77,14 @@ func adminPages(tr *translator) map[string]any {
 		"product":       productForm(tr, domain.Product{}, ""),
 		"orders":        AdminOrdersView{Orders: []AdminOrderRow{{Thumb: "x"}}, Filters: []StatusFilter{{}}},
 		"order": AdminOrderView{Shipping: []string{"x"}, Steps: []OrderStep{{Done: true}, {}}, Actions: []OrderAction{{}, {Danger: true}},
+			Print: &OrderPrint{Problem: "x", CanSend: true, CanConfirm: true, Address: &AddressForm{}, Shipments: []ShipmentView{{URL: "x"}, {}}},
 			Items: []AdminOrderItem{{Thumb: "x", PhotoID: "p", HasPrintFile: true}, {}}},
-		"settings": SettingsView{Positions: []Option{{}}},
+		"settings": SettingsView{Positions: []Option{{}}, Backup: &BackupView{Last: "x", State: "x", Failed: true, CanStart: true}},
 		"appearance": AppearanceView{Themes: []Option{{}, {}}, Styles: []SetCard{{}}, Pairs: []SetCard{{}}, Gallery: []Option{{}}, Photo: []Option{{}},
 			Colors: []ColorField{{Swatches: []SwatchView{{}}}}, Fonts: []FontField{{Options: []Option{{}}, Variants: []VariantField{{}}}},
 			Removed: []string{"x"}, Changed: true, HasPrevious: true, Confirm: true, JustPublished: true, JustRolledBack: true, PreviewSeries: true, PreviewPhoto: true},
+		"payment":     PaymentView{Connected: true, TestMode: true},
+		"printing":    PrintingView{Connected: true, Draft: true},
 		"tokens":      TokensView{Tokens: []TokenRow{{Usable: true}, {}}, Validities: []Option{{}}, NewSecret: "gra_x"},
 		"suggestions": AdminSuggestionsView{Groups: []*AdminSuggestionGroup{sampleSuggestions()}, Stats: []SuggestionStatRow{{}}, Vocabulary: []string{"v"}},
 	}
@@ -135,6 +144,8 @@ func (s *server) menu(tr *translator, nav string, pending, toProcess int) []Menu
 	}
 	add("settings", tr.T("Settings"), "/admin/settings", s.opts.Admin.Settings != nil)
 	add("appearance", tr.T("Appearance"), "/admin/appearance", s.opts.Admin.Appearance != nil)
+	add("payment", tr.T("Payment"), "/admin/payment", s.opts.Admin.Payment != nil)
+	add("printing", tr.T("Printing"), "/admin/printing", s.opts.Admin.Printing != nil)
 	add("tokens", tr.T("Tokens"), "/admin/tokens", s.opts.Admin.Tokens != nil)
 	if len(items) == 0 {
 		add("home", tr.T("Home"), "/admin", true)
@@ -211,6 +222,8 @@ func (s *server) registerAdmin(mux *http.ServeMux) {
 	s.registerAdminOrders(admin)
 	s.registerAdminSettings(admin)
 	s.registerAdminAppearance(admin)
+	s.registerAdminPayment(admin)
+	s.registerAdminPrinting(admin)
 	admin.HandleFunc("/admin/", s.withAdmin(func(w http.ResponseWriter, r *http.Request, a adminRequest) {
 		s.adminMessage(w, r, http.StatusNotFound, a, "Page not found", "This administration page does not exist.")
 	}))

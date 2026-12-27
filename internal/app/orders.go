@@ -53,6 +53,8 @@ type ManageOrders struct {
 	Products   ProductRepository
 	PrintFiles PrivateFileStore
 	Clock      Clock
+	// Printing stops the automatic printing of a cancelled order; nil: every order is printed by hand.
+	Printing *PrintOrder
 }
 
 func (uc ManageOrders) List(ctx context.Context, pid domain.PortfolioID) ([]OrderView, error) {
@@ -98,6 +100,8 @@ func (uc ManageOrders) ToProcess(ctx context.Context, pid domain.PortfolioID) (i
 
 // Move takes the order to its next status (sent to the lab, shipped) or cancels it. from is the
 // status the admin had on screen: if the order has changed in the meantime, ErrOrderChanged.
+// ErrPrintDraftWaiting: a draft must be printed or cancelled first. ErrPrintNotStopped is a
+// warning: the order is cancelled here, but the print provider may still print it.
 func (uc ManageOrders) Move(ctx context.Context, pid domain.PortfolioID, id domain.OrderID, from, to domain.OrderStatus) (domain.Order, error) {
 	o, err := uc.Orders.FindByID(ctx, pid, id)
 	if err != nil {
@@ -110,7 +114,26 @@ func (uc ManageOrders) Move(ctx context.Context, pid domain.PortfolioID, id doma
 	if err != nil {
 		return o, err
 	}
-	return moved, uc.Orders.UpdateStatus(ctx, moved, from)
+	// Stopped at the print provider first: if it is too late or impossible, the order stays as it is.
+	var notStopped error
+	if uc.Printing != nil {
+		switch to {
+		case domain.OrderCancelled:
+			if err := uc.Printing.Cancel(ctx, pid, id); errors.Is(err, ErrPrintNotStopped) {
+				notStopped = err
+			} else if err != nil {
+				return o, err
+			}
+		case domain.OrderSentToLab:
+			if err := uc.Printing.DraftWaiting(ctx, pid, id); err != nil {
+				return o, err
+			}
+		}
+	}
+	if err := uc.Orders.UpdateStatus(ctx, moved, from); err != nil {
+		return moved, err
+	}
+	return moved, notStopped
 }
 
 // PrintFileURL creates, at click time, a signed link of MaxSignedURLTTL to the print file of item

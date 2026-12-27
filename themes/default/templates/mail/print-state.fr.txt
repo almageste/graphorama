@@ -1,0 +1,12 @@
+{{define "subject"}}La commande {{.Reference}} a besoin de vous{{end}}
+{{define "body"}}Bonjour,
+
+La commande {{.Reference}} de {{.PortfolioName}} n'avance plus au laboratoire :
+{{.Reason}}
+
+La commande dans l'administration :
+{{.OrderURL}}
+
+-- 
+Graphorama, pour {{.PortfolioName}}
+{{end}}

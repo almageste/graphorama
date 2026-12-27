@@ -93,7 +93,7 @@ func (p *PaymentProvider) ParseWebhook(payload []byte, signature string) (app.Pa
 		return app.Payment{}, false, nil
 	}
 	r := ev.Request
-	pay := app.Payment{Provider: p.Name(), Ref: ev.Ref, Portfolio: r.Portfolio, Currency: r.Currency,
+	pay := app.Payment{Provider: p.Name(), Ref: ev.Ref, Test: true, Portfolio: r.Portfolio, Currency: r.Currency,
 		CustomerName: ev.Name, CustomerEmail: ev.Email, Shipping: ev.Address}
 	for _, it := range r.Items {
 		pay.Items = append(pay.Items, app.PaymentItem{Photo: it.Photo, Product: it.Product, Quantity: it.Quantity, UnitAmountCents: it.UnitAmountCents})

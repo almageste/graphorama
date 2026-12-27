@@ -1,0 +1,27 @@
+{{define "content"}}
+{{with .Body}}<section class="wrap thanks">
+<h1 class="display display--text thanks__title rise">{{t "Your order"}}</h1>
+<p class="lead thanks__lead rise">{{t "Order no. %s" .Reference}}</p>
+{{if .Cancelled}}<p class="thanks__lead rise">{{t "This order was cancelled: nothing will be shipped."}}</p>{{end}}
+<div class="thanks__order rise">
+<ol class="tracking">{{range .Steps}}
+<li class="tracking__step{{if .Done}} is-done{{end}}"><span class="tracking__dot" aria-hidden="true"></span><span>{{.Label}}{{with .When}}<br><span class="thanks__meta">{{.}}</span>{{end}}</span></li>{{end}}
+</ol>
+{{with .Shipments}}<div class="tracking__parcels">
+<h2 class="tracking__title">{{if gt (len .) 1}}{{t "Parcels"}}{{else}}{{t "Parcel"}}{{end}}</h2>
+{{range .}}<p>{{.Carrier}} {{if .URL}}<a href="{{.URL}}" rel="noopener noreferrer nofollow" target="_blank">{{.Code}}</a>{{else}}{{.Code}}{{end}}</p>{{end}}
+</div>{{end}}
+<ul class="thanks__items">{{range .Items}}
+<li class="thanks__item">
+{{with .Image}}<span class="thanks__image">{{template "image" .}}</span>{{end}}
+<div class="thanks__detail">
+<span class="thanks__photo">{{with .PhotoURL}}<a href="{{.}}">{{end}}{{.Title}}{{if .PhotoURL}}</a>{{end}}</span>
+<span class="thanks__meta">{{.Product}} · {{.Quantity}}</span>
+</div>
+</li>{{end}}
+</ul>
+</div>
+<p class="thanks__meta tracking__note rise">{{t "Keep the address of this page: it shows the state of your order at any time."}}</p>
+<p class="thanks__actions rise"><a class="button" href="{{base}}/">{{t "Back to the gallery"}}</a></p>
+</section>{{end}}
+{{end}}

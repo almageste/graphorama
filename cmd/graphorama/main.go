@@ -4,6 +4,7 @@
 //	graphorama list
 //	graphorama hide <id|slug>   graphorama show <id|slug>
 //	graphorama delete [--yes] <id|slug>
+//	graphorama backup [--status]
 //
 // Configuration: GRAPHORAMA_URL and GRAPHORAMA_TOKEN, in the environment or in the file
 // ~/.config/graphorama/env (see docs/cli.md).
@@ -53,6 +54,8 @@ Commands:
   hide <id|slug>                          hide a photo
   show <id|slug>                          publish a hidden photo again
   delete [--yes] <id|slug>                delete a photo and its files
+  backup [--status]                       copy the whole server outside it now, and wait
+                                          for the end; --status only shows the last copy
 
 Configuration (environment or ~/.config/graphorama/env):
   GRAPHORAMA_URL     address of the gallery, for example https://photos.example.com
@@ -149,6 +152,8 @@ func run(ctx context.Context, args []string, e env) error {
 		return runStatus(ctx, cmd, rest, e)
 	case "delete":
 		return runDelete(ctx, rest, e)
+	case "backup":
+		return runBackup(ctx, rest, e)
 	}
 	return fmt.Errorf("unknown command %q: %w", cmd, errUsage)
 }

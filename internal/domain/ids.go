@@ -11,4 +11,6 @@ type (
 	ProductID   string
 	OrderID     string
 	UserID      string
+	// PaymentAccountID identifies the payment account of a portfolio (F-47).
+	PaymentAccountID string
 )

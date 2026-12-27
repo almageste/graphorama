@@ -26,6 +26,7 @@ type GalleryClient struct {
 	Suggestions *TagSuggestionRepository
 	IDs         app.IDGenerator
 	Clock       app.Clock
+	Backups     *BackupRunner
 }
 
 // NewGalleryClient creates an empty portfolio served at address baseURL.
@@ -34,6 +35,7 @@ func NewGalleryClient(p domain.Portfolio, baseURL string, clock app.Clock) *Gall
 	return &GalleryClient{
 		Portfolio_: p, BaseURL: baseURL, Gallery: g, Suggestions: &TagSuggestionRepository{Photos: g.Photos},
 		Web: &PublicFileStore{}, Print: &PrivateFileStore{}, IDs: &IDGenerator{}, Clock: clock,
+		Backups: &BackupRunner{Clock: clock},
 	}
 }
 
@@ -180,6 +182,14 @@ func (c *GalleryClient) FetchImage(ctx context.Context, url string) ([]byte, err
 		return nil, fmt.Errorf("image %q: %w", url, app.ErrInvalidFileKey)
 	}
 	return c.Web.Get(ctx, key)
+}
+
+func (c *GalleryClient) StartBackup(ctx context.Context) (app.BackupStatus, error) {
+	return app.Backups{Runner: c.Backups, Clock: c.Clock}.Start(ctx)
+}
+
+func (c *GalleryClient) BackupStatus(ctx context.Context) (app.BackupStatus, error) {
+	return app.Backups{Runner: c.Backups, Clock: c.Clock}.Status(ctx)
 }
 
 // ArchiveStore is an in-memory cold archive.

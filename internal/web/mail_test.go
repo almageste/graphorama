@@ -31,7 +31,11 @@ func TestOrderMailTemplates(t *testing.T) {
 			PhotoURL: "https://photos.example.com/photos/lac"}},
 		OrderURL: "https://photos.example.com/admin/orders/o1",
 	}
+	data.TrackingURL = "https://photos.example.com/orders/token"
 	subject, text, err := m.OrderMail(domain.RecipientAdmin, data)
+	if strings.Contains(text, data.TrackingURL) {
+		t.Error("tracking link in the email to the photographer")
+	}
 	if err != nil {
 		t.Fatal(err)
 	}
@@ -48,6 +52,9 @@ func TestOrderMailTemplates(t *testing.T) {
 		}
 	}
 	subject, text, err = m.OrderMail(domain.RecipientCustomer, data)
+	if !strings.Contains(text, data.TrackingURL) || strings.Contains(text, "/admin/") {
+		t.Errorf("links of the buyer:\n%s", text)
+	}
 	if err != nil || subject != "Votre commande 2026-0007 : « Lac d'hiver »" {
 		t.Fatalf("%q, %v", subject, err)
 	}
@@ -85,9 +92,9 @@ func TestWebhookSendsOrderEmails(t *testing.T) {
 		if err != nil {
 			t.Fatal(err)
 		}
-		o.Checkout = &app.StartCheckout{Photos: g.Photos, Payments: pay}
+		o.Checkout = &app.StartCheckout{Photos: g.Photos, Payments: memory.Payments{Provider: pay}}
 		o.PaymentWebhook = &PaymentWebhook{Path: "/webhooks/test", SignatureHeader: "Test-Signature", Record: app.RecordPayment{
-			Payments: pay, Orders: g.Orders, Photos: g.Photos, Products: g.Products, IDs: &memory.IDGenerator{}, Clock: memory.NewClock(time.Now())}}
+			Payments: memory.Payments{Provider: pay}, Orders: g.Orders, Photos: g.Photos, Products: g.Products, IDs: &memory.IDGenerator{}, Clock: memory.NewClock(time.Now())}}
 		repo := o.Portfolios.Portfolios
 		o.NotifyOrder = &app.NotifyOrder{Mailer: mailer, Templates: mt, Portfolios: repo, Users: memory.NewUserRepository(),
 			Orders: g.Orders, Photos: g.Photos, Products: g.Products, Clock: memory.NewClock(time.Now())}

@@ -22,6 +22,8 @@ type OrderMail struct {
 	// file: that page creates it on click, valid for 15 minutes (S-01), whereas an email can be
 	// read hours later or forwarded.
 	OrderURL string
+	// TrackingURL is the page where the buyer follows the order (F-46).
+	TrackingURL string
 }
 
 // OrderMailItem is an item of the email.
@@ -35,6 +37,43 @@ type OrderMailItem struct {
 type MailTemplates interface {
 	OrderMail(to domain.OrderRecipient, m OrderMail) (subject, text string, err error)
 	SignInMail(m SignInMail) (subject, text string, err error)
+	PrintFailedMail(m PrintFailedMail) (subject, text string, err error)
+}
+
+// PrintFailedMail tells the photographer that an order could not be sent to the print provider, or
+// that it is stopped there (StateProblem).
+type PrintFailedMail struct {
+	Portfolio domain.Portfolio
+	Order     domain.Order
+	Problem   PrintProblem
+	OrderURL  string
+}
+
+// PrintFailed sends this email to the addresses that receive the orders (F-43).
+func (uc NotifyOrder) PrintFailed(ctx context.Context, pid domain.PortfolioID, id domain.OrderID, problem PrintProblem, baseURL func(domain.Portfolio) string) error {
+	o, err := uc.Orders.FindByID(ctx, pid, id)
+	if err != nil {
+		return err
+	}
+	p, err := uc.Portfolios.FindByID(ctx, pid)
+	if err != nil {
+		return err
+	}
+	e := Email{}
+	if e.To, err = uc.adminAddresses(ctx, p); err != nil {
+		return err
+	}
+	if e.Subject, e.Text, err = uc.Templates.PrintFailedMail(PrintFailedMail{Portfolio: p, Order: o, Problem: problem,
+		OrderURL: baseURL(p) + "/admin/orders/" + string(o.ID)}); err != nil {
+		return err
+	}
+	return uc.Mailer.Send(ctx, e)
+}
+
+// AdminMailNeeded: once an order is at the lab, there is nothing left to do by hand, and its email
+// only goes to a notification address set on purpose (F-41).
+func AdminMailNeeded(p domain.Portfolio, o domain.Order) bool {
+	return p.Settings.NotifyEmail != "" || o.Status == domain.OrderPaid
 }
 
 // ErrNoRecipient: no address for this recipient (neither a notification address nor a member).
@@ -78,7 +117,7 @@ func (uc NotifyOrder) Execute(ctx context.Context, pid domain.PortfolioID, id do
 		return res, err
 	}
 	base := baseURL(p)
-	m := OrderMail{Portfolio: p, Order: o, OrderURL: base + "/admin/orders/" + string(o.ID)}
+	m := OrderMail{Portfolio: p, Order: o, OrderURL: base + "/admin/orders/" + string(o.ID), TrackingURL: base + TrackingPath(o)}
 	for _, it := range orderView(ctx, uc.Photos, uc.Products, pid, o, map[domain.PhotoID]domain.Photo{}, map[domain.ProductID]domain.Product{}).Items {
 		mi := OrderMailItem{OrderItemView: it}
 		if it.Photo.Status == domain.PhotoPublished {
@@ -88,7 +127,7 @@ func (uc NotifyOrder) Execute(ctx context.Context, pid domain.PortfolioID, id do
 	}
 	var errs []error
 	for _, to := range []domain.OrderRecipient{domain.RecipientAdmin, domain.RecipientCustomer} {
-		if o.NotifiedAt(to) != nil {
+		if o.NotifiedAt(to) != nil || (to == domain.RecipientAdmin && !AdminMailNeeded(p, o)) {
 			continue
 		}
 		// Claim before sending: a notification received at the same time (provider retry, double

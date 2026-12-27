@@ -146,7 +146,7 @@ type CheckoutInput struct {
 type StartCheckout struct {
 	Photos   PhotoRepository
 	Images   PublicFileStore
-	Payments PaymentProvider
+	Payments Payments
 	// Holds prevents photos and products from being deleted while the payment is open.
 	Holds OrderRepository
 	Clock Clock
@@ -165,6 +165,10 @@ const checkoutHoldMargin = 10 * time.Minute
 func (uc StartCheckout) Execute(ctx context.Context, pid domain.PortfolioID, in CheckoutInput) (CheckoutSession, error) {
 	if uc.Payments == nil {
 		return CheckoutSession{}, ErrSalesClosed
+	}
+	provider, err := uc.Payments.For(ctx, pid)
+	if err != nil {
+		return CheckoutSession{}, err
 	}
 	lines := MergeCartLines(in.Lines)
 	switch {
@@ -209,5 +213,5 @@ func (uc StartCheckout) Execute(ctx context.Context, pid domain.PortfolioID, in 
 			}
 		}
 	}
-	return uc.Payments.CreateCheckout(ctx, req)
+	return provider.CreateCheckout(ctx, req)
 }

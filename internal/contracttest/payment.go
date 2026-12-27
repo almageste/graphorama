@@ -72,7 +72,7 @@ func PaymentProvider(t *testing.T, newProvider func(t *testing.T) (app.PaymentPr
 		if err != nil || !paid {
 			t.Fatalf("payment: paid=%v, %v", paid, err)
 		}
-		want := app.Payment{Provider: p.Name(), Ref: s.Ref, Portfolio: req.Portfolio,
+		want := app.Payment{Provider: p.Name(), Ref: s.Ref, Test: true, Portfolio: req.Portfolio,
 			Items: []app.PaymentItem{
 				{Photo: req.Items[0].Photo, Product: req.Items[0].Product, Quantity: 2, UnitAmountCents: 6500},
 				{Photo: req.Items[1].Photo, Product: req.Items[1].Product, Quantity: 1, UnitAmountCents: 4500},

@@ -40,4 +40,16 @@
 </fieldset>
 <div class="admin-actions"><button class="btn" type="submit">{{t "Save"}}</button></div>
 </form>
+{{with .Body.Backup}}
+<form class="admin-form admin-form--wide" id="backup" method="post" action="{{base}}/admin/backup">
+<input type="hidden" name="csrf" value="{{$.CSRF}}">
+<fieldset class="admin-fieldset">
+<legend>{{t "Copy outside the server"}}</legend>
+<p>{{if .Last}}{{t "Last successful copy: %s." .Last}}{{else}}{{t "No successful copy yet."}}{{end}}</p>
+{{with .State}}<p{{if $.Body.Backup.Failed}} class="admin-error"{{end}} role="status">{{.}}</p>{{end}}
+<p class="admin-help">{{t "The photos, texts, accounts, orders and settings are copied regularly, encrypted. You can also ask for a copy now, after an important change for example."}}</p>
+<div class="admin-actions"><button class="btn btn--secondary" type="submit"{{if not .CanStart}} disabled{{end}}>{{t "Make a copy now"}}</button></div>
+</fieldset>
+</form>
+{{end}}
 {{end}}

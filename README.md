@@ -28,6 +28,7 @@
 - a photo can belong to several series;
 - an administration in the browser, protected by a password and a one-time code ([accounts and security](docs/admin.md)): photos, tags, series, formats and prices, orders, settings, a visual appearance editor with a live preview, review of the suggested tags;
 - print sales by card with Stripe, with a cart that needs no account: the order is recorded on payment, the photographer and the buyer receive an email ([selling prints](docs/sales.md));
+- automatic printing and shipping with Gelato, and a page where the buyer follows the order;
 - 20 demo photos to try it without publishing anything;
 - a server that starts with a PostgreSQL database and storage on disk or S3-compatible;
 - a gallery at the root of a domain or [in a subfolder of an existing site](docs/proxy.md) (`https://example.com/gallery`), behind Caddy or nginx;

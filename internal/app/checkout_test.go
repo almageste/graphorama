@@ -36,7 +36,7 @@ func TestStartCheckout(t *testing.T) {
 	}
 	pay := &memory.PaymentProvider{}
 	images := &memory.PublicFileStore{}
-	uc := app.StartCheckout{Photos: f.mem.Photos, Images: images, Payments: pay}
+	uc := app.StartCheckout{Photos: f.mem.Photos, Images: images, Payments: memory.Payments{Provider: pay}}
 	in := app.CheckoutInput{Lines: []app.CartLine{{PhotoSlug: "lac", Product: "a3", Quantity: 2}}, BaseURL: "https://photos.example.com",
 		CancelPath: "/photos/lac#purchase"}
 

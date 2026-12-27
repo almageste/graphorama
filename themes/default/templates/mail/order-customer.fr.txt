@@ -17,6 +17,9 @@ Livraison à
 {{end}}
 {{if gt (len .Items) 1}}Les tirages sont réalisés à partir du fichier original et commandés{{else}}Le tirage est réalisé à partir du fichier original et commandé{{end}} au laboratoire sous
 quelques jours.
+
+Suivez votre commande (impression, expédition, numéro de suivi) :
+{{.TrackingURL}}
 {{if .CanReply}}
 Une question ? Répondez simplement à cet e-mail.
 {{end}}

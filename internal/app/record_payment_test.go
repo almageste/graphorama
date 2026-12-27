@@ -37,10 +37,10 @@ func newPaymentFixture(t *testing.T) paymentFixture {
 	clock := memory.NewClock(time.Date(2026, 12, 21, 9, 30, 0, 0, time.UTC))
 	return paymentFixture{
 		galleryFixture: f, pay: pay,
-		checkout: app.StartCheckout{Photos: f.mem.Photos, Payments: pay},
-		record: app.RecordPayment{Payments: pay, Orders: f.mem.Orders, Photos: f.mem.Photos, Products: f.mem.Products,
+		checkout: app.StartCheckout{Photos: f.mem.Photos, Payments: memory.Payments{Provider: pay}},
+		record: app.RecordPayment{Payments: memory.Payments{Provider: pay}, Orders: f.mem.Orders, Photos: f.mem.Photos, Products: f.mem.Products,
 			IDs: &memory.IDGenerator{}, Clock: clock},
-		thanks: app.ShowThanks{Orders: f.mem.Orders, Photos: f.mem.Photos, Products: f.mem.Products, Payments: pay},
+		thanks: app.ShowThanks{Orders: f.mem.Orders, Photos: f.mem.Photos, Products: f.mem.Products, Provider: "memory"},
 	}
 }
 
@@ -64,7 +64,7 @@ func TestRecordPayment(t *testing.T) {
 		t.Errorf("thanks before the webhook: %v", err)
 	}
 	payload, sig := f.pay.Notify("paid", ref, "Camille Rivière", "camille@example.com", camille)
-	res, err := f.record.Execute(ctx, payload, sig)
+	res, err := f.record.Execute(ctx, app.PaymentEndpoint{}, payload, sig)
 	if err != nil || !res.Created {
 		t.Fatalf("%+v, %v", res, err)
 	}
@@ -76,7 +76,7 @@ func TestRecordPayment(t *testing.T) {
 	}
 
 	// S-06: the same notification, received again, creates nothing.
-	again, err := f.record.Execute(ctx, payload, sig)
+	again, err := f.record.Execute(ctx, app.PaymentEndpoint{}, payload, sig)
 	if err != nil || again.Created || again.Order.ID != o.ID {
 		t.Errorf("second reception: %+v, %v", again, err)
 	}
@@ -101,7 +101,7 @@ func TestRecordPaymentConcurrentDeliveries(t *testing.T) {
 	created := 0
 	for range 8 {
 		wg.Go(func() {
-			res, err := f.record.Execute(context.Background(), payload, sig)
+			res, err := f.record.Execute(context.Background(), app.PaymentEndpoint{}, payload, sig)
 			if err != nil {
 				t.Error(err)
 			}
@@ -123,18 +123,18 @@ func TestRecordPaymentRefusals(t *testing.T) {
 	f := newPaymentFixture(t)
 	ref := f.open(t, 1)
 	payload, sig := f.pay.Notify("paid", ref, "C", "c@example.com", camille)
-	if _, err := f.record.Execute(ctx, payload, "00"+sig[2:]); !errors.Is(err, app.ErrInvalidWebhook) {
+	if _, err := f.record.Execute(ctx, app.PaymentEndpoint{}, payload, "00"+sig[2:]); !errors.Is(err, app.ErrInvalidWebhook) {
 		t.Errorf("wrong signature: %v", err)
 	}
 	pending, psig := f.pay.Notify("pending", ref, "C", "c@example.com", camille)
-	if res, err := f.record.Execute(ctx, pending, psig); err != nil || res.Order.ID != "" {
+	if res, err := f.record.Execute(ctx, app.PaymentEndpoint{}, pending, psig); err != nil || res.Order.ID != "" {
 		t.Errorf("pending payment: %+v, %v", res, err)
 	}
 	// Photo hidden after the purchase: the order is honored.
 	p, _ := f.mem.Photos.FindBySlug(ctx, f.pid, "lac")
 	p.Status = domain.PhotoHidden
 	_ = f.mem.Photos.Save(ctx, p)
-	if res, err := f.record.Execute(ctx, payload, sig); err != nil || !res.Created {
+	if res, err := f.record.Execute(ctx, app.PaymentEndpoint{}, payload, sig); err != nil || !res.Created {
 		t.Errorf("hidden photo: %+v, %v", res, err)
 	}
 	// Photo deleted before the notification: error, the provider will retry and the admin will see
@@ -142,7 +142,7 @@ func TestRecordPaymentRefusals(t *testing.T) {
 	ref2 := f.open2(t)
 	_ = f.mem.Photos.Delete(ctx, f.pid, "p02")
 	payload2, sig2 := f.pay.Notify("paid", ref2, "C", "c@example.com", camille)
-	if _, err := f.record.Execute(ctx, payload2, sig2); !errors.Is(err, app.ErrPaymentTarget) {
+	if _, err := f.record.Execute(ctx, app.PaymentEndpoint{}, payload2, sig2); !errors.Is(err, app.ErrPaymentTarget) {
 		t.Errorf("deleted photo: %v", err)
 	}
 }
@@ -172,7 +172,7 @@ func TestRecordPaymentCart(t *testing.T) {
 		t.Fatal(err)
 	}
 	payload, sig := f.pay.Notify("paid", s.Ref, "C", "c@example.com", camille)
-	res, err := f.record.Execute(ctx, payload, sig)
+	res, err := f.record.Execute(ctx, app.PaymentEndpoint{}, payload, sig)
 	if err != nil || !res.Created {
 		t.Fatalf("%+v, %v", res, err)
 	}
@@ -191,7 +191,7 @@ func TestRecordPaymentClipsCustomerText(t *testing.T) {
 	f := newPaymentFixture(t)
 	long := strings.Repeat("a", 100000)
 	payload, sig := f.pay.Notify("paid", f.open(t, 1), long, "camille@example.com", domain.Address{Name: long, Line1: long, City: "Rennes"})
-	res, err := f.record.Execute(context.Background(), payload, sig)
+	res, err := f.record.Execute(context.Background(), app.PaymentEndpoint{}, payload, sig)
 	if err != nil {
 		t.Fatal(err)
 	}

@@ -24,6 +24,10 @@ func (fakeTemplates) SignInMail(m app.SignInMail) (string, string, error) {
 	return "sign-in", m.Client, nil
 }
 
+func (fakeTemplates) PrintFailedMail(m app.PrintFailedMail) (string, string, error) {
+	return "print " + m.Order.Reference(), string(m.Problem) + " " + m.OrderURL, nil
+}
+
 type notifyFixture struct {
 	paymentFixture
 	mailer     *memory.Mailer
@@ -53,7 +57,7 @@ func newNotifyFixture(t *testing.T, notifyEmail string) notifyFixture {
 		notify: app.NotifyOrder{Mailer: mailer, Templates: fakeTemplates{}, Portfolios: portfolios, Users: users, Orders: f.mem.Orders,
 			Photos: f.mem.Photos, Products: f.mem.Products, Clock: memory.NewClock(time.Date(2026, 12, 21, 9, 31, 0, 0, time.UTC))}}
 	payload, sig := f.pay.Notify("paid", f.open(t, 1), "Camille", "Camille@Example.com", camille)
-	res, err := f.record.Execute(ctx, payload, sig)
+	res, err := f.record.Execute(ctx, app.PaymentEndpoint{}, payload, sig)
 	if err != nil {
 		t.Fatal(err)
 	}
@@ -179,7 +183,7 @@ func TestNotifyOrderRejectsUnicodeAddress(t *testing.T) {
 	ctx := context.Background()
 	f := newNotifyFixture(t, "orders@example.com")
 	payload, sig := f.pay.Notify("paid", f.open(t, 1), "Élodie", "élodie@example.com", camille)
-	res, err := f.record.Execute(ctx, payload, sig)
+	res, err := f.record.Execute(ctx, app.PaymentEndpoint{}, payload, sig)
 	if err != nil {
 		t.Fatal(err)
 	}

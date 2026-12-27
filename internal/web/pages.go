@@ -178,9 +178,10 @@ func (s *server) photo(w http.ResponseWriter, r *http.Request, p domain.Portfoli
 	for _, t := range page.Tags {
 		view.Tags = append(view.Tags, Link{URL: s.path(tagURL(t.Slug)), Label: t.Label})
 	}
+	online := len(page.Products) > 0 && s.canSell(r.Context(), p.ID)
 	for _, pr := range page.Products {
 		view.Products = append(view.Products, ProductView{ID: string(pr.ID), Label: pr.Label, Price: tr.Price(pr.PriceCents, pr.Currency),
-			PriceCents: pr.PriceCents, Online: s.opts.Checkout != nil && pr.SoldOnline()})
+			PriceCents: pr.PriceCents, Online: online && pr.SoldOnline()})
 		if last := &view.Products[len(view.Products)-1]; last.Online && !view.CanSell {
 			last.Checked, view.CanSell = true, true
 		}

@@ -30,6 +30,7 @@ type adminFixture struct {
 	portfolios  *memory.PortfolioRepository
 	tokens      *memory.APITokenRepository
 	appearance  *app.EditAppearance
+	backups     *memory.BackupRunner
 }
 
 func newAdminFixture(t *testing.T, mutate ...func(*Options)) *adminFixture {
@@ -87,6 +88,8 @@ func newAdminFixture(t *testing.T, mutate ...func(*Options)) *adminFixture {
 	f.appearance = &app.EditAppearance{Portfolios: repo, Versions: &memory.AppearanceRepository{Portfolios: repo}, Logos: logos, IDs: ids, Clock: f.clock}
 	opts.Admin.Appearance = f.appearance
 	opts.Admin.Tokens = &app.APITokens{Tokens: f.tokens, IDs: ids, Clock: f.clock}
+	f.backups = &memory.BackupRunner{Clock: f.clock}
+	opts.Admin.Backups = &app.Backups{Runner: f.backups, Clock: f.clock}
 	for _, m := range mutate {
 		m(&opts)
 	}

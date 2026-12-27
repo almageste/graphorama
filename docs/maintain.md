@@ -32,7 +32,7 @@ So, before a big update, make a full backup. When the problem is solved, write `
 
 The **database** (texts, accounts, orders, appearance) is saved every night in
 `/opt/graphorama/backups`, and kept for 14 days. The **photos** are not in this nightly copy, nor is the
-key `SECRETS_KEY` of `/opt/graphorama/settings.env`, which encrypts the secrets of the authenticator apps in
+key `SECRETS_KEY` of `/opt/graphorama/settings.env`, which encrypts the secrets of the authenticator apps and the Stripe keys in
 the database. A full backup contains both.
 
 A **full backup**, with the photos, takes one command:
@@ -90,8 +90,9 @@ sudo graphorama-server restart
 ```
 
 :::caution
-Never change nor delete the line `SECRETS_KEY`: the codes of the authenticator apps would stop working. If it is
-lost, `sudo graphorama-server user reset` followed by your email address opens your account again.
+Never change nor delete the line `SECRETS_KEY`: the codes of the authenticator apps would stop working,
+and orders would be suspended. If it is lost, `sudo graphorama-server user reset` followed by your email address
+opens your account again; then enter your Stripe key again in the *Payment* page.
 :::
 
 ## All the commands

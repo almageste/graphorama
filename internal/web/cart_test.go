@@ -261,7 +261,7 @@ func TestSalesInPortfolioLanguage(t *testing.T) {
 	}
 
 	broken := newFixtureWith(t, func(o *Options, g memory.Gallery) {
-		o.Checkout = &app.StartCheckout{Photos: g.Photos, Payments: pay}
+		o.Checkout = &app.StartCheckout{Photos: g.Photos, Payments: memory.Payments{Provider: pay}}
 		o.Cart = &app.ShowCart{Photos: brokenPhotos{g.Photos}}
 	}, portfolio(t, "p1", "alex", "Photos d'Alex"))
 	if err := broken.portfolios.SaveSettings(context.Background(), "p1", english); err != nil {

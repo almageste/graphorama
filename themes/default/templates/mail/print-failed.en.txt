@@ -1,0 +1,12 @@
+{{define "subject"}}Order {{.Reference}} is not at the lab{{end}}
+{{define "body"}}Hello,
+
+Order {{.Reference}} of {{.PortfolioName}} is paid, but it could not be sent to the lab:
+{{.Reason}}
+
+Open the order in the administration to fix it and try again, or to have it printed by hand:
+{{.OrderURL}}
+
+-- 
+Graphorama, for {{.PortfolioName}}
+{{end}}

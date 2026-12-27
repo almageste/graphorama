@@ -1,6 +1,7 @@
 // Package stripetest is a fake Stripe, for tests and for trying out sales without a Stripe account:
 // it opens Checkout sessions (POST /v1/checkout/sessions), displays a dummy payment page, then
-// sends the signed notification to the webhook as Stripe would. It holds no Graphorama logic.
+// sends the signed notification to the webhooks as Stripe would. It holds several accounts, whose
+// webhooks are created through the API (/v1/webhook_endpoints). It holds no Graphorama logic.
 package stripetest
 
 import (
@@ -13,6 +14,7 @@ import (
 	"html/template"
 	"net/http"
 	"net/url"
+	"slices"
 	"strconv"
 	"strings"
 	"sync"
@@ -31,6 +33,8 @@ type Session struct {
 	Form        url.Values
 	AmountTotal int
 	Paid        bool
+	// Account is the name of the account that collects the payment (Server.Accounts).
+	Account string
 	// Buyer is the buyer of the payment, once paid.
 	Buyer Buyer
 }
@@ -38,9 +42,16 @@ type Session struct {
 // Server is the fake Stripe. Base is its address; WebhookURL receives the payment notifications,
 // signed with WebhookSecret.
 type Server struct {
+	// Live presents the payments as real ones, to try what test payments never do.
+	Live                     bool
 	SecretKey, WebhookSecret string
 	Base                     string
 	WebhookURL               string
+	// Accounts gives other accounts: the name of the account of each key. Two keys can share an
+	// account. SecretKey belongs to the account without a name.
+	Accounts map[string]string
+	// LimitedKey is a key without the permission to manage webhooks.
+	LimitedKey string
 	// HTTPClient sends the notifications; nil: default client.
 	HTTPClient *http.Client
 
@@ -48,6 +59,93 @@ type Server struct {
 	sessions map[string]*Session
 	order    []string
 	down     bool
+	webhooks []*Webhook
+}
+
+// Webhook is a webhook endpoint created through the API.
+type Webhook struct {
+	ID, URL, Secret, Account string
+	Events                   []string
+}
+
+// Webhooks returns the endpoints created through the API.
+func (s *Server) Webhooks() []Webhook {
+	s.mu.Lock()
+	defer s.mu.Unlock()
+	var out []Webhook
+	for _, h := range s.webhooks {
+		out = append(out, *h)
+	}
+	return out
+}
+
+// authorize returns the account of the key of a request; otherwise it replies with the error.
+func (s *Server) authorize(w http.ResponseWriter, r *http.Request) (account string, ok bool) {
+	s.mu.Lock()
+	down := s.down
+	s.mu.Unlock()
+	if down {
+		stripeError(w, http.StatusServiceUnavailable, "Stripe is unavailable (fake Stripe).")
+		return "", false
+	}
+	key := strings.TrimPrefix(r.Header.Get("Authorization"), "Bearer ")
+	account, ok = s.Accounts[key]
+	if !ok && (key == "" || key != s.SecretKey && key != s.LimitedKey) {
+		stripeError(w, http.StatusUnauthorized, "Invalid API Key provided.")
+		return "", false
+	}
+	if key == s.LimitedKey && strings.HasPrefix(r.URL.Path, "/v1/webhook_endpoints") {
+		stripeError(w, http.StatusForbidden, "The provided key does not have the required permissions for this endpoint.")
+		return "", false
+	}
+	return account, true
+}
+
+func writeJSON(w http.ResponseWriter, v any) {
+	w.Header().Set("Content-Type", "application/json")
+	_ = json.NewEncoder(w).Encode(v)
+}
+
+// webhookEndpoints serves /v1/webhook_endpoints: creation, reading and deletion.
+func (s *Server) webhookEndpoints(w http.ResponseWriter, r *http.Request) {
+	account, ok := s.authorize(w, r)
+	if !ok {
+		return
+	}
+	reply := func(h *Webhook, secret string) {
+		v := map[string]any{"id": h.ID, "object": "webhook_endpoint", "url": h.URL, "status": "enabled", "enabled_events": h.Events, "livemode": false}
+		if secret != "" {
+			v["secret"] = secret // only shown at the creation
+		}
+		writeJSON(w, v)
+	}
+	s.mu.Lock()
+	defer s.mu.Unlock()
+	id := strings.TrimPrefix(strings.TrimPrefix(r.URL.Path, "/v1/webhook_endpoints"), "/")
+	if id == "" && r.Method == http.MethodPost {
+		_ = r.ParseForm()
+		u, err := url.Parse(r.PostForm.Get("url"))
+		if err != nil || u.Host == "" || len(r.PostForm["enabled_events[]"]) == 0 {
+			w.Header().Set("Content-Type", "application/json")
+			w.WriteHeader(http.StatusBadRequest)
+			_ = json.NewEncoder(w).Encode(map[string]any{"error": map[string]any{"message": "Invalid URL", "param": "url", "type": "invalid_request_error"}})
+			return
+		}
+		h := &Webhook{ID: "we_" + strings.ToLower(rand.Text()), URL: u.String(), Secret: "whsec_" + rand.Text(), Account: account, Events: r.PostForm["enabled_events[]"]}
+		s.webhooks = append(s.webhooks, h)
+		reply(h, h.Secret)
+		return
+	}
+	i := slices.IndexFunc(s.webhooks, func(h *Webhook) bool { return h.ID == id && h.Account == account })
+	switch {
+	case i < 0:
+		stripeError(w, http.StatusNotFound, "No such webhook endpoint")
+	case r.Method == http.MethodDelete:
+		s.webhooks = slices.Delete(s.webhooks, i, i+1)
+		writeJSON(w, map[string]any{"id": id, "object": "webhook_endpoint", "deleted": true})
+	default:
+		reply(s.webhooks[i], "")
+	}
 }
 
 // SetDown makes the API unreachable (503 reply) or restores it.
@@ -83,6 +181,12 @@ func (s *Server) ServeHTTP(w http.ResponseWriter, r *http.Request) {
 	switch {
 	case r.Method == http.MethodPost && r.URL.Path == "/v1/checkout/sessions":
 		s.createSession(w, r)
+	case r.Method == http.MethodGet && r.URL.Path == "/v1/checkout/sessions":
+		if _, ok := s.authorize(w, r); ok {
+			writeJSON(w, map[string]any{"object": "list", "data": []any{}, "has_more": false})
+		}
+	case strings.HasPrefix(r.URL.Path, "/v1/webhook_endpoints"):
+		s.webhookEndpoints(w, r)
 	case r.Method == http.MethodPost && strings.HasPrefix(r.URL.Path, "/c/pay/") && strings.HasSuffix(r.URL.Path, "/resend"):
 		s.resend(w, strings.TrimSuffix(strings.TrimPrefix(r.URL.Path, "/c/pay/"), "/resend"))
 	case strings.HasPrefix(r.URL.Path, "/c/pay/"):
@@ -99,15 +203,8 @@ func stripeError(w http.ResponseWriter, status int, msg string) {
 }
 
 func (s *Server) createSession(w http.ResponseWriter, r *http.Request) {
-	s.mu.Lock()
-	down := s.down
-	s.mu.Unlock()
-	if down {
-		stripeError(w, http.StatusServiceUnavailable, "Stripe is unavailable (fake Stripe).")
-		return
-	}
-	if r.Header.Get("Authorization") != "Bearer "+s.SecretKey {
-		stripeError(w, http.StatusUnauthorized, "Invalid API Key provided.")
+	account, ok := s.authorize(w, r)
+	if !ok {
 		return
 	}
 	if err := r.ParseForm(); err != nil {
@@ -141,7 +238,7 @@ func (s *Server) createSession(w http.ResponseWriter, r *http.Request) {
 	if s.sessions == nil {
 		s.sessions = map[string]*Session{}
 	}
-	s.sessions[id] = &Session{ID: id, Form: f, AmountTotal: total}
+	s.sessions[id] = &Session{ID: id, Form: f, AmountTotal: total, Account: account}
 	s.order = append(s.order, id)
 	s.mu.Unlock()
 	w.Header().Set("Content-Type", "application/json")
@@ -163,7 +260,7 @@ func (s *Server) Event(eventType, sessionID string, b Buyer, paymentStatus strin
 	obj := map[string]any{
 		"id": sessionID, "object": "checkout.session", "mode": "payment", "status": "complete",
 		"payment_status": paymentStatus, "amount_total": sess.AmountTotal, "currency": sess.Form.Get("line_items[0][price_data][currency]"),
-		"client_reference_id": sess.Form.Get("client_reference_id"), "metadata": meta, "livemode": false,
+		"client_reference_id": sess.Form.Get("client_reference_id"), "metadata": meta, "livemode": s.Live,
 		"customer_details":      map[string]any{"name": b.Name, "email": b.Email, "address": addr},
 		"collected_information": map[string]any{"shipping_details": map[string]any{"name": b.Name, "address": addr}},
 	}
@@ -191,12 +288,35 @@ func Sign(secret string, payload []byte, at time.Time) string {
 
 // Deliver sends a signed notification to the webhook and returns the HTTP code received.
 func (s *Server) Deliver(payload []byte) (int, error) {
-	req, err := http.NewRequest(http.MethodPost, s.WebhookURL, strings.NewReader(string(payload)))
+	return s.deliver(s.WebhookURL, s.WebhookSecret, payload)
+}
+
+// notify sends the notification of a paid session to every webhook of its account; it returns the
+// first code other than 200.
+func (s *Server) notify(sess Session) (int, error) {
+	payload := s.Event("checkout.session.completed", sess.ID, sess.Buyer, "paid")
+	hooks := s.Webhooks()
+	if s.WebhookURL != "" {
+		hooks = append(hooks, Webhook{URL: s.WebhookURL, Secret: s.WebhookSecret})
+	}
+	for _, h := range hooks {
+		if h.Account != sess.Account {
+			continue
+		}
+		if code, err := s.deliver(h.URL, h.Secret, payload); err != nil || code != http.StatusOK {
+			return code, err
+		}
+	}
+	return http.StatusOK, nil
+}
+
+func (s *Server) deliver(to, secret string, payload []byte) (int, error) {
+	req, err := http.NewRequest(http.MethodPost, to, strings.NewReader(string(payload)))
 	if err != nil {
 		return 0, err
 	}
 	req.Header.Set("Content-Type", "application/json; charset=utf-8")
-	req.Header.Set("Stripe-Signature", Sign(s.WebhookSecret, payload, time.Now()))
+	req.Header.Set("Stripe-Signature", Sign(secret, payload, time.Now()))
 	c := s.HTTPClient
 	if c == nil {
 		c = http.DefaultClient
@@ -217,7 +337,7 @@ func (s *Server) resend(w http.ResponseWriter, id string) {
 		http.Error(w, "unknown or unpaid session", http.StatusNotFound)
 		return
 	}
-	code, err := s.Deliver(s.Event("checkout.session.completed", id, sess.Buyer, "paid"))
+	code, err := s.notify(sess)
 	if err != nil {
 		http.Error(w, err.Error(), http.StatusBadGateway)
 		return
@@ -241,6 +361,7 @@ button{margin-top:1.2rem;width:100%;padding:.8rem;background:#635bff;color:#fff;
 a{color:#635bff}
 </style></head><body><main>
 <span class="banner">TEST MODE · fake Stripe, no real payment</span>
+{{with .Account}}<p>Paid to the account <strong>{{.}}</strong></p>{{end}}
 <ul class="lines">{{range .Lines}}<li>{{with .Image}}<img src="{{.}}" alt="">{{end}}<span>{{.Label}} × {{.Quantity}}</span></li>{{end}}</ul>
 <p class="total">{{.Total}}</p>
 <form method="post">
@@ -269,11 +390,10 @@ func (s *Server) payPage(w http.ResponseWriter, r *http.Request, id string) {
 		s.mu.Lock()
 		s.sessions[id].Paid, s.sessions[id].Buyer = true, b
 		s.mu.Unlock()
-		if s.WebhookURL != "" {
-			if code, err := s.Deliver(s.Event("checkout.session.completed", id, b, "paid")); err != nil || code != http.StatusOK {
-				http.Error(w, fmt.Sprintf("webhook: %d, %v", code, err), http.StatusBadGateway)
-				return
-			}
+		sess.Paid, sess.Buyer = true, b
+		if code, err := s.notify(sess); err != nil || code != http.StatusOK {
+			http.Error(w, fmt.Sprintf("webhook: %d, %v", code, err), http.StatusBadGateway)
+			return
 		}
 		// Like Stripe: {CHECKOUT_SESSION_ID} is replaced with the reference of the session.
 		http.Redirect(w, r, strings.ReplaceAll(sess.Form.Get("success_url"), "{CHECKOUT_SESSION_ID}", id), http.StatusSeeOther)
@@ -289,5 +409,5 @@ func (s *Server) payPage(w http.ResponseWriter, r *http.Request, id string) {
 		lines = append(lines, line{Label: sess.Form.Get(li + "[price_data][product_data][name]"), Quantity: sess.Form.Get(li + "[quantity]"),
 			Image: sess.Form.Get(li + "[price_data][product_data][images][0]")})
 	}
-	_ = payTemplate.Execute(w, map[string]any{"Lines": lines, "Total": total, "Cancel": sess.Form.Get("cancel_url")})
+	_ = payTemplate.Execute(w, map[string]any{"Lines": lines, "Total": total, "Cancel": sess.Form.Get("cancel_url"), "Account": sess.Account})
 }

@@ -28,6 +28,7 @@
 - une photo peut figurer dans plusieurs séries ;
 - une administration dans le navigateur, protégée par mot de passe et code à usage unique ([comptes et sécurité](docs/fr/admin.md)) : photos, tags, séries, formats et prix, commandes, réglages, un éditeur visuel de l'apparence avec aperçu en direct, validation des tags suggérés ;
 - la vente de tirages par carte bancaire avec Stripe, avec un panier sans compte : la commande est enregistrée au paiement, le photographe et l'acheteur reçoivent un e-mail ([vendre des tirages](docs/fr/sales.md)) ;
+- l'impression et l'expédition automatiques chez Gelato, et une page où l'acheteur suit sa commande ;
 - 20 photos de démonstration pour essayer sans rien publier ;
 - un serveur qui démarre avec une base PostgreSQL et un stockage sur disque ou compatible S3 ;
 - une galerie à la racine d'un domaine ou [dans un sous-dossier d'un site existant](docs/fr/proxy.md) (`https://exemple.fr/galerie`), derrière Caddy ou nginx ;

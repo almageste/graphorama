@@ -117,8 +117,13 @@ type Order struct {
 	AmountCents int
 	Currency    string
 	Status      OrderStatus
+	// TrackingToken is the unguessable identifier of the page of the buyer (F-46), given when the
+	// order is recorded.
+	TrackingToken string
 	// PaymentProvider and PaymentRef identify the payment (S-06: one order per payment).
 	PaymentProvider, PaymentRef string
+	// Test: paid in the test mode of the provider, without real money.
+	Test                        bool
 	CustomerName, CustomerEmail string
 	Shipping                    Address
 	PrintProviderRef            string

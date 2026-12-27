@@ -58,6 +58,8 @@ type Config struct {
 	// SecretsKey (SECRETS_KEY) encrypts the secrets kept in the database (S-07); empty: they stay
 	// readable by whoever reads the database.
 	SecretsKey string
+	// GelatoAPIURL (GELATO_API_URL) replaces the API of Gelato (fake Gelato, for tests only).
+	GelatoAPIURL string
 
 	DefaultPortfolio DefaultPortfolio
 
@@ -72,6 +74,10 @@ type Config struct {
 	// AI suggests tags for the photos uploaded from the admin (F-27, F-39); disabled if both URL and
 	// Key are empty.
 	AI AI
+
+	// BackupDir (BACKUP_DIR) is the folder shared with the program of the machine that copies the
+	// server outside it (F-69); empty: no copy is shown in the admin.
+	BackupDir string
 }
 
 // AI configures the vision model that suggests tags. Same variables as the command line.
@@ -102,7 +108,8 @@ type SMTP struct {
 // Enabled reports whether an SMTP server is configured.
 func (s SMTP) Enabled() bool { return s.Host != "" }
 
-// Stripe configures payment through Stripe Checkout.
+// Stripe configures payment through Stripe Checkout. The two secrets are the account of the server,
+// for its first portfolio; the other settings also apply to the accounts of the portfolios (F-47).
 type Stripe struct {
 	SecretKey     string
 	WebhookSecret string
@@ -298,8 +305,8 @@ func Load(lookup Lookup) (Config, error) {
 		ShippingCountries: splitList(get("STRIPE_SHIPPING_COUNTRIES")), APIURL: get("STRIPE_API_URL"),
 	}
 	switch {
-	case c.Stripe.SecretKey == "" && (c.Stripe.WebhookSecret != "" || len(c.Stripe.ShippingCountries) > 0 || c.Stripe.APIURL != ""):
-		fail("STRIPE_WEBHOOK_SECRET, STRIPE_SHIPPING_COUNTRIES and STRIPE_API_URL require STRIPE_SECRET_KEY: set it or remove them")
+	case c.Stripe.SecretKey == "" && (c.Stripe.WebhookSecret != ""):
+		fail("STRIPE_WEBHOOK_SECRET requires STRIPE_SECRET_KEY: set it or remove both")
 	case c.Stripe.SecretKey != "" && c.Stripe.WebhookSecret == "":
 		fail("STRIPE_SECRET_KEY also requires STRIPE_WEBHOOK_SECRET (whsec_…, given by Stripe when the webhook is created): without it, no order would be recorded")
 	case strings.HasPrefix(c.Stripe.SecretKey, "sk_live_") || strings.HasPrefix(c.Stripe.SecretKey, "rk_live_"):
@@ -310,6 +317,8 @@ func Load(lookup Lookup) (Config, error) {
 			fail("STRIPE_API_URL is only for testing: remove it with a live Stripe key")
 		}
 	}
+
+	c.GelatoAPIURL = get("GELATO_API_URL")
 
 	c.SMTP = SMTP{Host: get("SMTP_HOST"), TLS: get("SMTP_TLS"), Username: get("SMTP_USERNAME"), Password: get("SMTP_PASSWORD"), From: get("MAIL_FROM")}
 	if v := get("SMTP_PORT"); v != "" {
@@ -330,6 +339,8 @@ func Load(lookup Lookup) (Config, error) {
 	if c.SMTP.TLS != "" && c.SMTP.TLS != "starttls" && c.SMTP.TLS != "tls" && c.SMTP.TLS != "none" {
 		fail("SMTP_TLS must be starttls, tls or none (got %q)", c.SMTP.TLS)
 	}
+
+	c.BackupDir = get("BACKUP_DIR")
 
 	if !strings.EqualFold(get("GRAPHORAMA_AI"), "off") {
 		c.AI = AI{URL: get("GRAPHORAMA_AI_URL"), Key: get("GRAPHORAMA_AI_KEY"), Model: get("GRAPHORAMA_AI_MODEL")}

@@ -79,9 +79,12 @@ kept, and so is the only site of a server. There is no way back, except a backup
 ## What the sites share
 
 - **The server**: its disk, its updates, its backups. A restoration puts every site back.
-- **Payments**: a server has a single Stripe account. Every sale, on any of its sites, is paid to that
-  account. Someone who sells for themselves needs their own installation.
+- **The delivery countries** of the prints.
 - **The sending address** of the emails.
+
+**Payments are not shared**: each site is paid on its own Stripe account, connected in its *Payment* page.
+An account set on the server with `STRIPE_SECRET_KEY` only serves the first site. See
+[Sell prints](sales.md#connect-your-stripe-account).
 
 With images in S3 buckets, allow each domain name to send files to them: see
 [Upload photos](admin.md#upload-photos).

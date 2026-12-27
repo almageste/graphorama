@@ -15,7 +15,7 @@ go install github.com/almageste/graphorama/cmd/graphorama@latest
 Créez un jeton d'API sur le serveur, une fois :
 
 ```sh
-graphorama-server token create            # affiche le jeton une seule fois : gra_…
+graphorama-server token create mon-portable   # affiche le jeton une seule fois : gra_…
 ```
 
 Puis renseignez l'adresse de la galerie et le jeton, dans l'environnement ou dans le fichier `~/.config/graphorama/env` (sous macOS : `~/Library/Application Support/graphorama/env`) :
@@ -157,3 +157,14 @@ graphorama delete --yes lac-d-automne # sans confirmation
 Une photo liée à des commandes ne peut pas être supprimée : masquez-la.
 
 Masquer retire la photo des pages, des listes et du flux, mais pas ses images : quelqu'un qui a gardé leur adresse peut encore les ouvrir, et les navigateurs les gardent en cache. Ce sont des tailles web filigranées, jamais le fichier d'impression. Pour retirer les images, supprimez la photo.
+
+## Copier le serveur ailleurs
+
+Si la personne qui gère le serveur a mis en place des copies chiffrées hors du serveur :
+
+```sh
+graphorama backup            # fait une copie tout de suite et attend la fin
+graphorama backup --status   # date et résultat de la dernière copie
+```
+
+La copie contient tout le serveur : photos, textes, comptes, commandes et réglages. Le même bouton est dans l'administration, dans *Réglages*. Sinon, la commande répond `no copy outside the server is set up` : voir [Sauvegarder](maintain.md#sauvegarder).

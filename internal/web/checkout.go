@@ -56,9 +56,10 @@ const maxWebhookBody = 256 << 10
 
 func (s *server) registerCheckout(mux *http.ServeMux) {
 	if wh := s.opts.PaymentWebhook; wh != nil {
-		// The portfolio comes from the signed payment, not from the host name: Stripe calls a
-		// single address for the whole instance.
+		// Neither address depends on the host name: the account of the server has a single one for
+		// the whole instance, and that of a portfolio names it (F-47).
 		mux.HandleFunc("POST "+wh.Path, s.paymentWebhook)
+		mux.HandleFunc("POST "+wh.Path+"/{portfolio}/{account}", s.paymentWebhook)
 	}
 	if s.opts.Checkout == nil {
 		return
@@ -80,11 +81,35 @@ func (s *server) registerCheckout(mux *http.ServeMux) {
 		s.redirect(w, r, "/thanks?"+q.Encode(), http.StatusSeeOther)
 	})
 	if s.opts.Cart != nil {
-		mux.HandleFunc("GET /cart", s.withPortfolio(s.cart))
-		mux.HandleFunc("GET /cart/count", s.withPortfolio(s.cartCount))
-		mux.Handle("POST /cart/add", csrf.Handler(s.withPortfolio(s.cartAdd)))
-		mux.Handle("POST /cart/update", csrf.Handler(s.withPortfolio(s.cartUpdate)))
+		mux.HandleFunc("GET /cart", s.withSales(s.cart))
+		mux.HandleFunc("GET /cart/count", s.withSales(s.cartCount))
+		mux.Handle("POST /cart/add", csrf.Handler(s.withSales(s.cartAdd)))
+		mux.Handle("POST /cart/update", csrf.Handler(s.withSales(s.cartUpdate)))
 	}
+}
+
+// canSell tells whether the portfolio sells online (F-47). A failure only hides the buttons: it never
+// breaks the page.
+func (s *server) canSell(ctx context.Context, pid domain.PortfolioID) bool {
+	if s.opts.Checkout == nil {
+		return false
+	}
+	ok, err := s.opts.Checkout.Payments.Available(ctx, pid)
+	if err != nil {
+		s.opts.Logger.ErrorContext(ctx, "payment account", "portfolio", pid, "err", err)
+	}
+	return ok && err == nil
+}
+
+// withSales answers “not found” for a portfolio that does not sell online.
+func (s *server) withSales(h func(http.ResponseWriter, *http.Request, domain.Portfolio)) http.HandlerFunc {
+	return s.withPortfolio(func(w http.ResponseWriter, r *http.Request, p domain.Portfolio) {
+		if !s.canSell(r.Context(), p.ID) {
+			s.notFound(w, r, p)
+			return
+		}
+		h(w, r, p)
+	})
 }
 
 func (s *server) checkout(w http.ResponseWriter, r *http.Request, p domain.Portfolio) {
@@ -129,6 +154,8 @@ func (s *server) checkout(w http.ResponseWriter, r *http.Request, p domain.Portf
 	switch {
 	case err == nil:
 		s.redirect(w, r, session.URL, http.StatusSeeOther)
+	case errors.Is(err, app.ErrSalesClosed):
+		s.notFound(w, r, p)
 	case errors.Is(err, app.ErrEmptyCart):
 		back("empty")
 	case errors.Is(err, app.ErrCartTooLarge):
@@ -159,8 +186,13 @@ func (s *server) paymentWebhook(w http.ResponseWriter, r *http.Request) {
 		http.Error(w, "notification too long or unreadable", http.StatusBadRequest)
 		return
 	}
-	res, err := wh.Record.Execute(r.Context(), payload, r.Header.Get(wh.SignatureHeader))
+	res, err := wh.Record.Execute(r.Context(), app.PaymentEndpoint{Portfolio: domain.PortfolioID(r.PathValue("portfolio")),
+		Account: domain.PaymentAccountID(r.PathValue("account"))}, payload, r.Header.Get(wh.SignatureHeader))
 	switch {
+	case errors.Is(err, app.ErrNoPaymentAccount):
+		s.opts.Logger.WarnContext(r.Context(), "payment notification for an unknown account", "path", r.URL.Path)
+		http.Error(w, "unknown payment account", http.StatusNotFound)
+		return
 	case errors.Is(err, app.ErrInvalidWebhook):
 		s.opts.Logger.WarnContext(r.Context(), "payment notification refused", "err", err)
 		http.Error(w, "signature refused", http.StatusBadRequest)
@@ -185,15 +217,43 @@ func (s *server) paymentWebhook(w http.ResponseWriter, r *http.Request) {
 	// (S-06).
 	w.Header().Set("Content-Type", "application/json")
 	_, _ = io.WriteString(w, `{"received":true}`)
-	if o := res.Order; o.ID != "" && s.opts.NotifyOrder != nil && (o.AdminNotifiedAt == nil || o.CustomerNotifiedAt == nil) {
+	o := res.Order
+	toPrint := s.opts.PrintOrder != nil && o.Status == domain.OrderPaid
+	toNotify := s.opts.NotifyOrder != nil && (o.AdminNotifiedAt == nil || o.CustomerNotifiedAt == nil)
+	if o.ID != "" && (toPrint || toNotify) {
 		ctx := context.WithoutCancel(r.Context())
 		s.background(func() {
+			// Printing first: the email to the photographer tells whether something is left to do.
+			if toPrint {
+				s.printOrder(ctx, o)
+			}
+			if !toNotify {
+				return
+			}
 			ctx, cancel := context.WithTimeout(ctx, 2*time.Minute)
 			defer cancel()
 			if _, err := s.opts.NotifyOrder.Execute(ctx, o.PortfolioID, o.ID, s.baseURL); err != nil {
 				s.opts.Logger.ErrorContext(ctx, "order emails", "order", o.Reference(), "err", err)
 			}
 		})
+	}
+}
+
+// printOrder sends an order to the print provider (F-43) and warns the photographer of a failure.
+func (s *server) printOrder(ctx context.Context, o domain.Order) {
+	ctx, cancel := context.WithTimeout(ctx, 2*time.Minute)
+	defer cancel()
+	rec, failed, err := s.opts.PrintOrder.Execute(ctx, o.PortfolioID, o.ID, s.baseURL)
+	switch {
+	case err != nil:
+		s.opts.Logger.ErrorContext(ctx, "order not sent to the print provider", "portfolio", o.PortfolioID, "order", o.Reference(), "err", err)
+	case rec != nil:
+		s.opts.Logger.InfoContext(ctx, "order sent to the print provider", "portfolio", o.PortfolioID, "order", o.Reference(), "ref", rec.Ref, "state", string(rec.State))
+	}
+	if failed && s.opts.NotifyOrder != nil {
+		if err := s.opts.NotifyOrder.PrintFailed(ctx, o.PortfolioID, o.ID, rec.Problem, s.baseURL); err != nil {
+			s.opts.Logger.ErrorContext(ctx, "print failure email", "order", o.Reference(), "err", err)
+		}
 	}
 }
 
@@ -215,6 +275,8 @@ type ThanksView struct {
 	PhotoURL  string
 	Total     string
 	Reference string
+	// TrackingURL is the page that follows the order (F-46).
+	TrackingURL string
 	// SendsEmail: a confirmation email really goes out (email server configured).
 	SendsEmail bool
 }
@@ -243,6 +305,9 @@ func (s *server) thanks(w http.ResponseWriter, r *http.Request, p domain.Portfol
 		case err == nil:
 			o := v.Order
 			view = ThanksView{Confirmed: true, Total: tr.Price(o.AmountCents, o.Currency), Reference: o.Reference()}
+			if s.opts.Track != nil {
+				view.TrackingURL = s.path(app.TrackingPath(o))
+			}
 			for _, it := range v.Items {
 				item := ThanksItem{Title: it.PhotoTitle, Product: it.ProductLabel, Quantity: copies(tr, it.Quantity)}
 				if it.Photo.Status == domain.PhotoPublished {

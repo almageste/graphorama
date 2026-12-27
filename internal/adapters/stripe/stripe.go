@@ -51,6 +51,9 @@ type Options struct {
 	// SecretKey is the secret key (sk_test_… in test mode, sk_live_… in production) or a restricted
 	// key (rk_…) allowed to write Checkout sessions.
 	SecretKey string
+	// VerifyOnly: the account is retired (F-47). It has no key: it checks its last notifications and
+	// opens no payment.
+	VerifyOnly bool
 	// WebhookSecret is the signing secret of the endpoint (whsec_…).
 	WebhookSecret string
 	// ShippingCountries are the delivery countries offered (two-letter ISO codes).
@@ -73,7 +76,7 @@ var _ app.PaymentProvider = (*Provider)(nil)
 // New checks the configuration.
 func New(o Options) (*Provider, error) {
 	o.SecretKey, o.WebhookSecret = strings.TrimSpace(o.SecretKey), strings.TrimSpace(o.WebhookSecret)
-	if !hasPrefix(o.SecretKey, "sk_test_", "sk_live_", "rk_test_", "rk_live_") {
+	if !(o.VerifyOnly && o.SecretKey == "") && !hasPrefix(o.SecretKey, "sk_test_", "sk_live_", "rk_test_", "rk_live_") {
 		return nil, errors.New("invalid Stripe key: expected sk_test_… (test mode) or sk_live_…")
 	}
 	if !strings.HasPrefix(o.WebhookSecret, "whsec_") {
@@ -97,6 +100,9 @@ func New(o Options) (*Provider, error) {
 		return nil, fmt.Errorf("invalid Stripe API address %q (https required outside localhost)", o.APIBase)
 	}
 	o.APIBase = u.String()
+	if o.APIBase != DefaultAPIBase && hasPrefix(o.SecretKey, "sk_live_", "rk_live_") {
+		return nil, errors.New("a live Stripe key is never sent to a fake Stripe (STRIPE_API_URL)")
+	}
 	if o.HTTPClient == nil {
 		o.HTTPClient = &http.Client{Timeout: 20 * time.Second}
 	}
@@ -114,9 +120,13 @@ func (p *Provider) TestMode() bool { return hasPrefix(p.o.SecretKey, "sk_test_",
 
 // CheckoutOrigin is the origin of the payment pages, to allow in the CSP (form-action): the “Order”
 // form is redirected to it.
-func (p *Provider) CheckoutOrigin() string {
-	if p.o.APIBase != DefaultAPIBase {
-		return p.o.APIBase
+func (p *Provider) CheckoutOrigin() string { return CheckoutOrigin(p.o.APIBase) }
+
+// CheckoutOrigin is that origin for an API address, empty for the default one: every account of the
+// server shares it.
+func CheckoutOrigin(apiBase string) string {
+	if apiBase = strings.TrimRight(apiBase, "/"); apiBase != "" && apiBase != DefaultAPIBase {
+		return apiBase
 	}
 	return "https://checkout.stripe.com"
 }
@@ -124,6 +134,9 @@ func (p *Provider) CheckoutOrigin() string {
 func (p *Provider) Name() string { return "stripe" }
 
 func (p *Provider) CreateCheckout(ctx context.Context, req app.CheckoutRequest) (app.CheckoutSession, error) {
+	if p.o.SecretKey == "" {
+		return app.CheckoutSession{}, fmt.Errorf("%w: retired Stripe account", app.ErrPaymentUnavailable)
+	}
 	f := url.Values{}
 	f.Set("mode", "payment")
 	f.Set("locale", string(cmp.Or(req.Locale, domain.DefaultLocale)))
@@ -249,6 +262,7 @@ type session struct {
 	ID              string            `json:"id"`
 	Mode            string            `json:"mode"`
 	PaymentStatus   string            `json:"payment_status"`
+	Livemode        bool              `json:"livemode"`
 	AmountTotal     int               `json:"amount_total"`
 	Currency        string            `json:"currency"`
 	Metadata        map[string]string `json:"metadata"`
@@ -305,7 +319,7 @@ func (p *Provider) ParseWebhook(payload []byte, signature string) (app.Payment, 
 		name = s.CustomerDetails.Name
 	}
 	return app.Payment{
-		Provider: p.Name(), Ref: s.ID,
+		Provider: p.Name(), Ref: s.ID, Test: !s.Livemode,
 		Portfolio: domain.PortfolioID(s.Metadata[metaPortfolio]), Items: items,
 		AmountCents: s.AmountTotal, Currency: strings.ToUpper(s.Currency),
 		CustomerName: name, CustomerEmail: s.CustomerDetails.Email,

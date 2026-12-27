@@ -149,11 +149,16 @@ vient pas de vous, changez votre mot de passe dans *Mon compte* : cela ferme les
 - **Réglages** : langue, noms de domaine (le premier est l'adresse principale ;
   celui par lequel vous êtes connecté ne peut pas être retiré, et sur un serveur qui
   accueille [plusieurs sites](portfolios.md), seul l'administrateur de l'instance peut en ajouter un), pages À propos et Contact en
-  Markdown, filigrane des prochaines photos publiées, adresse pour les avis de commande.
+  Markdown, filigrane des prochaines photos publiées, adresse pour les avis de commande. Si le serveur
+  est copié ailleurs, la date de la dernière copie et un bouton pour en faire une tout de suite.
 - **Apparence** : éditeur visuel avec aperçu en direct : styles prêts à l'emploi, couleurs, polices, logo,
   nom, textes de l'accueil,
   mises en page. Les essais attendent dans un brouillon jusqu'à la publication, qui peut être
   annulée. Voir [themes.md](themes.md).
+- **Paiement** : le compte Stripe qui reçoit les ventes du site. Voir
+  [Vendre des tirages](sales.md#connecter-votre-compte-stripe).
+- **Impression** : le compte Gelato qui imprime les commandes sans intervention. Voir
+  [Vendre des tirages](sales.md#imprimer-automatiquement-avec-gelato).
 - **Jetons** : un jeton par ordinateur qui publie avec la commande `graphorama`, avec une durée
   de validité. Le jeton n'est affiché qu'une fois ; la liste montre sa dernière utilisation. Il
   appartient au compte qui le crée et cesse de marcher avec son accès. Un jeton créé sur le serveur
@@ -184,5 +189,5 @@ temps qu'une page reste dans le cache du navigateur.
   est refusée (en-têtes `Sec-Fetch-Site` et `Origin`).
 - Changer de mot de passe ferme les autres sessions du compte.
 
-Le secret TOTP est stocké en clair dans la base (il faut le relire pour vérifier un code) :
-protégez les sauvegardes de la base comme les mots de passe.
+Le secret TOTP est chiffré dans la base avec `SECRETS_KEY` ; sans ce réglage, il est stocké en clair. Protégez
+les sauvegardes de la base comme les mots de passe.

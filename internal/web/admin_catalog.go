@@ -137,6 +137,8 @@ func productError(tr *translator, err error) string {
 		return tr.T("Enter the price in euros, for example 65 or 65.50 (€100,000 at most).")
 	case errors.Is(err, domain.ErrInvalidProductKind):
 		return tr.T("Unknown product type.")
+	case errors.Is(err, app.ErrPrintProduct):
+		return tr.T("Gelato does not know this lab reference: copy the product UID from your Gelato account.")
 	case errors.Is(err, domain.ErrInvalidPrintLab):
 		return tr.T("Unknown print provider.")
 	}

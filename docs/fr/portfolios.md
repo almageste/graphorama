@@ -82,9 +82,12 @@ sauvegarde.
 ## Ce que les sites partagent
 
 - **Le serveur** : son disque, ses mises à jour, ses sauvegardes. Une restauration remet tous les sites.
-- **Les paiements** : un serveur a un seul compte Stripe. Toute vente, sur n'importe lequel de ses
-  sites, est versée à ce compte. Une personne qui vend pour elle-même a besoin de sa propre installation.
+- **Les pays de livraison** des tirages.
 - **L'adresse d'envoi** des e-mails.
+
+**Les paiements ne sont pas partagés** : chaque site est payé sur son propre compte Stripe, connecté dans sa
+page *Paiement*. Un compte réglé sur le serveur avec `STRIPE_SECRET_KEY` ne sert que le premier site. Voir
+[Vendre des tirages](sales.md#connecter-votre-compte-stripe).
 
 Avec des images dans des buckets S3, autorisez chaque nom de domaine à y envoyer des fichiers : voir
 [Envoyer des photos](admin.md#envoyer-des-photos).

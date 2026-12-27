@@ -1,0 +1,12 @@
+{{define "subject"}}La commande {{.Reference}} n'est pas partie au laboratoire{{end}}
+{{define "body"}}Bonjour,
+
+La commande {{.Reference}} de {{.PortfolioName}} est payée, mais elle n'a pas pu être envoyée au laboratoire :
+{{.Reason}}
+
+Ouvrez la commande dans l'administration pour corriger et réessayer, ou pour la faire imprimer à la main :
+{{.OrderURL}}
+
+-- 
+Graphorama, pour {{.PortfolioName}}
+{{end}}

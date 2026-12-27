@@ -21,7 +21,7 @@ var _ app.OrderRepository = OrderRepository{}
 
 const orderColumns = `id, portfolio_id, number, amount_cents, currency, status,
 	payment_provider, payment_ref, customer_name, customer_email, shipping_address, coalesce(print_provider_ref, ''),
-	created_at, sent_to_lab_at, shipped_at, cancelled_at, admin_notified_at, customer_notified_at`
+	created_at, sent_to_lab_at, shipped_at, cancelled_at, admin_notified_at, customer_notified_at, tracking_token, test`
 
 func utcPtr(t *time.Time) *time.Time {
 	if t == nil {
@@ -36,7 +36,7 @@ func scanOrder(row pgx.Row) (domain.Order, error) {
 	var addr []byte
 	err := row.Scan(&o.ID, &o.PortfolioID, &o.Number, &o.AmountCents, &o.Currency, &o.Status,
 		&o.PaymentProvider, &o.PaymentRef, &o.CustomerName, &o.CustomerEmail, &addr, &o.PrintProviderRef,
-		&o.CreatedAt, &o.SentToLabAt, &o.ShippedAt, &o.CancelledAt, &o.AdminNotifiedAt, &o.CustomerNotifiedAt)
+		&o.CreatedAt, &o.SentToLabAt, &o.ShippedAt, &o.CancelledAt, &o.AdminNotifiedAt, &o.CustomerNotifiedAt, &o.TrackingToken, &o.Test)
 	if err != nil {
 		return o, err
 	}
@@ -69,13 +69,13 @@ func (r OrderRepository) Create(ctx context.Context, o domain.Order) (domain.Ord
 		saved, err = scanOrder(tx.QueryRow(ctx, `
 			INSERT INTO orders (id, portfolio_id, number, amount_cents, currency, status,
 				payment_provider, payment_ref, customer_name, customer_email, shipping_address, print_provider_ref, created_at,
-				admin_notified_at, customer_notified_at)
+				admin_notified_at, customer_notified_at, test)
 			VALUES ($1, $2, (SELECT coalesce(max(number), 0) + 1 FROM orders WHERE portfolio_id = $2), $3, $4, $5,
-				$6, $7, $8, $9, $10, $11, $12, $13, $14)
+				$6, $7, $8, $9, $10, $11, $12, $13, $14, $15)
 			RETURNING `+orderColumns,
 			o.ID, o.PortfolioID, o.AmountCents, o.Currency, o.Status,
 			o.PaymentProvider, o.PaymentRef, o.CustomerName, o.CustomerEmail, addr, nullIfZero(o.PrintProviderRef), o.CreatedAt,
-			o.AdminNotifiedAt, o.CustomerNotifiedAt))
+			o.AdminNotifiedAt, o.CustomerNotifiedAt, o.Test))
 		if err != nil {
 			return err
 		}
@@ -179,6 +179,14 @@ func (r OrderRepository) FindByPayment(ctx context.Context, pid domain.Portfolio
 	return r.one(ctx, pid, o, err)
 }
 
+func (r OrderRepository) FindByTracking(ctx context.Context, pid domain.PortfolioID, token string) (domain.Order, error) {
+	if !isUUID(string(pid)) || token == "" {
+		return domain.Order{}, app.ErrOrderNotFound
+	}
+	o, err := scanOrder(r.Pool.QueryRow(ctx, `SELECT `+orderColumns+` FROM orders WHERE portfolio_id = $1 AND tracking_token = $2`, pid, token))
+	return r.one(ctx, pid, o, err)
+}
+
 func (r OrderRepository) MarkNotified(ctx context.Context, pid domain.PortfolioID, id domain.OrderID, to domain.OrderRecipient, at time.Time) error {
 	if !isUUID(string(pid)) || !isUUID(string(id)) {
 		return app.ErrOrderNotFound
@@ -255,6 +263,23 @@ func (r OrderRepository) ReleaseNotification(ctx context.Context, pid domain.Por
 		_, err = r.FindByID(ctx, pid, id)
 	}
 	return err
+}
+
+func (r OrderRepository) UpdateShipping(ctx context.Context, pid domain.PortfolioID, id domain.OrderID, a domain.Address) error {
+	if !isUUID(string(pid)) || !isUUID(string(id)) {
+		return app.ErrOrderNotFound
+	}
+	ct, err := r.Pool.Exec(ctx, `UPDATE orders SET shipping_address = $3 WHERE portfolio_id = $1 AND id = $2 AND status = 'paid'`, pid, id, a)
+	if err != nil {
+		return err
+	}
+	if ct.RowsAffected() == 0 {
+		if _, err := r.FindByID(ctx, pid, id); err != nil {
+			return err
+		}
+		return app.ErrOrderChanged
+	}
+	return nil
 }
 
 func (r OrderRepository) UpdateStatus(ctx context.Context, o domain.Order, from domain.OrderStatus) error {

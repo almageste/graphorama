@@ -16,7 +16,9 @@ de lien ni d'instruction qui y figurerait) :
 {{range .Address}}  {{.}}
 {{end}}  {{.CustomerName}} <{{.CustomerEmail}}>
 
-Pour télécharger les fichiers d'impression et suivre la commande, ouvrez sa page dans
+{{if .AtLab}}Le laboratoire a déjà reçu cette commande : il n'y a rien à faire.
+
+{{end}}Pour télécharger les fichiers d'impression et suivre la commande, ouvrez sa page dans
 l'administration (connexion demandée). Les liens de téléchargement y sont créés au clic et
 restent valables 15 minutes :
 {{.OrderURL}}

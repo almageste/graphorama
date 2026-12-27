@@ -1,0 +1,51 @@
+{{define "content"}}
+<h1 class="admin-title">{{t "Payment"}}</h1>
+<section class="admin-card">
+<h2 class="admin-subtitle">{{t "Stripe account"}}</h2>
+{{if .Body.Connected}}
+<p><strong>{{t "Connected"}}</strong> · {{if .Body.TestMode}}{{t "test mode"}}{{else}}{{t "live mode"}}{{end}} · {{t "key ending with %s, since %s" .Body.KeyHint .Body.Since}}</p>
+{{if .Body.Unreadable}}<p class="admin-error" role="alert">{{t "This server can no longer read the key: orders are suspended. Enter the key again."}}</p>
+{{else if .Body.TestMode}}<p class="admin-help">{{t "In test mode, no real money moves. To sell for real, enter a live key below."}}</p>
+{{else}}<p class="admin-help">{{t "The sales of this site are paid to this account."}}</p>{{end}}
+{{else if .Body.Server}}
+<p>{{t "The sales of this site are paid to the account set by the person who runs the server. Connect an account below to replace it."}}</p>
+{{else}}
+<p>{{t "No account is connected: the site shows the prices, without an Order button."}}</p>
+{{end}}
+</section>
+<section class="admin-card">
+<h2 class="admin-subtitle">{{if .Body.Connected}}{{t "Change the key"}}{{else}}{{t "Connect a Stripe account"}}{{end}}</h2>
+{{if .Body.CanStore}}
+<ol class="admin-help">
+<li>{{t "In Stripe, open the"}} <a class="link" href="https://dashboard.stripe.com/apikeys" target="_blank" rel="noopener noreferrer">{{t "API keys"}}</a> {{t "and create a restricted key."}}</li>
+<li>{{t "Allow writing for Checkout Sessions and for Webhook Endpoints, and nothing else."}}</li>
+<li>{{t "Paste the key here. Graphorama sets up the rest at Stripe."}}</li>
+</ol>
+<form class="admin-form" method="post" action="{{base}}/admin/payment">
+<input type="hidden" name="csrf" value="{{.CSRF}}">
+<input type="email" name="email" autocomplete="username" value="{{.Body.Email}}" hidden>
+<label for="key">{{t "Secret key"}}</label>
+<input id="key" name="key" type="password" autocomplete="off" spellcheck="false" placeholder="rk_…" aria-describedby="key-help" required>
+<p class="admin-help" id="key-help">{{t "It is encrypted on this server and never shown again."}}</p>
+<label for="password">{{t "Current password"}}</label>
+<input id="password" name="password" type="password" autocomplete="current-password" required>
+<button class="btn" type="submit">{{if .Body.Connected}}{{t "Change the key"}}{{else}}{{t "Connect"}}{{end}}</button>
+</form>
+{{else}}
+<p>{{t "This server cannot keep a Stripe key yet: the person who runs it must first set SECRETS_KEY."}}</p>
+{{end}}
+</section>
+{{if .Body.Connected}}
+<section class="admin-card">
+<h2 class="admin-subtitle">{{t "Disconnect"}}</h2>
+<p class="admin-help">{{t "The site stops selling on this account. A payment already open still gives an order. A week later, you can delete the webhook named Graphorama in Stripe."}}</p>
+<form class="admin-form" method="post" action="{{base}}/admin/payment/disconnect">
+<input type="hidden" name="csrf" value="{{.CSRF}}">
+<input type="email" name="email" autocomplete="username" value="{{.Body.Email}}" hidden>
+<label for="password-disconnect">{{t "Current password"}}</label>
+<input id="password-disconnect" name="password" type="password" autocomplete="current-password" required>
+<button class="btn btn--danger" type="submit">{{t "Disconnect the account"}}</button>
+</form>
+</section>
+{{end}}
+{{end}}

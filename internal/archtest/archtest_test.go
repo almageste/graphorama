@@ -63,6 +63,11 @@ func ruleFor(pkg string) (rule, bool) {
 	case pkg == "internal/adapters/stripe/stripetest":
 		// Fake Stripe: standard library only, no Graphorama logic.
 		return rule{}, true
+	case pkg == "internal/adapters/gelato":
+		// Gelato HTTP API with the standard library; the tests go through the fake Gelato.
+		return rule{internal: appAndDomain, testOnly: []string{"internal/contracttest", "internal/adapters/gelato/gelatotest"}}, true
+	case pkg == "internal/adapters/gelato/gelatotest":
+		return rule{}, true
 	case pkg == "internal/demo":
 		return rule{internal: appAndDomain, testOnly: []string{"internal/app/memory"}}, true
 	case strings.HasPrefix(pkg, "internal/adapters/"):
@@ -70,6 +75,8 @@ func ruleFor(pkg string) (rule, bool) {
 	case pkg == "tools/fake-stripe":
 		// Development tool: the fake Stripe only, never in the server image.
 		return rule{internal: []string{"internal/adapters/stripe/stripetest"}}, true
+	case pkg == "tools/fake-gelato":
+		return rule{internal: []string{"internal/adapters/gelato/gelatotest"}}, true
 	case pkg == "internal/archtest", pkg == "themes":
 		return rule{}, true
 	case strings.HasPrefix(pkg, "cmd/"):

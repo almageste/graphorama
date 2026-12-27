@@ -7,7 +7,7 @@ visiteur choisit un format et une quantité sur la fiche photo, commande tout de
 remplit un panier, paie sur la page de Stripe, et la commande apparaît dans l'administration.
 Vous la transmettez ensuite au laboratoire.
 
-La vente est facultative : sans configuration Stripe, la fiche photo affiche les formats et
+La vente est facultative : sans compte Stripe, la fiche photo affiche les formats et
 leurs prix, avec un renvoi vers la page Contact.
 
 ## Ce que voit l'acheteur
@@ -32,42 +32,66 @@ Le prix vient toujours du catalogue, jamais du formulaire : modifier la page dan
 navigateur ne change pas le montant. Un format à moins de 0,50 € (minimum d'un paiement par
 carte) reste affiché, sans achat en ligne.
 
-## Configurer Stripe
+## Connecter votre compte Stripe
+
+Chaque site est payé sur son propre compte Stripe, connecté dans son administration.
 
 1. Créez un compte sur [stripe.com](https://stripe.com). Le **mode test** fonctionne tout de
    suite, sans activer le compte ni donner de coordonnées bancaires.
-2. Dans *Développeurs > Clés API*, copiez la clé secrète de test (`sk_test_…`). Pour limiter
-   les droits, créez plutôt une clé restreinte (`rk_test_…`) avec le seul droit
-   « Checkout Sessions : écriture ».
-3. Renseignez les variables d'environnement du serveur :
+2. Dans Stripe, ouvrez *Développeurs > Clés API* et créez une **clé restreinte**. Autorisez
+   l'*écriture* pour **Checkout Sessions** et pour **Webhook Endpoints**, et rien d'autre.
+3. Dans l'administration, ouvrez *Paiement*, collez la clé et tapez votre mot de passe.
 
-   ```
-   STRIPE_SECRET_KEY=sk_test_…
-   STRIPE_WEBHOOK_SECRET=whsec_…    # étape suivante
-   STRIPE_SHIPPING_COUNTRIES=FR     # pays de livraison, séparés par des virgules
-   ```
+C'est tout : Graphorama vérifie la clé et crée le webhook, l'adresse que Stripe appelle une fois le
+paiement encaissé. Le bouton Commander apparaît sur les photos qui ont un format en vente.
+Commencez avec une clé de test (`rk_test_…`) et payez avec la carte `4242 4242 4242 4242` ;
+saisissez ensuite une clé réelle (`rk_live_…`) pour vendre pour de vrai. Une clé réelle n'est
+acceptée que si le site est en https.
 
-4. Dans *Développeurs > Webhooks*, ajoutez une destination :
-   - URL : `https://<votre site>/webhooks/stripe` ;
-   - événements : `checkout.session.completed` et `checkout.session.async_payment_succeeded`.
+La clé est chiffrée avec `SECRETS_KEY`, un réglage du serveur que
+[l'installation en une commande](install.md) contient déjà, et elle n'est plus jamais affichée : la
+page n'en donne que les quatre derniers caractères. Sans `SECRETS_KEY`, aucun compte ne peut être
+connecté.
 
-   Stripe affiche alors le secret de signature `whsec_…` : c'est `STRIPE_WEBHOOK_SECRET`.
-   Pour un serveur sur votre ordinateur, `stripe listen --forward-to localhost:3000/webhooks/stripe`
-   (Stripe CLI) donne un secret temporaire.
+- **Renouveler la clé** : saisissez la nouvelle dans la même page. Si elle appartient au même
+  compte Stripe, le webhook ne change pas.
+- **Changer de compte, ou le déconnecter** : la clé précédente est effacée. Un paiement déjà ouvert
+  donne encore sa commande, pendant une semaine. Ensuite, vous pouvez supprimer le webhook nommé
+  « Graphorama » dans *Développeurs > Webhooks* du compte précédent.
 
-Le serveur refuse de démarrer si la configuration est incomplète, et refuse une clé réelle
-(`sk_live_…`) si le site n'est pas en https. Au démarrage, le journal indique
-`payment="stripe (test mode)"`.
+La livraison est limitée à la France par défaut : `STRIPE_SHIPPING_COUNTRIES=FR,BE,CH` la change,
+pour tous les sites du serveur.
+
+### Ou bien sur le serveur
+
+La personne qui gère le serveur peut aussi régler un compte avec des variables d'environnement. Il
+ne sert que le **premier site** du serveur, tant que ce site n'a pas son propre compte.
+
+```
+STRIPE_SECRET_KEY=rk_test_…
+STRIPE_WEBHOOK_SECRET=whsec_…
+```
+
+Créez le webhook à la main dans *Développeurs > Webhooks*, avec l'URL
+`https://<votre site>/webhooks/stripe` et les événements `checkout.session.completed` et
+`checkout.session.async_payment_succeeded` : Stripe affiche alors son secret `whsec_…`. Pour un
+serveur sur votre ordinateur, `stripe listen --forward-to localhost:3000/webhooks/stripe`
+(Stripe CLI) en donne un temporaire.
+
+Le serveur refuse de démarrer si cette configuration est incomplète, et refuse une clé réelle si le
+site n'est pas en https. Au démarrage, le journal indique `payment="stripe (test mode)"`.
+
+### Le prix payé
 
 L'acheteur paie toujours le prix affiché sur la galerie, en euros : chaque session de paiement
 désactive la conversion automatique de devise de Stripe (Adaptive Pricing), même si elle est
-activée dans le tableau de bord. La livraison est limitée à la France par défaut.
+activée dans le tableau de bord.
 
 ## La commande
 
 Quand le paiement est encaissé, Stripe appelle le webhook. Graphorama :
 
-- vérifie la signature (HMAC-SHA256 avec `STRIPE_WEBHOOK_SECRET`) et refuse une notification
+- vérifie la signature (HMAC-SHA256 avec le secret du webhook) et refuse une notification
   de plus de 5 minutes, ce qui empêche de rejouer une ancienne notification ;
 - crée la commande au statut « payée », avec le montant réellement payé, l'adresse de
   livraison et l'e-mail de l'acheteur ; elle apparaît dans *Admin > Commandes* ;
@@ -106,6 +130,81 @@ Chaque connexion (adresse IP, ou bloc /64 en IPv6) peut ouvrir 20 paiements par 
 10 minutes : au-delà, la fiche photo (ou le panier) demande de réessayer plus tard. Cela évite qu'un script
 remplisse le tableau de bord de Stripe ou épuise sa limite d'appels.
 
+## La page de l'acheteur
+
+Chaque commande a sa propre page, dont le lien est dans l'e-mail de confirmation et sur la page
+« Merci ». Elle montre l'avancement (payée, au laboratoire, expédiée, livrée), les articles, et le numéro
+de suivi quand la commande est imprimée [avec Gelato](#imprimer-automatiquement-avec-gelato). Pour une
+commande imprimée à la main, elle suit l'état que vous choisissez dans l'administration.
+
+Toute personne qui a le lien peut lire la page. Elle ne montre donc ni nom, ni adresse, ni montant, ni
+fichier, et les moteurs de recherche ne l'indexent pas. Le lien ne peut pas être deviné. La page d'une
+commande dans l'administration y mène aussi, pour pouvoir le renvoyer.
+
+## Imprimer automatiquement avec Gelato
+
+[Gelato](https://www.gelato.com) imprime et expédie une commande à votre place, près de l'acheteur.
+C'est facultatif : sans lui, vous transmettez vous-même chaque commande à votre laboratoire.
+
+1. Dans votre compte Gelato, ajoutez un moyen de paiement, puis créez une clé d'API dans la partie
+   *Developer*.
+2. Dans l'administration, ouvrez *Impression*, collez la clé et tapez votre mot de passe. Comme la clé
+   Stripe, elle est chiffrée avec `SECRETS_KEY` et n'est plus jamais affichée.
+3. Dans *Produits*, réglez l'impression d'un produit sur *Gelato* et saisissez sa référence du labo :
+   l'UID du produit dans le catalogue de Gelato. Graphorama vérifie que Gelato la connaît.
+
+Vous choisissez ce qui se passe quand une commande est payée :
+
+- **brouillon** (au début) : la commande attend chez Gelato. Rien n'est imprimé ni facturé avant votre
+  clic sur « Imprimer la commande », sur sa page dans l'administration ;
+- **imprimer dès qu'une commande est payée** : il n'y a plus rien à faire. L'e-mail au photographe ne
+  part alors que si une adresse de notification est réglée.
+
+Une commande payée dans le mode test de Stripe reste toujours un brouillon, quel que soit ce réglage : une
+carte de test ne coûte rien au visiteur, alors que Gelato vous facturerait un vrai tirage.
+
+Gelato vous facture chaque tirage ; l'acheteur vous paie le prix de votre catalogue. Attention à
+l'écart entre les deux : il n'est pas vérifié.
+
+Gelato reçoit le nom, l'adresse et l'e-mail de l'acheteur, et un lien privé vers le fichier
+d'impression, valable 15 minutes. L'acheteur ne reçoit jamais ce fichier.
+
+Si une commande ne peut pas partir, vous recevez un e-mail et sa page dit pourquoi : pas de fichier
+d'impression, référence du labo inconnue, clé refusée, ou adresse trop longue pour les étiquettes de
+Gelato (25 caractères pour le prénom et pour le nom, 35 par ligne, 30 pour la ville). Rien n'est coupé :
+corrigez-la sur place et cliquez sur « Réessayer ». Une commande dont la réponse s'est perdue est
+d'abord recherchée chez Gelato, pour ne jamais être imprimée deux fois.
+
+Une commande annulée dans l'administration est aussi annulée chez Gelato, tant qu'elle n'est pas
+imprimée. Quand certains articles ne sont pas imprimés par Gelato, la commande reste parmi celles à
+traiter : imprimez d'abord le brouillon, puis transmettez les autres à votre laboratoire et marquez la
+commande comme transmise.
+
+Si vous connectez un autre compte Gelato, les commandes déjà parties restent dans le précédent : suivez-les
+et annulez-les là-bas. Graphorama vous prévient quand une commande annulée ici peut encore être imprimée.
+
+### Suivre les commandes
+
+Pour que les états et le numéro de suivi reviennent tout seuls, dites à Gelato où les signaler. Dans la
+partie *Developer* de votre compte Gelato, créez un webhook avec ce que donne la page *Impression* :
+
+- son adresse, `https://<votre site>/webhooks/gelato/<identifiant>`, avec la méthode HTTP POST ;
+- les événements *order status updated* et *order item tracking code updated* ;
+- le type d'autorisation HMAC-SHA256, avec l'en-tête `X-Gelato-Signature` et le secret affiché après
+  votre mot de passe.
+
+La commande passe alors seule à « transmise au labo » puis « expédiée », et sa page montre le colis.
+Vous recevez un e-mail quand Gelato a besoin de vous : commande en attente, en échec, annulée ou
+retournée. Sans webhook, le bouton « Lire l'état chez Gelato », sur la page d'une commande, fait la même
+chose à la demande.
+
+Si vous déconnectez Gelato puis le reconnectez, le secret change : recopiez le nouveau dans le webhook.
+
+Une commande en échec ou annulée chez Gelato n'est pas renvoyée par Graphorama : faites-la réimprimer
+là-bas ou à la main. Un remboursement se fait dans Stripe.
+
+Le fichier d'impression doit avoir les proportions du produit : Graphorama ne le vérifie pas.
+
 ## Les e-mails
 
 Une fois la commande enregistrée, deux e-mails partent, dans la langue du portfolio :
@@ -113,7 +212,7 @@ Une fois la commande enregistrée, deux e-mails partent, dans la langue du portf
 - au photographe : photo, format, quantité, montant payé, acheteur et adresse de livraison,
   avec un lien vers la commande dans l'admin. « Répondre » écrit à l'acheteur. Il part à
   l'adresse de notification des réglages, sinon aux comptes du portfolio ;
-- à l'acheteur : le récapitulatif de sa commande. « Répondre » écrit au photographe si une
+- à l'acheteur : le récapitulatif de sa commande, avec le lien pour la suivre. « Répondre » écrit au photographe si une
   adresse de notification est renseignée dans les réglages ; sinon l'e-mail n'invite pas à
   répondre (l'adresse d'un compte sert à se connecter à l'admin et n'est jamais montrée).
 
@@ -159,7 +258,17 @@ STRIPE_SECRET_KEY=sk_test_fake STRIPE_WEBHOOK_SECRET=whsec_fake \
 ```
 
 Le faux Stripe accepte aussi `POST /c/pay/<session>/resend`, qui renvoie la notification d'une
-session payée, comme le bouton « Renvoyer » du tableau de bord de Stripe.
+session payée, comme le bouton « Renvoyer » du tableau de bord de Stripe. Ses paiements sont des paiements
+de test ; l'option `-live` les présente comme réels, pour essayer l'impression sans confirmation.
+
+Ses clés de test `sk_test_alpha` et `sk_test_beta` appartiennent à deux autres comptes : connectez-les
+dans la page *Paiement* de deux sites (avec `SECRETS_KEY` réglée) pour essayer des comptes séparés.
+La page de paiement nomme le compte payé.
+
+Pour essayer l'impression automatique, lancez le faux Gelato (`go run ./tools/fake-gelato`), réglez
+`GELATO_API_URL=http://localhost:12112` sur le serveur et connectez la clé `fake-gelato-key` dans
+*Impression*. Les commandes s'affichent sur http://localhost:12112, où vous pouvez aussi copier le webhook et les
+faire avancer.
 
 Pour voir les e-mails en local, lancez Mailpit (`docker run -p 1025:1025 -p 8025:8025
 axllent/mailpit`) et ajoutez `SMTP_HOST=localhost SMTP_PORT=1025 SMTP_TLS=none

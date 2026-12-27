@@ -142,11 +142,16 @@ password in *My account*: this closes the other sessions.
 - **Settings**: language, host names (the first one is the main
   address; the one you are signed in through cannot be removed, and on a server with
   [several sites](portfolios.md) only the instance admin can add one), About and Contact pages in
-  Markdown, watermark of the next published photos, address for order notifications.
+  Markdown, watermark of the next published photos, address for order notifications. If the server is
+  copied outside it, the date of the last copy and a button to make one now.
 - **Appearance**: visual editor with a live preview: ready-made styles, colors, fonts, logo,
   name, home page texts, layouts. The
   changes wait in a draft until you publish them, and a publication can be undone. See
   [themes.md](themes.md).
+- **Payment**: the Stripe account that receives the sales of the site. See
+  [Sell prints](sales.md#connect-your-stripe-account).
+- **Printing**: the Gelato account that prints the orders without intervention. See
+  [Sell prints](sales.md#print-automatically-with-gelato).
 - **Tokens**: one token per computer that publishes with the `graphorama` command, with an expiry
   date. The token is shown only once; the list shows when it was last used. It belongs to the account
   that creates it and stops working with its access. A token created on the server with
@@ -175,5 +180,5 @@ stays in the browser cache.
   refused (`Sec-Fetch-Site` and `Origin` headers).
 - Changing the password closes the other sessions of the account.
 
-The TOTP secret is stored in clear text in the database (it has to be read back to check a code):
-protect the database backups as you would passwords.
+The TOTP secret is encrypted in the database with `SECRETS_KEY`; without this setting, it is stored in clear
+text. Protect the database backups as you would passwords.

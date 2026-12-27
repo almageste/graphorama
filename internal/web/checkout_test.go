@@ -24,12 +24,12 @@ func salesFixture(t *testing.T, mutate ...func(*Options)) (fixture, *memory.Paym
 		for _, m := range mutate {
 			m(o)
 		}
-		o.Checkout = &app.StartCheckout{Photos: g.Photos, Images: &memory.PublicFileStore{}, Payments: pay}
+		o.Checkout = &app.StartCheckout{Photos: g.Photos, Images: &memory.PublicFileStore{}, Payments: memory.Payments{Provider: pay}}
 		o.Cart = &app.ShowCart{Photos: g.Photos}
 		o.PaymentBy, o.CheckoutOrigin = "Stripe", "https://checkout.stripe.com"
 		o.PaymentWebhook = &PaymentWebhook{Path: "/webhooks/test", SignatureHeader: "Test-Signature", Record: app.RecordPayment{
-			Payments: pay, Orders: g.Orders, Photos: g.Photos, Products: g.Products, IDs: &memory.IDGenerator{}, Clock: memory.NewClock(time.Date(2026, 12, 21, 10, 0, 0, 0, time.UTC))}}
-		o.Thanks = &app.ShowThanks{Orders: g.Orders, Photos: g.Photos, Products: g.Products, Payments: pay}
+			Payments: memory.Payments{Provider: pay}, Orders: g.Orders, Photos: g.Photos, Products: g.Products, IDs: &memory.IDGenerator{}, Clock: memory.NewClock(time.Date(2026, 12, 21, 10, 0, 0, 0, time.UTC))}}
+		o.Thanks = &app.ShowThanks{Orders: g.Orders, Photos: g.Photos, Products: g.Products, Provider: "memory"}
 	}, portfolio(t, "p1", "alex", "Photos d'Alex"))
 	seedGallery(t, f)
 	ctx := context.Background()
@@ -297,5 +297,38 @@ func TestRateLimiter(t *testing.T) {
 	}
 	if rateKey("2001:db8::1") != rateKey("2001:db8::ffff") || rateKey("192.0.2.1") == rateKey("192.0.2.2") {
 		t.Error("IPv6 /64 grouping")
+	}
+}
+
+// A portfolio without a payment account shows its prices, without anything to buy (F-47).
+func TestPortfolioWithoutPaymentAccount(t *testing.T) {
+	f, _ := salesFixture(t)
+	f2 := newFixtureWith(t, func(o *Options, g memory.Gallery) {
+		repo := o.Portfolios.Portfolios
+		pay := app.SitePayments{Accounts: &memory.PaymentAccountRepository{Portfolios: repo}, Portfolios: repo, Box: &memory.SecretBox{}}
+		o.Checkout = &app.StartCheckout{Photos: g.Photos, Payments: pay}
+		o.Cart = &app.ShowCart{Photos: g.Photos}
+		o.PaymentWebhook = &PaymentWebhook{Path: "/webhooks/test", SignatureHeader: "Test-Signature", Record: app.RecordPayment{Payments: pay}}
+	}, portfolio(t, "p1", "alex", "Photos d'Alex"))
+	seedGallery(t, f2)
+	if body := get(f.handler, "localhost", "/photos/lac").Body.String(); !strings.Contains(body, "site-cart") {
+		t.Error("no cart on a portfolio that sells")
+	}
+	body := get(f2.handler, "localhost", "/photos/lac").Body.String()
+	if strings.Contains(body, "purchase__form") || strings.Contains(body, "site-cart") {
+		t.Error("something to buy without a payment account")
+	}
+	if w := get(f2.handler, "localhost", "/cart"); w.Code != http.StatusNotFound {
+		t.Errorf("cart: %d", w.Code)
+	}
+	for _, target := range []string{"/checkout", "/cart/add"} {
+		if w := postForm(f2.handler, target, url.Values{"photo": {"lac"}, "product": {"pr1"}, "quantity": {"1"}}, nil); w.Code != http.StatusNotFound {
+			t.Errorf("%s: %d", target, w.Code)
+		}
+	}
+	for _, target := range []string{"/webhooks/test", "/webhooks/test/p1/unknown"} {
+		if w := postForm(f2.handler, target, nil, nil); w.Code != http.StatusNotFound {
+			t.Errorf("%s: %d", target, w.Code)
+		}
 	}
 }

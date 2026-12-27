@@ -523,6 +523,16 @@ fieldset.formats { margin: 0; padding: 0; border: 0; min-width: 0; }
 .thanks__meta { font-size: .875rem; color: var(--color-muted); }
 .thanks__total { font-size: 1.25rem; font-variant-numeric: tabular-nums; }
 .thanks__actions { display: flex; flex-wrap: wrap; justify-content: center; gap: 1rem; margin-top: 2.5rem; animation-delay: .34s; }
+.tracking { list-style: none; margin: 0; padding: 0; }
+.tracking__step { display: flex; gap: .875rem; align-items: flex-start; min-height: 3.25rem; color: var(--color-muted); }
+.tracking__step.is-done { color: var(--color-text); }
+.tracking__dot { flex: none; width: .75rem; height: .75rem; margin-top: .375rem; border-radius: 50%; border: 1px solid var(--color-border); }
+.is-done .tracking__dot { background: var(--color-text); border-color: var(--color-text); }
+.tracking__parcels { padding-block: 1.25rem; border-block: 1px solid var(--color-rule); }
+.tracking__parcels p { margin: .375rem 0 0; overflow-wrap: anywhere; }
+.tracking__parcels a { text-decoration: underline; text-underline-offset: .2em; }
+.tracking__title { margin: 0; font-size: .875rem; font-weight: 400; color: var(--color-muted); }
+.tracking__note { margin-top: 1.5rem; max-width: 40rem; }
 .button--ghost { border: 1px solid var(--color-border); background: transparent; color: var(--color-text); }
 /* Cart (Q-03): menu link, adding from the photo page, "Cart" page. */
 .site-cart__count:not(:empty) { margin-left: .375rem; font-variant-numeric: tabular-nums; color: var(--color-muted); }

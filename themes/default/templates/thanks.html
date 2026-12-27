@@ -19,6 +19,6 @@
 </div>
 </div>
 {{else}}<p class="lead thanks__lead rise">{{t "Your payment is being confirmed."}}{{if .SendsEmail}} {{t "You will receive a summary by email as soon as it goes through."}}{{end}} {{t "There is nothing else for you to do."}}</p>{{end}}
-<p class="thanks__actions rise"><a class="button" href="{{base}}/">{{t "Back to the gallery"}}</a>{{with .PhotoURL}} <a class="button button--ghost" href="{{.}}">{{t "View the photo again"}}</a>{{end}}</p>
+<p class="thanks__actions rise"><a class="button" href="{{base}}/">{{t "Back to the gallery"}}</a>{{with .TrackingURL}} <a class="button button--ghost" href="{{.}}">{{t "Follow my order"}}</a>{{end}}{{with .PhotoURL}} <a class="button button--ghost" href="{{.}}">{{t "View the photo again"}}</a>{{end}}</p>
 </section>{{end}}
 {{end}}

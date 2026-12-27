@@ -126,6 +126,16 @@ func GalleryClient(t *testing.T, newClient func(t *testing.T) app.GalleryClient)
 		}
 	})
 
+	t.Run("no copy outside the server (F-69)", func(t *testing.T) {
+		c := newClient(t)
+		if _, err := c.BackupStatus(ctx); !errors.Is(err, app.ErrNoBackup) {
+			t.Errorf("BackupStatus: %v", err)
+		}
+		if _, err := c.StartBackup(ctx); !errors.Is(err, app.ErrNoBackup) {
+			t.Errorf("StartBackup: %v", err)
+		}
+	})
+
 	t.Run("publishes, then updates without a duplicate (F-23, F-24)", func(t *testing.T) {
 		c := newClient(t)
 		ph, created, err := c.Publish(ctx, upload(t, c, "sha256:aa", false))

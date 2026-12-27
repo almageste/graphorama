@@ -66,6 +66,9 @@ func Orders(t *testing.T, newRepos func(t *testing.T) (GalleryRepos, app.OrderRe
 	if _, err := repo.Create(ctx, order(a, photo, a3, "cs_1", at)); !errors.Is(err, app.ErrDuplicateOrder) {
 		t.Errorf("same payment twice (S-06): %v", err)
 	}
+	if o, err := repo.Create(ctx, order(b, bPh, bPr, "cs_1", at)); err != nil || o.Number != 2 {
+		t.Errorf("reference already used in another portfolio (F-47): %+v, %v", o, err)
+	}
 	if _, err := repo.Create(ctx, order(a, bPh, a3, "cs_4", at)); err == nil {
 		t.Error("order for a photo of another portfolio accepted")
 	}

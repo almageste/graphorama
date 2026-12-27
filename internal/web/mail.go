@@ -18,6 +18,8 @@ import (
 type MailTemplates struct {
 	orders      map[mailKey]*template.Template
 	signIn      map[domain.Locale]*template.Template
+	printFailed map[domain.Locale]*template.Template
+	printState  map[domain.Locale]*template.Template
 	translators map[domain.Locale]*translator
 }
 
@@ -35,7 +37,8 @@ func NewMailTemplates(theme fs.FS) (*MailTemplates, error) {
 	if err != nil {
 		return nil, err
 	}
-	m := &MailTemplates{orders: map[mailKey]*template.Template{}, signIn: map[domain.Locale]*template.Template{}, translators: translators}
+	m := &MailTemplates{orders: map[mailKey]*template.Template{}, signIn: map[domain.Locale]*template.Template{},
+		printFailed: map[domain.Locale]*template.Template{}, printState: map[domain.Locale]*template.Template{}, translators: translators}
 	parse := func(name string) (*template.Template, error) {
 		t, err := template.ParseFS(theme, "templates/mail/"+name)
 		if err != nil {
@@ -48,6 +51,12 @@ func NewMailTemplates(theme fs.FS) (*MailTemplates, error) {
 	}
 	for _, locale := range domain.Locales {
 		if m.signIn[locale], err = parse("sign-in." + string(locale) + ".txt"); err != nil {
+			return nil, err
+		}
+		if m.printState[locale], err = parse("print-state." + string(locale) + ".txt"); err != nil {
+			return nil, err
+		}
+		if m.printFailed[locale], err = parse("print-failed." + string(locale) + ".txt"); err != nil {
 			return nil, err
 		}
 		for to, prefix := range map[domain.OrderRecipient]string{domain.RecipientAdmin: "order-admin", domain.RecipientCustomer: "order-customer"} {
@@ -71,7 +80,10 @@ type OrderMailView struct {
 	Total                       string
 	CustomerName, CustomerEmail string
 	Address                     []string
-	OrderURL                    string
+	// OrderURL is the page of the admin, never given to the buyer; TrackingURL is theirs.
+	OrderURL, TrackingURL string
+	// AtLab: automatic printing takes care of the order.
+	AtLab bool
 	// CanReply: a reply to the email reaches the photographer (notification address).
 	CanReply bool
 }
@@ -92,8 +104,13 @@ func (m *MailTemplates) OrderMail(to domain.OrderRecipient, d app.OrderMail) (st
 	v := OrderMailView{
 		PortfolioName: d.Portfolio.Name, Reference: o.Reference(), Date: tr.Date(o.CreatedAt.In(adminZone)),
 		Total:        mailPrice(tr, o.AmountCents, o.Currency),
-		CustomerName: oneLine(o.CustomerName), CustomerEmail: oneLine(o.CustomerEmail), OrderURL: d.OrderURL,
+		CustomerName: oneLine(o.CustomerName), CustomerEmail: oneLine(o.CustomerEmail), AtLab: o.Status == domain.OrderSentToLab,
 		CanReply: d.Portfolio.Settings.NotifyEmail != "",
+	}
+	if to == domain.RecipientAdmin {
+		v.OrderURL = d.OrderURL
+	} else {
+		v.TrackingURL = d.TrackingURL
 	}
 	for _, it := range d.Items {
 		item := OrderMailItemView{PhotoTitle: oneLine(it.PhotoTitle), PhotoURL: it.PhotoURL, Product: oneLine(it.ProductLabel),
@@ -131,6 +148,21 @@ func (m *MailTemplates) SignInMail(d app.SignInMail) (string, string, error) {
 	tr := m.translator(d.Portfolio)
 	return renderMail(m.signIn[tr.locale], SignInMailView{PortfolioName: d.Portfolio.Name, Date: tr.Time(d.At),
 		Client: oneLine(d.Client), AccountURL: d.AccountURL, Rescue: d.Rescue})
+}
+
+// PrintFailedMailView is what the print failure templates receive.
+type PrintFailedMailView struct {
+	PortfolioName, Reference, Reason, OrderURL string
+}
+
+func (m *MailTemplates) PrintFailedMail(d app.PrintFailedMail) (string, string, error) {
+	tr := m.translator(d.Portfolio)
+	templates := m.printFailed
+	if k := d.Problem.Kind(); k == "state" || k == "unstopped" {
+		templates = m.printState // accepted by the lab, then stopped
+	}
+	return renderMail(templates[tr.locale], PrintFailedMailView{PortfolioName: d.Portfolio.Name, Reference: d.Order.Reference(),
+		Reason: printProblemText(tr, d.Problem), OrderURL: d.OrderURL})
 }
 
 func (m *MailTemplates) translator(p domain.Portfolio) *translator {

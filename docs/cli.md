@@ -15,7 +15,7 @@ go install github.com/almageste/graphorama/cmd/graphorama@latest
 Create an API token on the server, once:
 
 ```sh
-graphorama-server token create            # shows the token only once: gra_…
+graphorama-server token create my-laptop   # shows the token only once: gra_…
 ```
 
 Then set the address of the gallery and the token, in the environment or in the file `~/.config/graphorama/env` (on macOS: `~/Library/Application Support/graphorama/env`):
@@ -157,3 +157,14 @@ graphorama delete --yes autumn-lake # without confirmation
 A photo tied to orders cannot be deleted: hide it.
 
 Hiding removes the photo from the pages, the lists and the feed, but not its images: someone who kept their address can still open them, and browsers keep them in their cache. These are watermarked web sizes, never the print file. To remove the images, delete the photo.
+
+## Copy the server outside it
+
+If the person who runs the server has set up encrypted copies outside it:
+
+```sh
+graphorama backup            # makes a copy now and waits for the end
+graphorama backup --status   # date and result of the last copy
+```
+
+The copy holds the whole server: photos, texts, accounts, orders and settings. The same button is in the admin, in *Settings*. Otherwise the command answers `no copy outside the server is set up`: see [Back up](maintain.md#back-up).

@@ -1,0 +1,76 @@
+{{define "content"}}
+<h1 class="admin-title">{{t "Printing"}}</h1>
+<section class="admin-card">
+<h2 class="admin-subtitle">{{t "Automatic printing by Gelato"}}</h2>
+<p class="admin-help">{{t "Gelato prints and ships the products whose printing is set to Gelato in the catalog. You pay Gelato for each print, with the payment method of your Gelato account."}}</p>
+{{if .Body.Connected}}
+<p><strong>{{t "Connected"}}</strong> · {{t "key ending with %s, since %s" .Body.KeyHint .Body.Since}}</p>
+{{if .Body.Unreadable}}<p class="admin-error" role="alert">{{t "This server can no longer read the key: orders are not sent. Enter the key again."}}</p>{{end}}
+{{else}}
+<p>{{t "No account is connected: you send every order to the lab yourself."}}</p>
+{{end}}
+</section>
+{{if .Body.Connected}}
+<section class="admin-card">
+<h2 class="admin-subtitle">{{t "Sending the orders"}}</h2>
+<form class="admin-form" method="post" action="{{base}}/admin/printing/mode">
+<input type="hidden" name="csrf" value="{{.CSRF}}">
+<input type="email" name="email" autocomplete="username" value="{{.Body.Email}}" hidden>
+<label class="admin-check"><input type="radio" name="mode" value="draft"{{if .Body.Draft}} checked{{end}}> {{t "Prepare a draft: you confirm each order before it is printed"}}</label>
+<label class="admin-check"><input type="radio" name="mode" value="order"{{if not .Body.Draft}} checked{{end}}> {{t "Print as soon as an order is paid"}}</label>
+<p class="admin-help">{{t "An order paid in the test mode of Stripe always stays a draft."}}</p>
+<label for="password-mode">{{t "Current password"}} <span class="admin-muted">{{t "(to print without confirmation)"}}</span></label>
+<input id="password-mode" name="password" type="password" autocomplete="current-password">
+<button class="btn" type="submit">{{t "Save"}}</button>
+</form>
+</section>
+{{if .Body.WebhookURL}}<section class="admin-card">
+<h2 class="admin-subtitle">{{t "Follow the orders"}}</h2>
+<p class="admin-help">{{t "So that Gelato reports the printing, the shipping and the tracking number here, create a webhook in the Developer section of your Gelato account:"}}</p>
+<ol class="admin-help">
+<li>{{t "Address (URL):"}} <code class="admin-code">{{.Body.WebhookURL}}</code></li>
+<li>{{t "Method: HTTP POST. Events: order status updated, order item tracking code updated."}}</li>
+<li>{{t "Authorization type: HMAC-SHA256, with the header X-Gelato-Signature and this secret:"}}
+{{with .Body.WebhookSecret}}<code class="admin-code" id="webhook-secret">{{.}}</code>{{else}}{{t "shown below, after your password."}}{{end}}</li>
+</ol>
+{{if not .Body.WebhookSecret}}<form class="admin-form" method="post" action="{{base}}/admin/printing/secret">
+<input type="hidden" name="csrf" value="{{.CSRF}}">
+<input type="email" name="email" autocomplete="username" value="{{.Body.Email}}" hidden>
+<label for="password-secret">{{t "Current password"}}</label>
+<input id="password-secret" name="password" type="password" autocomplete="current-password" required>
+<button class="btn btn--secondary" type="submit">{{t "Show the secret"}}</button>
+</form>{{end}}
+</section>{{end}}
+{{end}}
+<section class="admin-card">
+<h2 class="admin-subtitle">{{if .Body.Connected}}{{t "Change the key"}}{{else}}{{t "Connect a Gelato account"}}{{end}}</h2>
+{{if .Body.CanStore}}
+<p class="admin-help">{{t "Create an API key in the Developer section of your Gelato account, then paste it here."}}</p>
+<form class="admin-form" method="post" action="{{base}}/admin/printing">
+<input type="hidden" name="csrf" value="{{.CSRF}}">
+<input type="email" name="email" autocomplete="username" value="{{.Body.Email}}" hidden>
+<label for="key">{{t "API key"}}</label>
+<input id="key" name="key" type="password" autocomplete="off" spellcheck="false" aria-describedby="key-help" required>
+<p class="admin-help" id="key-help">{{t "It is encrypted on this server and never shown again."}}</p>
+<label for="password">{{t "Current password"}}</label>
+<input id="password" name="password" type="password" autocomplete="current-password" required>
+<button class="btn" type="submit">{{if .Body.Connected}}{{t "Change the key"}}{{else}}{{t "Connect"}}{{end}}</button>
+</form>
+{{else}}
+<p>{{t "This server cannot keep a Gelato key yet: the person who runs it must first set SECRETS_KEY."}}</p>
+{{end}}
+</section>
+{{if .Body.Connected}}
+<section class="admin-card">
+<h2 class="admin-subtitle">{{t "Disconnect"}}</h2>
+<p class="admin-help">{{t "The next orders will no longer be sent to Gelato. Those it already has are still printed. A new connection gives a new webhook secret, to copy at Gelato."}}</p>
+<form class="admin-form" method="post" action="{{base}}/admin/printing/disconnect">
+<input type="hidden" name="csrf" value="{{.CSRF}}">
+<input type="email" name="email" autocomplete="username" value="{{.Body.Email}}" hidden>
+<label for="password-disconnect">{{t "Current password"}}</label>
+<input id="password-disconnect" name="password" type="password" autocomplete="current-password" required>
+<button class="btn btn--danger" type="submit">{{t "Disconnect the account"}}</button>
+</form>
+</section>
+{{end}}
+{{end}}

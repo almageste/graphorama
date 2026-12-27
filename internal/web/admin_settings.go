@@ -22,6 +22,8 @@ type SettingsView struct {
 	Locales []Option
 	// MainURL is the main address of the site (first domain name).
 	MainURL string
+	// Backup is the section about the copies outside the server (F-69); nil: none set up.
+	Backup *BackupView
 }
 
 // watermarkPositionLabels and the labels of tokenValidities are message keys.
@@ -67,6 +69,9 @@ func (s *server) registerAdminSettings(admin *http.ServeMux) {
 	if s.opts.Admin.Settings != nil {
 		admin.HandleFunc("GET /admin/settings", s.withAdmin(s.adminSettings))
 		admin.HandleFunc("POST /admin/settings", s.withAdmin(s.adminSettingsSave))
+		if s.opts.Admin.Backups != nil {
+			admin.HandleFunc("POST /admin/backup", s.withAdmin(s.adminBackupStart))
+		}
 	}
 	if s.opts.Admin.Tokens != nil {
 		admin.HandleFunc("GET /admin/tokens", s.withAdmin(s.adminTokens))
@@ -104,9 +109,14 @@ func settingsInputOf(p domain.Portfolio) app.SettingsInput {
 }
 
 func (s *server) adminSettings(w http.ResponseWriter, r *http.Request, a adminRequest) {
-	data := s.adminPage(a, a.T("Settings"), "settings", s.settingsView(a.translator, r, a.Portfolio, settingsInputOf(a.Portfolio)))
-	if r.URL.Query().Get("ok") == "saved" {
+	v := s.settingsView(a.translator, r, a.Portfolio, settingsInputOf(a.Portfolio))
+	v.Backup = s.backupView(r, a)
+	data := s.adminPage(a, a.T("Settings"), "settings", v)
+	switch r.URL.Query().Get("ok") {
+	case "saved":
 		data.Notice = a.T("Settings saved. The public site shows them within a minute.")
+	case "backup-recent":
+		data.Notice = a.T("The last copy is less than 10 minutes old: no need for another one yet.")
 	}
 	s.renderAdmin(w, r, http.StatusOK, "settings", data)
 }
@@ -172,6 +182,7 @@ func (s *server) adminSettingsSave(w http.ResponseWriter, r *http.Request, a adm
 	v := s.settingsView(a.translator, r, a.Portfolio, in)
 	v.Hostnames = r.PostFormValue("hostnames")
 	v.Opacity = strings.TrimSpace(r.PostFormValue("watermark_opacity"))
+	v.Backup = s.backupView(r, a)
 	data := s.adminPage(a, a.T("Settings"), "settings", v)
 	data.Error = msg
 	s.renderAdmin(w, r, http.StatusUnprocessableEntity, "settings", data)

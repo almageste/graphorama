@@ -32,6 +32,29 @@ func newFake(t *testing.T) (*Provider, *stripetest.Server) {
 	return p, fake
 }
 
+// TestConnector runs the contract of the connection of an account (F-47) on the fake Stripe.
+func TestConnector(t *testing.T) {
+	contracttest.PaymentConnector(t, func(t *testing.T) (app.PaymentConnector, contracttest.ConnectorKeys) {
+		fake := &stripetest.Server{SecretKey: testKey, LimitedKey: "rk_test_limited",
+			Accounts: map[string]string{"sk_test_a1": "a", "rk_test_a2": "a", "sk_test_b": "b"}}
+		srv := httptest.NewServer(fake)
+		t.Cleanup(srv.Close)
+		return Connector{APIBase: srv.URL}, contracttest.ConnectorKeys{Key: "sk_test_a1", Renewed: "rk_test_a2", Other: "sk_test_b",
+			Malformed: "pk_test_a1", Unknown: "sk_test_unknown", Limited: "rk_test_limited", SetDown: fake.SetDown}
+	})
+}
+
+func TestConnectorLiveKey(t *testing.T) {
+	if test, err := (Connector{}).TestMode("rk_live_x"); err != nil || test {
+		t.Errorf("live key: %v, %v", test, err)
+	}
+	for _, key := range []string{"rk_live_x", "sk_test_a b", "sk_test_é", ""} {
+		if _, err := (Connector{APIBase: "http://localhost:1"}).TestMode(key); !errors.Is(err, app.ErrPaymentKey) {
+			t.Errorf("%q with a fake Stripe: %v", key, err)
+		}
+	}
+}
+
 type sim struct{ fake *stripetest.Server }
 
 func buyerOf(b contracttest.Buyer) stripetest.Buyer {
@@ -245,5 +268,24 @@ func TestNewChecksConfiguration(t *testing.T) {
 	}
 	if live, _ := New(Options{SecretKey: "sk_live_x", WebhookSecret: testSecret}); live.TestMode() {
 		t.Error("live key taken for a test key")
+	}
+}
+
+// A retired account (F-47) has no key left: it reads its last notifications and opens no payment.
+func TestVerifyOnly(t *testing.T) {
+	_, fake := newFake(t)
+	p, err := New(Options{WebhookSecret: testSecret, VerifyOnly: true, APIBase: fake.Base})
+	if err != nil {
+		t.Fatal(err)
+	}
+	if _, err := p.CreateCheckout(context.Background(), request()); !errors.Is(err, app.ErrPaymentUnavailable) {
+		t.Errorf("payment opened on a retired account: %v", err)
+	}
+	payload, sig := sim{fake}.Unrelated(t)
+	if _, _, err := p.ParseWebhook(payload, sig); err != nil {
+		t.Errorf("notification of a retired account: %v", err)
+	}
+	if _, err := New(Options{SecretKey: "sk_live_x", WebhookSecret: testSecret, APIBase: fake.Base}); err == nil {
+		t.Error("live key accepted with a fake Stripe")
 	}
 }

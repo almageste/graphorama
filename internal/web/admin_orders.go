@@ -67,12 +67,16 @@ type OrderAction struct {
 }
 
 type AdminOrderView struct {
+	// TrackingURL is the page of the buyer (F-46).
+	TrackingURL string
 	AdminOrderRow
 	Email, PaymentProvider, PaymentRef string
 	Shipping                           []string
 	Steps                              []OrderStep
 	Actions                            []OrderAction
 	Items                              []AdminOrderItem
+	// Print is the automatic printing (F-43); nil: the order is printed by hand.
+	Print *OrderPrint
 	// Emails describes the emails of the order (F-41, F-42); empty when email is not configured.
 	Emails []OrderEmail
 	// CanResend offers to send the emails that have not gone out.
@@ -81,6 +85,8 @@ type AdminOrderView struct {
 
 // OrderEmail is the state of an email of the order.
 type OrderEmail struct {
+	// Skipped: this email is not needed.
+	Skipped     bool
 	Label, When string
 	Sent        bool
 }
@@ -93,6 +99,9 @@ func (s *server) registerAdminOrders(admin *http.ServeMux) {
 	admin.HandleFunc("GET /admin/orders/{id}", s.withAdmin(s.adminOrder))
 	admin.HandleFunc("POST /admin/orders/{id}/status", s.withAdmin(s.adminOrderMove))
 	admin.HandleFunc("POST /admin/orders/{id}/file", s.withAdmin(s.adminOrderPrintFile))
+	if s.opts.PrintOrder != nil {
+		admin.HandleFunc("POST /admin/orders/{id}/print", s.withAdmin(s.adminOrderPrint))
+	}
 	if s.opts.NotifyOrder != nil {
 		admin.HandleFunc("POST /admin/orders/{id}/emails", s.withAdmin(s.adminOrderEmails))
 	}
@@ -161,7 +170,7 @@ func (s *server) adminOrders(w http.ResponseWriter, r *http.Request, a adminRequ
 	s.renderAdmin(w, r, http.StatusOK, "orders", s.adminPage(a, a.T("Orders"), "orders", v))
 }
 
-func (s *server) orderView(tr *translator, v app.OrderView) AdminOrderView {
+func (s *server) orderView(tr *translator, p domain.Portfolio, v app.OrderView) AdminOrderView {
 	o := v.Order
 	out := AdminOrderView{AdminOrderRow: s.orderRow(tr, v), Email: o.CustomerEmail, PaymentProvider: o.PaymentProvider, PaymentRef: o.PaymentRef}
 	for i, it := range v.Items {
@@ -170,6 +179,9 @@ func (s *server) orderView(tr *translator, v app.OrderView) AdminOrderView {
 		out.Items = append(out.Items, item)
 	}
 	out.Date = tr.Time(o.CreatedAt)
+	if s.opts.Track != nil {
+		out.TrackingURL = s.path(app.TrackingPath(o))
+	}
 	a := o.Shipping
 	for _, line := range []string{a.Name, a.Line1, a.Line2, strings.TrimSpace(a.PostalCode + " " + a.City), a.Country} {
 		if line = strings.TrimSpace(line); line != "" {
@@ -196,6 +208,8 @@ func (s *server) orderView(tr *translator, v app.OrderView) AdminOrderView {
 			m := OrderEmail{Label: e.label, When: tr.T("Not sent")}
 			if at := o.NotifiedAt(e.to); at != nil {
 				m.Sent, m.When = true, tr.T("Sent on %s", tr.Time(*at))
+			} else if e.to == domain.RecipientAdmin && !app.AdminMailNeeded(p, o) {
+				m.Skipped, m.When = true, tr.T("The order is at the lab")
 			} else {
 				out.CanResend = true
 				if !s.opts.NotifyOrder.Mailer.Delivers() {
@@ -225,18 +239,45 @@ func (s *server) adminOrder(w http.ResponseWriter, r *http.Request, a adminReque
 		s.orderError(w, r, a, err)
 		return
 	}
-	data := s.adminPage(a, a.T("Order %s", v.Order.Reference()), "orders", s.orderView(a.translator, v))
+	view := s.orderView(a.translator, a.Portfolio, v)
+	if s.opts.PrintOrder != nil {
+		pv, err := s.opts.PrintOrder.View(r.Context(), v)
+		if err != nil {
+			s.serverError(w, r, err)
+			return
+		}
+		view.Print = orderPrint(a.translator, v.Order, pv)
+	}
+	data := s.adminPage(a, a.T("Order %s", v.Order.Reference()), "orders", view)
 	switch r.URL.Query().Get("ok") {
 	case "status":
 		data.Notice = a.T("Status updated.")
 	case "emails":
 		data.Notice = a.T("Emails sent.")
+	case "print":
+		data.Notice = a.T("Order sent to Gelato.")
+	case "print-state":
+		data.Notice = a.T("State read at Gelato.")
 	case "none":
 		data.Notice = a.T("No email went out: one is already being sent, or no email server is configured (emails are only written to the log).")
 	}
 	switch r.URL.Query().Get("error") {
 	case "changed":
 		data.Error = a.T("The order changed in the meantime (another tab?): here is its current state.")
+	case "print":
+		data.Error = a.T("The order was not sent. The reason is given below.")
+	case "print-late":
+		data.Error = a.T("Gelato has already printed this order: it can no longer be cancelled.")
+	case "print-draft":
+		data.Error = a.T("A draft of this order waits at Gelato: print it first, or delete it in your Gelato account, then read its state.")
+	case "print-account":
+		data.Error = a.T("The connected Gelato account does not know this order: it was sent with another key. Look at it in the account of that key.")
+	case "print-running":
+		data.Error = a.T("The order is cancelled here only.")
+	case "address":
+		data.Error = a.T("This address is incomplete: a name, an address, a city and a country of two letters are needed. Nothing has changed.")
+	case "print-unavailable":
+		data.Error = a.T("Gelato does not answer: nothing has changed. Try again in a few minutes.")
 	case "file":
 		data.Error = a.T("This photo no longer has a print file.")
 	case "emails":
@@ -266,6 +307,16 @@ func (s *server) adminOrderMove(w http.ResponseWriter, r *http.Request, a adminR
 		s.redirect(w, r, "/admin/orders/"+id+"?ok=status", http.StatusSeeOther)
 	case errors.Is(err, app.ErrOrderChanged), errors.Is(err, domain.ErrInvalidTransition):
 		s.redirect(w, r, "/admin/orders/"+id+"?error=changed", http.StatusSeeOther)
+	case errors.Is(err, app.ErrPrintNotStopped):
+		s.opts.Logger.WarnContext(r.Context(), "order cancelled here only", "order", id, "err", err)
+		s.redirect(w, r, "/admin/orders/"+id+"?error=print-running", http.StatusSeeOther)
+	case errors.Is(err, app.ErrPrintDraftWaiting):
+		s.redirect(w, r, "/admin/orders/"+id+"?error=print-draft", http.StatusSeeOther)
+	case errors.Is(err, app.ErrPrintTooLate):
+		s.redirect(w, r, "/admin/orders/"+id+"?error=print-late", http.StatusSeeOther)
+	case errors.Is(err, app.ErrPrintUnavailable), errors.Is(err, app.ErrPrintKey), errors.Is(err, app.ErrPrintRefused):
+		s.opts.Logger.ErrorContext(r.Context(), "print order not cancelled", "order", id, "err", err)
+		s.redirect(w, r, "/admin/orders/"+id+"?error=print-unavailable", http.StatusSeeOther)
 	default:
 		s.orderError(w, r, a, err)
 	}

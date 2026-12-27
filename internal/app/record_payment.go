@@ -17,7 +17,7 @@ var ErrPaymentTarget = errors.New("payment without a matching photo or product")
 // RecordPayment checks a payment notification and creates the order. The same notification received
 // several times (the provider retries) creates a single order.
 type RecordPayment struct {
-	Payments PaymentProvider
+	Payments Payments
 	Orders   OrderRepository
 	Photos   PhotoRepository
 	Products ProductRepository
@@ -33,10 +33,22 @@ type PaymentResult struct {
 	Created bool
 }
 
-func (uc RecordPayment) Execute(ctx context.Context, payload []byte, signature string) (PaymentResult, error) {
-	p, paid, err := uc.Payments.ParseWebhook(payload, signature)
+// Execute handles a notification received at the address e. ErrNoPaymentAccount if this address does
+// not exist.
+func (uc RecordPayment) Execute(ctx context.Context, e PaymentEndpoint, payload []byte, signature string) (PaymentResult, error) {
+	provider, err := uc.Payments.ForEndpoint(ctx, e)
+	if err != nil {
+		return PaymentResult{}, err
+	}
+	p, paid, err := provider.ParseWebhook(payload, signature)
 	if err != nil || !paid {
 		return PaymentResult{}, err
+	}
+	// The owner of an account can sign whatever they want with it: it only creates orders in their
+	// own portfolio (F-51). This is not an error, one account may serve two portfolios: each address
+	// then receives the payments of both, and keeps its own.
+	if e.Portfolio != "" && p.Portfolio != e.Portfolio {
+		return PaymentResult{}, nil
 	}
 	if existing, err := uc.Orders.FindByPayment(ctx, p.Portfolio, p.Provider, p.Ref); err == nil {
 		return PaymentResult{Order: existing}, nil
@@ -70,7 +82,7 @@ func (uc RecordPayment) Execute(ctx context.Context, payload []byte, signature s
 		ID: domain.OrderID(uc.IDs.NewID()), PortfolioID: p.Portfolio,
 		Items:       items,
 		AmountCents: p.AmountCents, Currency: p.Currency, Status: domain.OrderPaid,
-		PaymentProvider: p.Provider, PaymentRef: p.Ref,
+		PaymentProvider: p.Provider, PaymentRef: p.Ref, Test: p.Test,
 		CustomerName: p.CustomerName, CustomerEmail: p.CustomerEmail, Shipping: p.Shipping,
 		CreatedAt: uc.Clock.Now().UTC(),
 	}
@@ -95,14 +107,15 @@ type ShowThanks struct {
 	Orders   OrderRepository
 	Photos   PhotoRepository
 	Products ProductRepository
-	Payments PaymentProvider
+	// Provider is the name of the provider that gives the references (“stripe”).
+	Provider string
 }
 
 func (uc ShowThanks) Execute(ctx context.Context, pid domain.PortfolioID, ref string) (OrderView, error) {
-	if uc.Payments == nil || ref == "" || len(ref) > 255 {
+	if uc.Provider == "" || ref == "" || len(ref) > 255 {
 		return OrderView{}, ErrOrderNotFound
 	}
-	o, err := uc.Orders.FindByPayment(ctx, pid, uc.Payments.Name(), ref)
+	o, err := uc.Orders.FindByPayment(ctx, pid, uc.Provider, ref)
 	if err != nil {
 		return OrderView{}, err
 	}

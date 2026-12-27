@@ -31,6 +31,8 @@ type API struct {
 	// SuggestTags asks an AI for the tags of a photo uploaded from the admin (F-39); nil: no AI
 	// configured, nothing is offered.
 	SuggestTags *app.SuggestForPhoto
+	// Backups: copies of the server outside it (F-69); nil: none.
+	Backups *app.Backups
 }
 
 // UploadReceiver receives a file sent directly to the server (local storage only): the URL was
@@ -59,6 +61,10 @@ func (s *server) registerAPI(mux *http.ServeMux) {
 		if s.opts.API.Suggestions.Suggestions != nil {
 			mux.HandleFunc("POST /api/photos/{ref}/suggestions", s.withAPIToken(s.apiRecordSuggestions))
 			mux.HandleFunc("GET /api/photos/{ref}/suggestions", s.withAPIToken(s.apiListSuggestions))
+		}
+		if s.opts.API.Backups != nil {
+			mux.HandleFunc("GET /api/backup", s.withAPIToken(s.apiBackupStatus))
+			mux.HandleFunc("POST /api/backup", s.withAPIToken(s.apiBackupStart))
 		}
 		mux.HandleFunc("/api/", func(w http.ResponseWriter, r *http.Request) {
 			writeAPIError(w, http.StatusNotFound, "unknown route")
@@ -115,10 +121,10 @@ func (s *server) apiError(w http.ResponseWriter, r *http.Request, err error) {
 	}
 	var status int
 	switch {
-	case errors.Is(err, app.ErrPhotoNotFound):
+	case errors.Is(err, app.ErrPhotoNotFound), errors.Is(err, app.ErrNoBackup):
 		status = http.StatusNotFound
 	case errors.Is(err, app.ErrDuplicateSlug), errors.Is(err, app.ErrPhotoHasOrders), errors.Is(err, app.ErrCheckoutOpen), errors.Is(err, app.ErrImageChanged),
-		errors.Is(err, app.ErrFileKeyInUse):
+		errors.Is(err, app.ErrFileKeyInUse), errors.Is(err, app.ErrBackupRecent):
 		status = http.StatusConflict
 	case errors.Is(err, app.ErrInvalidUpload), errors.Is(err, app.ErrMissingFile), errors.Is(err, app.ErrPrintFileRequired),
 		errors.Is(err, app.ErrInvalidSourceHash), errors.Is(err, app.ErrInvalidPhotoStatus), errors.Is(err, app.ErrProductNotFound),

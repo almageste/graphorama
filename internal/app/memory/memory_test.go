@@ -75,6 +75,13 @@ func TestClientContracts(t *testing.T) {
 	})
 }
 
+func TestBackupRunnerContract(t *testing.T) {
+	contracttest.BackupRunner(t, func(*testing.T) (app.BackupRunner, func(app.BackupState)) {
+		r := &memory.BackupRunner{Clock: memory.NewClock(time.Date(2026, 12, 26, 20, 0, 0, 0, time.UTC))}
+		return r, r.Set
+	})
+}
+
 func TestTagSuggesterContract(t *testing.T) {
 	contracttest.TagSuggester(t, func(_ *testing.T, b contracttest.SuggesterBehavior) app.TagSuggester {
 		f := &memory.TagSuggester{Result: app.Suggestions{Provider: "fake", Model: "m", Tags: []app.SuggestedTag{
@@ -117,6 +124,21 @@ func TestCatalogContract(t *testing.T) {
 	contracttest.Catalog(t, func(*testing.T) contracttest.GalleryRepos {
 		g := memory.NewGallery()
 		return contracttest.GalleryRepos{Portfolios: &memory.PortfolioRepository{}, Photos: g.Photos, Series: g.Series, Tags: g.Tags, Products: g.Products}
+	})
+}
+
+func TestPaymentAccounts(t *testing.T) {
+	contracttest.PaymentAccounts(t, func(*testing.T) (app.PortfolioRepository, app.PaymentAccountRepository) {
+		p := &memory.PortfolioRepository{}
+		return p, &memory.PaymentAccountRepository{Portfolios: p}
+	})
+}
+
+func TestPrinting(t *testing.T) {
+	contracttest.Printing(t, func(*testing.T) (contracttest.GalleryRepos, app.OrderRepository, app.PrintAccountRepository, app.PrintRecordRepository) {
+		g, p := memory.NewGallery(), &memory.PortfolioRepository{}
+		return contracttest.GalleryRepos{Portfolios: p, Photos: g.Photos, Series: g.Series, Tags: g.Tags, Products: g.Products}, g.Orders,
+			&memory.PrintAccountRepository{Portfolios: p}, &memory.PrintRecordRepository{Orders: g.Orders}
 	})
 }
 
@@ -167,5 +189,40 @@ func TestMailerContract(t *testing.T) {
 	contracttest.Mailer(t, func(*testing.T) (app.Mailer, contracttest.MailBox) {
 		m := &memory.Mailer{}
 		return m, mailBox{m}
+	})
+}
+
+func TestMemoryPaymentConnector(t *testing.T) {
+	contracttest.PaymentConnector(t, func(*testing.T) (app.PaymentConnector, contracttest.ConnectorKeys) {
+		c := &memory.PaymentConnector{}
+		return c, contracttest.ConnectorKeys{Key: "test-a-1", Renewed: "test-a-2", Other: "test-b-1", Malformed: "a",
+			Unknown: "test-unknown-1", Limited: "test-a-limited", SetDown: func(down bool) { c.Down = down }}
+	})
+}
+
+type printSim struct{ *memory.PrintProvider }
+
+func (s printSim) Produce(ref string)                       { s.Advance(ref, domain.PrintInProduction) }
+func (s printSim) Ship(ref string, p domain.Shipment)       { s.Advance(ref, domain.PrintShipped, p) }
+func (s printSim) Notification(ref string) ([]byte, string) { return s.Notify(ref) }
+func (s printSim) Signed(payload []byte) string             { return memory.Sign(payload) }
+func (s printSim) SetDown(down bool)                        { s.Down = down }
+func (s printSim) SetLoseReplies(lose bool)                 { s.LoseReplies = lose }
+func (s printSim) Files(reference string) map[string]string {
+	out := map[string]string{}
+	for _, r := range s.Requests() {
+		if r.Reference == reference {
+			for _, it := range r.Items {
+				out[it.Reference] = it.FileURL
+			}
+		}
+	}
+	return out
+}
+
+func TestMemoryPrintProvider(t *testing.T) {
+	contracttest.PrintProvider(t, func(*testing.T) (app.PrintProvider, contracttest.PrintSimulator) {
+		p := &memory.PrintProvider{}
+		return p, printSim{p}
 	})
 }

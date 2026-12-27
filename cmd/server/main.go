@@ -20,6 +20,8 @@ import (
 	"time"
 
 	"github.com/almageste/graphorama/internal/adapters/argon2id"
+	"github.com/almageste/graphorama/internal/adapters/backupdir"
+	"github.com/almageste/graphorama/internal/adapters/gelato"
 	"github.com/almageste/graphorama/internal/adapters/localfs"
 	"github.com/almageste/graphorama/internal/adapters/logmail"
 	"github.com/almageste/graphorama/internal/adapters/markdown"
@@ -240,24 +242,31 @@ func run(ctx context.Context, logger *slog.Logger, lookup config.Lookup) error {
 		return err
 	}
 
-	// Payment (F-40): optional; without it, prices are shown without an “Order” button.
-	payment := "none"
-	if cfg.Stripe.Enabled() {
-		sp, err := stripe.New(stripe.Options{SecretKey: cfg.Stripe.SecretKey, WebhookSecret: cfg.Stripe.WebhookSecret,
+	// Payment (F-40, F-47): each portfolio has its own account, set in the admin. The one of the
+	// environment is optional and only serves the first portfolio. Without an account, prices are
+	// shown without an “Order” button.
+	openStripe := func(secretKey, webhookSecret string) (*stripe.Provider, error) {
+		return stripe.New(stripe.Options{SecretKey: secretKey, WebhookSecret: webhookSecret, VerifyOnly: secretKey == "",
 			ShippingCountries: cfg.Stripe.ShippingCountries, APIBase: cfg.Stripe.APIURL})
+	}
+	// Checked even without an account: a wrong country or address shows at startup.
+	if _, err := openStripe("", "whsec_check"); err != nil {
+		return err
+	}
+	payment := "none"
+	payments := app.SitePayments{Accounts: postgres.PaymentAccountRepository{Pool: pool}, Portfolios: portfolios, Box: users.Box, Clock: clock,
+		Open: func(provider, secretKey, webhookSecret string) (app.PaymentProvider, error) {
+			if provider != "stripe" {
+				return nil, fmt.Errorf("unknown payment provider %q", provider)
+			}
+			return openStripe(secretKey, webhookSecret)
+		}}
+	if cfg.Stripe.Enabled() {
+		sp, err := openStripe(cfg.Stripe.SecretKey, cfg.Stripe.WebhookSecret)
 		if err != nil {
 			return err
 		}
-		orders := postgres.OrderRepository{Pool: pool}
-		webOpts.Checkout = &app.StartCheckout{Photos: gallery.Photos, Images: publicFiles, Payments: sp, Holds: orders, Clock: clock}
-		webOpts.Cart = &app.ShowCart{Photos: gallery.Photos}
-		products := postgres.ProductRepository{Pool: pool}
-		webOpts.PaymentWebhook = &web.PaymentWebhook{Path: "/webhooks/stripe", SignatureHeader: "Stripe-Signature",
-			Record: app.RecordPayment{Payments: sp, Orders: orders, Photos: gallery.Photos, Products: products, IDs: ids, Clock: clock}}
-		webOpts.Thanks = &app.ShowThanks{Orders: orders, Photos: gallery.Photos, Products: products, Payments: sp}
-		webOpts.NotifyOrder = &app.NotifyOrder{Mailer: mailer, Templates: mailTemplates, Portfolios: portfolios,
-			Users: users, Orders: orders, Photos: gallery.Photos, Products: products, Clock: clock}
-		webOpts.PaymentBy, webOpts.CheckoutOrigin = "Stripe", sp.CheckoutOrigin()
+		payments.Server = sp
 		payment = "stripe"
 		if sp.TestMode() {
 			payment = "stripe (test mode)"
@@ -266,7 +275,33 @@ func run(ctx context.Context, logger *slog.Logger, lookup config.Lookup) error {
 			payment = "fake stripe " + cfg.Stripe.APIURL
 		}
 	}
+	orders := postgres.OrderRepository{Pool: pool}
 	products := postgres.ProductRepository{Pool: pool}
+	webOpts.Checkout = &app.StartCheckout{Photos: gallery.Photos, Images: publicFiles, Payments: payments, Holds: orders, Clock: clock}
+	webOpts.Cart = &app.ShowCart{Photos: gallery.Photos}
+	webOpts.PaymentWebhook = &web.PaymentWebhook{Path: "/webhooks/stripe", SignatureHeader: "Stripe-Signature",
+		Record: app.RecordPayment{Payments: payments, Orders: orders, Photos: gallery.Photos, Products: products, IDs: ids, Clock: clock}}
+	webOpts.Thanks = &app.ShowThanks{Orders: orders, Photos: gallery.Photos, Products: products, Provider: "stripe"}
+	webOpts.NotifyOrder = &app.NotifyOrder{Mailer: mailer, Templates: mailTemplates, Portfolios: portfolios,
+		Users: users, Orders: orders, Photos: gallery.Photos, Products: products, Clock: clock}
+	webOpts.PaymentBy, webOpts.CheckoutOrigin = "Stripe", stripe.CheckoutOrigin(cfg.Stripe.APIURL)
+	// Automatic printing (F-43): each portfolio can connect its Gelato account in the admin. Without
+	// one, its orders are sent to the lab by hand.
+	openGelato := func(apiKey, webhookSecret string) (app.PrintProvider, error) {
+		return gelato.New(gelato.Options{APIKey: apiKey, WebhookSecret: webhookSecret, APIBase: cfg.GelatoAPIURL})
+	}
+	if _, err := openGelato("check", ""); err != nil {
+		return fmt.Errorf("GELATO_API_URL: %w", err)
+	}
+	lab := "gelato, per site"
+	if cfg.GelatoAPIURL != "" {
+		lab = "fake gelato " + cfg.GelatoAPIURL
+	}
+	printing := app.SitePrinting{Accounts: postgres.PrintAccountRepository{Pool: pool}, Box: users.Box, Lab: "gelato", Open: openGelato}
+	webOpts.PrintOrder = &app.PrintOrder{Printing: printing, Records: postgres.PrintRecordRepository{Pool: pool}, Orders: orders,
+		Portfolios: portfolios, Photos: gallery.Photos, Products: products, PrintFiles: privateFiles, Clock: clock}
+	webOpts.Track = &app.TrackOrder{Orders: orders, Photos: gallery.Photos, Records: postgres.PrintRecordRepository{Pool: pool}, Lab: printing.Lab}
+	webOpts.PrintWebhook = &web.PrintWebhook{Path: "/webhooks/gelato", SignatureHeader: gelato.SignatureHeader}
 	tokens := postgres.APITokenRepository{Pool: pool}
 	suggestions := postgres.TagSuggestionRepository{Pool: pool}
 	webOpts.API = &web.API{
@@ -317,12 +352,29 @@ func run(ctx context.Context, logger *slog.Logger, lookup config.Lookup) error {
 		Appearance: &app.EditAppearance{Portfolios: portfolios, Versions: postgres.AppearanceRepository{Pool: pool},
 			Logos: postgres.LogoRepository{Pool: pool}, IDs: ids, Clock: clock},
 		Taxonomy: &app.Taxonomy{Gallery: gallery, IDs: ids, Suggestions: suggestions},
-		Catalog:  &app.Catalog{Products: products, IDs: ids},
-		Orders: &app.ManageOrders{Orders: postgres.OrderRepository{Pool: pool}, Photos: gallery.Photos, Products: products,
-			PrintFiles: privateFiles, Clock: clock},
+		Catalog:  &app.Catalog{Products: products, IDs: ids, CheckLab: printing.CheckProduct},
+		Orders: &app.ManageOrders{Orders: orders, Photos: gallery.Photos, Products: products,
+			PrintFiles: privateFiles, Clock: clock, Printing: webOpts.PrintOrder},
 		Suggestions: &app.ReviewSuggestions{Gallery: gallery, Suggestions: suggestions, IDs: ids, Clock: clock},
 		Settings:    &app.ManageSettings{Portfolios: portfolios},
-		Tokens:      &app.APITokens{Tokens: tokens, IDs: ids, Clock: clock},
+		Printing: &web.AdminPrinting{
+			Manage:  app.ManagePrintAccount{Printing: printing, Clock: clock},
+			Confirm: app.ConfirmPassword{Hasher: hasher, Throttle: login.Throttle, Clock: clock},
+		},
+		Payment: &web.AdminPayment{
+			Manage: app.ManagePaymentAccount{Payments: payments, IDs: ids, Connector: stripe.Connector{APIBase: cfg.Stripe.APIURL},
+				WebhookBase: cfg.PublicBaseURL + cfg.BasePath + webOpts.PaymentWebhook.Path},
+			Confirm: app.ConfirmPassword{Hasher: hasher, Throttle: login.Throttle, Clock: clock},
+		},
+		Tokens: &app.APITokens{Tokens: tokens, IDs: ids, Clock: clock},
+	}
+
+	// Copies outside the server (F-69): made by the machine, only requested and shown here.
+	backup := "none"
+	if cfg.BackupDir != "" {
+		uc := &app.Backups{Runner: backupdir.Runner{Dir: cfg.BackupDir}, Clock: clock}
+		webOpts.API.Backups, webOpts.Admin.Backups = uc, uc
+		backup = "on"
 	}
 
 	p, created, err := app.EnsureDefaultPortfolio{Portfolios: portfolios, IDs: ids, Clock: clock}.
@@ -337,7 +389,7 @@ func run(ctx context.Context, logger *slog.Logger, lookup config.Lookup) error {
 		deps := demo.Deps{
 			Portfolios: portfolios, Photos: gallery.Photos, Series: gallery.Series, Tags: gallery.Tags,
 			Products: products, Files: publicFiles, PrintFiles: privateFiles, IDs: ids, Clock: clock,
-			Orders: postgres.OrderRepository{Pool: pool},
+			Orders: orders,
 		}
 		count := 0
 		if cfg.DemoDir != "" {
@@ -384,7 +436,7 @@ func run(ctx context.Context, logger *slog.Logger, lookup config.Lookup) error {
 	logger.Info("active integrations",
 		"database", "postgresql",
 		"storage", string(cfg.Storage),
-		"payment", payment, "email", mailName, "lab", "none", "ai", aiName,
+		"payment", payment, "email", mailName, "lab", lab, "ai", aiName, "backup", backup,
 	)
 
 	errc := make(chan error, 1)

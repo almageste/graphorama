@@ -1,0 +1,12 @@
+{{define "subject"}}Order {{.Reference}} needs you{{end}}
+{{define "body"}}Hello,
+
+Order {{.Reference}} of {{.PortfolioName}} is not moving forward at the lab:
+{{.Reason}}
+
+The order in the administration:
+{{.OrderURL}}
+
+-- 
+Graphorama, for {{.PortfolioName}}
+{{end}}

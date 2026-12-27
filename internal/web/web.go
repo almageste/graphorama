@@ -72,6 +72,11 @@ type Options struct {
 	Cart *app.ShowCart
 	// PaymentWebhook receives the notifications of the payment provider (F-41); nil: none.
 	PaymentWebhook *PaymentWebhook
+	// PrintOrder sends the paid orders to the print provider of their portfolio (F-43); nil: every
+	// order is printed by hand.
+	PrintOrder *app.PrintOrder
+	// PrintWebhook receives the notifications of the print provider (F-43); nil: none.
+	PrintWebhook *PrintWebhook
 	// NotifyOrder sends the emails of an order (F-41, F-42): when the payment is received, and from
 	// the order page in the admin; nil: no email.
 	NotifyOrder *app.NotifyOrder
@@ -80,6 +85,8 @@ type Options struct {
 	Background func(task func())
 	// Thanks prepares the summary of the “Thank you” page; nil: message only.
 	Thanks *app.ShowThanks
+	// Track is the page where the buyer follows their order (F-46); nil: no such page.
+	Track *app.TrackOrder
 	// PaymentBy names the payment provider on the photo page (“Stripe”).
 	PaymentBy string
 	// CheckoutOrigin is the origin of the payment pages, added to form-action in the CSP: the
@@ -189,6 +196,8 @@ func NewHandler(opts Options) (http.Handler, error) {
 	s.registerAPI(mux)
 	s.registerAdmin(mux)
 	s.registerCheckout(mux)
+	s.registerPrintWebhook(mux)
+	s.registerTracking(mux)
 	mux.HandleFunc("GET /{$}", s.withPortfolio(s.home))
 	mux.HandleFunc("GET /series", s.withPortfolio(s.firstSeries))
 	mux.HandleFunc("GET /series/{slug}", s.withPortfolio(s.series))
@@ -384,7 +393,8 @@ func init() {
 func samplePageBodies() map[string]any {
 	return map[string]any{
 		"home": HomeView{}, "series": SeriesView{}, "photo": PhotoView{},
-		"browse": BrowseView{}, "text": TextPageView{}, "message": nil, "thanks": ThanksView{Confirmed: true, Items: []ThanksItem{{}}}, "cart": CartView{Items: []CartItemView{{Image: &ImageView{}}}},
+		"browse": BrowseView{}, "text": TextPageView{}, "message": nil, "tracking": TrackingView{Steps: []TrackingStep{{}}, Items: []ThanksItem{{}}, Shipments: []ShipmentView{{}}},
+		"thanks": ThanksView{Confirmed: true, Items: []ThanksItem{{}}}, "cart": CartView{Items: []CartItemView{{Image: &ImageView{}}}},
 	}
 }
 
@@ -500,6 +510,12 @@ func (s *server) hasSeries(ctx context.Context) bool {
 	return err == nil
 }
 
+// portfolioSells is canSell for the portfolio of the request, for the “Cart” link of the menu.
+func (s *server) portfolioSells(ctx context.Context) bool {
+	p, ok := ctx.Value(portfolioKey{}).(*domain.Portfolio)
+	return ok && s.canSell(ctx, p.ID)
+}
+
 func (s *server) render(w http.ResponseWriter, r *http.Request, status int, page string, data pageData) {
 	t, locale := s.themes[defaultTheme], s.visitorTr(r).locale
 	if data.Portfolio != nil {
@@ -510,6 +526,7 @@ func (s *server) render(w http.ResponseWriter, r *http.Request, status int, page
 	if data.Portfolio != nil {
 		data.Fonts = data.Portfolio.Fonts
 		data.Portfolio.HasSeries = status < 500 && s.hasSeries(r.Context())
+		data.Portfolio.HasCart = status < 500 && data.Portfolio.HasCart && s.portfolioSells(r.Context())
 	}
 	s.asPreview(w, r, &data)
 	var buf bytes.Buffer

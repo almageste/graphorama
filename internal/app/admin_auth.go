@@ -323,6 +323,29 @@ func (uc Logout) Execute(ctx context.Context, secret string) error {
 	return uc.Sessions.Delete(ctx, domain.HashSessionSecret(secret))
 }
 
+// ConfirmPassword checks the password of the signed-in account again, before a sensitive change: a
+// session left open is not enough. Its tries are limited like those of ChangePassword.
+type ConfirmPassword struct {
+	Hasher   PasswordHasher
+	Throttle LoginThrottle
+	Clock    Clock
+}
+
+// Execute returns ErrInvalidCredentials or ErrTooManyAttempts if the password is refused.
+func (uc ConfirmPassword) Execute(ctx context.Context, who AdminIdentity, password string) error {
+	pid := who.Session.PortfolioID
+	ids, err := reserve(ctx, uc.Throttle, uc.Clock, pid, []throttleCheck{{passwordKey(who.User.ID), MaxPasswordChangeFailures}})
+	if err != nil {
+		return err
+	}
+	ok, err := uc.Hasher.Verify(who.User.PasswordHash, password)
+	if err == nil && !ok {
+		return ErrInvalidCredentials
+	}
+	forget(ctx, uc.Throttle, pid, ids)
+	return err
+}
+
 // ChangePassword changes the password of the signed-in account, after checking the current one. The
 // other sessions of the account are closed. Tries at the current password are limited as for
 // sign-in (a stolen session does not allow guessing it).
@@ -335,20 +358,9 @@ type ChangePassword struct {
 }
 
 func (uc ChangePassword) Execute(ctx context.Context, who AdminIdentity, current, next string) error {
-	pid := who.Session.PortfolioID
-	ids, err := reserve(ctx, uc.Throttle, uc.Clock, pid, []throttleCheck{{passwordKey(who.User.ID), MaxPasswordChangeFailures}})
-	if err != nil {
+	if err := (ConfirmPassword{Hasher: uc.Hasher, Throttle: uc.Throttle, Clock: uc.Clock}).Execute(ctx, who, current); err != nil {
 		return err
 	}
-	ok, err := uc.Hasher.Verify(who.User.PasswordHash, current)
-	if err != nil {
-		forget(ctx, uc.Throttle, pid, ids)
-		return err
-	}
-	if !ok {
-		return ErrInvalidCredentials
-	}
-	forget(ctx, uc.Throttle, pid, ids)
 	if err := domain.CheckPassword(next); err != nil {
 		return err
 	}
@@ -372,19 +384,9 @@ type EnrollTOTP struct {
 // left open is not enough to replace the app. The current session is replaced.
 func (uc EnrollTOTP) Start(ctx context.Context, who AdminIdentity, password string) (string, domain.AdminSession, error) {
 	pid := who.Session.PortfolioID
-	ids, err := reserve(ctx, uc.Login.Throttle, uc.Login.Clock, pid, []throttleCheck{{passwordKey(who.User.ID), MaxPasswordChangeFailures}})
-	if err != nil {
+	if err := (ConfirmPassword{Hasher: uc.Login.Hasher, Throttle: uc.Login.Throttle, Clock: uc.Login.Clock}).Execute(ctx, who, password); err != nil {
 		return "", domain.AdminSession{}, err
 	}
-	ok, err := uc.Login.Hasher.Verify(who.User.PasswordHash, password)
-	if err != nil {
-		forget(ctx, uc.Login.Throttle, pid, ids)
-		return "", domain.AdminSession{}, err
-	}
-	if !ok {
-		return "", domain.AdminSession{}, ErrInvalidCredentials
-	}
-	forget(ctx, uc.Login.Throttle, pid, ids)
 	if err := uc.Login.Sessions.Delete(ctx, who.Session.IDHash); err != nil {
 		return "", domain.AdminSession{}, err
 	}

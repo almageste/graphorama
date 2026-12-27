@@ -28,6 +28,8 @@ type ProductInput struct {
 type Catalog struct {
 	Products ProductRepository
 	IDs      IDGenerator
+	// CheckLab refuses a product that its lab does not know (ErrPrintProduct); nil: no check.
+	CheckLab func(ctx context.Context, portfolio domain.PortfolioID, lab, ref string) error
 }
 
 func (uc Catalog) List(ctx context.Context, pid domain.PortfolioID) ([]ProductUsage, error) {
@@ -67,6 +69,11 @@ func (uc Catalog) save(ctx context.Context, p domain.Product, in ProductInput) (
 	p, err := domain.NewProduct(p)
 	if err != nil {
 		return domain.Product{}, err
+	}
+	if uc.CheckLab != nil && p.Active {
+		if err := uc.CheckLab(ctx, p.PortfolioID, p.Provider, p.ProviderRef); err != nil {
+			return domain.Product{}, err
+		}
 	}
 	return p, uc.Products.Save(ctx, p)
 }

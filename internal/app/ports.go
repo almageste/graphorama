@@ -294,9 +294,15 @@ type OrderRepository interface {
 	// FindByPayment returns the order born from a payment (provider and reference), or
 	// ErrOrderNotFound.
 	FindByPayment(ctx context.Context, portfolio domain.PortfolioID, provider, ref string) (domain.Order, error)
+	// FindByTracking returns the order of a tracking page (Order.TrackingToken, at least 128 random
+	// bits given by Create), or ErrOrderNotFound.
+	FindByTracking(ctx context.Context, portfolio domain.PortfolioID, token string) (domain.Order, error)
 	// UpdateStatus saves the new state of o (status and dates), only if the order still has status
 	// from: otherwise ErrOrderChanged (two tabs, two people).
 	UpdateStatus(ctx context.Context, o domain.Order, from domain.OrderStatus) error
+	// UpdateShipping corrects the delivery address of a paid order, not sent to the lab yet:
+	// otherwise ErrOrderChanged.
+	UpdateShipping(ctx context.Context, portfolio domain.PortfolioID, id domain.OrderID, a domain.Address) error
 	// MarkNotified records that the order email was sent to the recipient (F-41, F-42);
 	// ErrOrderNotFound if the order is missing.
 	MarkNotified(ctx context.Context, portfolio domain.PortfolioID, id domain.OrderID, to domain.OrderRecipient, at time.Time) error
@@ -509,6 +515,10 @@ type GalleryClient interface {
 	RecordSuggestions(ctx context.Context, ref string, s Suggestions, decided map[string]domain.SuggestionStatus) (int, error)
 	// FetchImage downloads a public image of the gallery (ImageURL).
 	FetchImage(ctx context.Context, url string) ([]byte, error)
+	// StartBackup and BackupStatus: copies of the server outside it (F-69); ErrNoBackup if the server
+	// has none, ErrBackupRecent right after a copy.
+	StartBackup(ctx context.Context) (BackupStatus, error)
+	BackupStatus(ctx context.Context) (BackupStatus, error)
 }
 
 // ErrUnauthorized: token missing, unknown or revoked.
@@ -716,7 +726,9 @@ type Payment struct {
 	AmountCents                 int
 	Currency                    string
 	CustomerName, CustomerEmail string
-	Shipping                    domain.Address
+	// Test: no real money moved (test mode of the provider).
+	Test     bool
+	Shipping domain.Address
 }
 
 // PaymentProvider opens payment pages and reads the provider's notifications.

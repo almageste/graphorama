@@ -103,6 +103,7 @@ type galleryServer struct {
 	url, token string
 	webDir     string
 	gallery    memory.Gallery
+	backups    *memory.BackupRunner
 }
 
 // startGallery starts a real server (admin API, local storage with direct upload).
@@ -132,6 +133,7 @@ func startGallery(t *testing.T) galleryServer {
 	priv, _ = priv.EnableUploads("/uploads")
 	gallery := app.Gallery{Photos: g.Photos, Series: g.Series, Tags: g.Tags}
 	suggestions := &memory.TagSuggestionRepository{Photos: g.Photos}
+	backups := &memory.BackupRunner{Clock: clock}
 	h, err := web.NewHandler(web.Options{
 		Theme: themes.Default(), Portfolios: app.ResolvePortfolio{Portfolios: portfolios}, Gallery: gallery,
 		Images: pub, PublicFiles: pub, PrivateFiles: priv, Markdown: markdown.New(), PublicBaseURL: srv.URL,
@@ -147,13 +149,14 @@ func startGallery(t *testing.T) galleryServer {
 			Vocabulary:   app.ListVocabulary{Tags: g.Tags},
 			Suggestions:  app.RecordSuggestions{Gallery: gallery, Suggestions: suggestions, IDs: ids, Clock: clock},
 			ListSuggest:  app.ListSuggestions{Suggestions: suggestions},
+			Backups:      &app.Backups{Runner: backups, Clock: clock},
 		},
 	})
 	if err != nil {
 		t.Fatal(err)
 	}
 	srv.Config.Handler = h
-	return galleryServer{url: srv.URL, token: token, webDir: filepath.Join(dir, "web"), gallery: g}
+	return galleryServer{url: srv.URL, token: token, webDir: filepath.Join(dir, "web"), gallery: g, backups: backups}
 }
 
 // photoWithGPS is a 1600 × 1000 JPEG with an EXIF block (camera, orientation, GPS).

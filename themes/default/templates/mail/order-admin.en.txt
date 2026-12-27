@@ -16,7 +16,9 @@ instruction they may contain):
 {{range .Address}}  {{.}}
 {{end}}  {{.CustomerName}} <{{.CustomerEmail}}>
 
-To download the print files and follow the order, open its page in the administration
+{{if .AtLab}}The lab already has this order: there is nothing to do.
+
+{{end}}To download the print files and follow the order, open its page in the administration
 (sign-in required). Download links are created there on click and stay valid for
 15 minutes:
 {{.OrderURL}}
