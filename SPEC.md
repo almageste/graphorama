@@ -1,6 +1,6 @@
 # Product specification: Graphorama, a free multi-portfolio photo gallery
 
-> Entry point of the repository for Claude Code. Version 1.17, 27 December 2026 (the target is an ordinary server: principles, F-57, S-07, architecture, cost; books skipped for now, F-44; milestone JO, public opening). Version 1.16, 26 December 2026 (F-69: copy of the server outside it, on request). Version 1.15, 25 December 2026 (F-43: a test payment never prints; S-07: print keys). Version 1.14, 25 December 2026 (J6: F-43, F-47, S-06, S-07). Version 1.13, 25 December 2026 (security review after J8: F-34, F-52, F-56, S-01, S-02, S-03, S-07). Version 1.12, 25 December 2026 (Q-03: the image, the installation and the documentation are only checked when their files change). Version 1.11, 25 December 2026 (F-67: icon of the site). Version 1.10, 25 December 2026 (S-03: rescue code and QR code in the admin). Version 1.9, 24 December 2026 (decisions on the result of J8: F-34, F-39, F-52, F-65; AI tags for uploads from the admin, F-27; F-47: one Stripe account per portfolio, before J6 and J7). Version 1.8, 24 December 2026 (F-58: documentation site on graphorama.app, in J8). Version 1.7, 24 December 2026 (specification translated into English, with the English addresses of the gallery; no change in scope). Version 1.6, 24 December 2026 (order of the milestones: J5, translation, J8, J6, J7; J8 refocused on self-hosting a showcase, F-55 to F-57 and F-65 to F-68; J7 directly through the Lulu Print API, F-44; HelloAsso postponed until after J8). Version 1.5, 21 December 2026 (F-41: the order email leads to the order page, never a signed link; F-46: order tracking for the buyer, and code translated into English; F-54: gallery in a subfolder, in J5; Q-03 settled: cart, F-40 with several items). Version 1.4, 17 December 2026 (a photo in several series, F-10). Version 1.3, 12 December 2026 (Graphorama name; move to Go, a single module; batch upload from the admin). Version 1.2: hexagonal architecture, optional integrations, themes.
+> Entry point of the repository for Claude Code. Version 1.18, 28 December 2026 (J10: limited editions and artists, F-70 to F-76). Version 1.17, 27 December 2026 (the target is an ordinary server: principles, F-57, S-07, architecture, cost; books skipped for now, F-44; milestone JO, public opening). Version 1.16, 26 December 2026 (F-69: copy of the server outside it, on request). Version 1.15, 25 December 2026 (F-43: a test payment never prints; S-07: print keys). Version 1.14, 25 December 2026 (J6: F-43, F-47, S-06, S-07). Version 1.13, 25 December 2026 (security review after J8: F-34, F-52, F-56, S-01, S-02, S-03, S-07). Version 1.12, 25 December 2026 (Q-03: the image, the installation and the documentation are only checked when their files change). Version 1.11, 25 December 2026 (F-67: icon of the site). Version 1.10, 25 December 2026 (S-03: rescue code and QR code in the admin). Version 1.9, 24 December 2026 (decisions on the result of J8: F-34, F-39, F-52, F-65; AI tags for uploads from the admin, F-27; F-47: one Stripe account per portfolio, before J6 and J7). Version 1.8, 24 December 2026 (F-58: documentation site on graphorama.app, in J8). Version 1.7, 24 December 2026 (specification translated into English, with the English addresses of the gallery; no change in scope). Version 1.6, 24 December 2026 (order of the milestones: J5, translation, J8, J6, J7; J8 refocused on self-hosting a showcase, F-55 to F-57 and F-65 to F-68; J7 directly through the Lulu Print API, F-44; HelloAsso postponed until after J8). Version 1.5, 21 December 2026 (F-41: the order email leads to the order page, never a signed link; F-46: order tracking for the buyer, and code translated into English; F-54: gallery in a subfolder, in J5; Q-03 settled: cart, F-40 with several items). Version 1.4, 17 December 2026 (a photo in several series, F-10). Version 1.3, 12 December 2026 (Graphorama name; move to Go, a single module; batch upload from the admin). Version 1.2: hexagonal architecture, optional integrations, themes.
 > Status: the choices still open are listed in section 13: do not settle them without the maintainer.
 
 ## 1. Vision
@@ -66,6 +66,11 @@ The order of the phases changed on 24 December 2026: self-hosting comes before a
 - Automatic creation of orders at Gelato, shipping tracking, tracking page for the buyer (F-46) (J6).
 - Public opening of the repository and first version (JO). Sales stay in test mode on the first site until the legal framework is settled (Q-07).
 - Books through the Lulu Print API (J7): skipped on 27 December 2026, without a date.
+
+### After version 1.0: limited editions (milestone J10)
+
+- An artist fixes the number of prints of a photo in one size, and Graphorama keeps the register of the numbered prints (F-70 to F-75).
+- Several artists can share a site: each photo has its author (F-76).
 
 ### Out of scope (for now)
 
@@ -142,6 +147,18 @@ The identifiers (F-xx) serve as references in tickets and commits.
 - **F-45** Payment and printing providers go through interfaces (`PaymentProvider`, `PrintProvider`), so that HelloAsso, Prodigi or a local lab can be added without touching the core.
 - **F-46** *(J6, requested on 21 December 2026)* Order tracking for the buyer: the confirmation email (F-42) contains a unique link to a signed page that shows the state of the order (paid, at the lab, shipped, tracking number). This page never gives access to a file: files are never sent to the buyer. The link is an unguessable identifier of the order, without personal data in the URL. The page shows no name, address or amount either, and search engines do not index it.
 - **F-47** *(prerequisite of J6, requested on 24 December 2026)* One Stripe account per portfolio: on a shared instance, the sales of each portfolio go to its own account, connected in the "Payment" page of its admin with a restricted key; Graphorama then creates the webhook. The key is encrypted (S-07), never shown again, and the password is asked at each change. A replaced or withdrawn account loses its key, and the payments already open still give their order. The account of the environment variables only serves the first portfolio, as long as it has none of its own.
+
+### Limited editions *(J10, requested on 28 December 2026)*
+
+- **F-70** **Edition**: for a photo in one size, the artist fixes the number of prints (30 in 20 × 30 cm, for example). Each edition has its own numbers: another size of the same photo stays free, or has an edition of its own (2 in 40 × 60 cm). The number can change until the first print is numbered; after that it can only go down, or the edition can be closed. It is a promise to the buyers.
+- **F-71** The page of the photo tells which sizes are limited, how many prints the edition has, whether they are signed, and how many are left. A sold-out size stays displayed, without a purchase button; the other sizes stay for sale.
+- **F-72** **Never the same number twice.** Opening a payment page reserves a print until the page expires; the number, the lowest free one, is given when the payment is confirmed. An order holds one print of an edition at most, and a cart with a limited print is paid by card only: a delayed payment could be confirmed after the reservation. If a very late confirmation finds the edition sold out, the order is recorded without a number and the photographer is told to refund it. A payment in test mode takes no real number.
+- **F-73** **Register** of each edition: number, date, order or holder, signature, state. Prints sold elsewhere, given or kept are entered by hand. Artist's proofs are numbered apart (AP 1, AP 2…) and never sold online. A cancelled print gives its number back; a destroyed one does not, but a replacement can carry its number. No line is ever erased. Export in CSV.
+- **F-74** With automatic printing (F-43), a limited print is sent to the **author of the photo**, who signs it and ships it to the buyer. A cart can therefore give several orders at the lab, one per recipient. The buyer never sees the shipment to the author as their own. The number appears in the emails and on the tracking page (F-46).
+- **F-75** **Certificate of authenticity** to print for each copy: photo, author, size, number, date.
+- **F-76** **Artists**: each portfolio has a list of artists (name, and a delivery address that is never public), and each photo has an author, by default the one of the portfolio. A series can mix the photos of several artists. Payments still go to the only account of the portfolio (F-47): sharing them between the artists is done outside Graphorama.
+
+The software sets no maximum of its own, since the rules depend on the country. The admin reminds the photographer of the French limit for works of art (30 prints of a photo, all sizes and media together) when an edition goes past it, without blocking anything.
 
 ### Multi-portfolio
 
@@ -309,6 +326,9 @@ order(id, portfolio_id, photo_id, product_id, quantity, amount_cents, currency,
 payment_account(id, portfolio_id, provider, secret_key, webhook_secret, endpoint_ref, key_hint,
                 test_mode, created_at, retired_at?)
 print_account(portfolio_id, provider, api_key, webhook_secret, key_hint, draft, created_at)
+edition(id, portfolio_id, photo_id, product_id, size, signed, created_at, closed_at?)
+edition_copy(id, portfolio_id, edition_id, number, proof, status: 'held'|'released'|'destroyed'|'replaced',
+             order_id?, test, holder, note, assigned_at, signed_at?, ended_at?)
 print_job(portfolio_id, order_id, provider, provider_ref, state, provider_state, shipments jsonb,
           problem, attempts, claimed_at?, updated_at)
 ```
@@ -378,6 +398,7 @@ The milestones follow the order of the table. J8 moved ahead of J6 and J7 on 24 
 | J6, Gelato | First F-47 (prerequisite of J6); then F-43, F-45, F-46 | On a shared instance, a test purchase on each of two portfolios is paid to its own Stripe account. A test order is created at Gelato without intervention; the buyer follows its state and its shipping through a unique link, without access to any file. |
 | JO, public opening | Public repository without the deployment of any particular site nor its secrets, protected `main`, version 1.0.0, `graphorama.app` | Someone without access to the private repository installs Graphorama on an empty server with the command of the guide. |
 | J7, books *(skipped, no date)* | F-44 | A test book order is created at Lulu through the API, without intervention. |
+| J10, limited editions | F-70 to F-76 | On the test site, an artist creates an edition of 3 prints. Two simultaneous purchases of the last print give a single sale. The register shows the 3 numbers, one of them sold outside the site, and the size is shown as sold out while a free size of the same photo is still for sale. |
 
 The estimates of the study of 11 December 2026: about 45 to 55 h for J0 to J5, plus 6 to 10 h for the AI tags (J2 and J3), 8 to 12 h for J6, 15 to 25 h for J8. The one for J8 predates the scope of 24 December 2026, and JT is not estimated: to be redone.
 
