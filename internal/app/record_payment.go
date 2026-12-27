@@ -75,9 +75,9 @@ func (uc RecordPayment) Execute(ctx context.Context, e PaymentEndpoint, payload 
 		}
 		item := domain.OrderItem{PhotoID: it.Photo, ProductID: it.Product, Quantity: it.Quantity,
 			UnitAmountCents: it.UnitAmountCents, PhotoTitle: photo.Title, ProductLabel: product.Label}
-		// Without a reservation, the size was still free when the payment page opened: the print was
-		// not sold as a numbered one.
-		if p.Reservation != "" {
+		// A size that was still free when the payment page opened was not sold as a numbered print, even
+		// if it became an edition since, or if the cart holds a limited print too.
+		if it.Limited {
 			e, err := editionOf(ctx, uc.Editions, p.Portfolio, it.Photo, it.Product)
 			if err != nil {
 				return PaymentResult{}, err

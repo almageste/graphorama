@@ -38,6 +38,8 @@ const (
 	metaPortfolio   = "graphorama_portfolio"
 	metaReservation = "graphorama_reservation"
 	metaItemPrefix  = "graphorama_item_"
+	// metaLimited ends the item of a limited print.
+	metaLimited = "limited"
 	// Sessions opened before the cart existed (a single item): still read when they are paid.
 	metaPhoto    = "graphorama_photo"
 	metaProduct  = "graphorama_product"
@@ -170,7 +172,11 @@ func (p *Provider) CreateCheckout(ctx context.Context, req app.CheckoutRequest) 
 		if strings.HasPrefix(it.ImageURL, "https://") {
 			f.Set(li+"[price_data][product_data][images][0]", it.ImageURL)
 		}
-		meta[metaItemPrefix+strconv.Itoa(i)] = fmt.Sprintf("%s %s %d %d", it.Photo, it.Product, it.Quantity, it.UnitAmountCents)
+		v := fmt.Sprintf("%s %s %d %d", it.Photo, it.Product, it.Quantity, it.UnitAmountCents)
+		if it.Limited {
+			v += " " + metaLimited
+		}
+		meta[metaItemPrefix+strconv.Itoa(i)] = v
 	}
 	for i, c := range p.o.ShippingCountries {
 		f.Set(fmt.Sprintf("shipping_address_collection[allowed_countries][%d]", i), c)
@@ -357,7 +363,8 @@ func paymentItems(s session) ([]app.PaymentItem, error) {
 			return nil, fmt.Errorf("more than %d items", maxItems)
 		}
 		f := strings.Fields(v)
-		if len(f) != 4 {
+		limited := len(f) == 5 && f[4] == metaLimited
+		if len(f) != 4 && !limited {
 			return nil, fmt.Errorf("unreadable item %d: %q", i, v)
 		}
 		qty, err1 := strconv.Atoi(f[2])
@@ -365,7 +372,7 @@ func paymentItems(s session) ([]app.PaymentItem, error) {
 		if err1 != nil || err2 != nil || qty < 1 || unit < 0 {
 			return nil, fmt.Errorf("unreadable item %d: %q", i, v)
 		}
-		items = append(items, app.PaymentItem{Photo: domain.PhotoID(f[0]), Product: domain.ProductID(f[1]), Quantity: qty, UnitAmountCents: unit})
+		items = append(items, app.PaymentItem{Photo: domain.PhotoID(f[0]), Product: domain.ProductID(f[1]), Quantity: qty, UnitAmountCents: unit, Limited: limited})
 	}
 	if len(items) == 0 {
 		return nil, errors.New("no item")

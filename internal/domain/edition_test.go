@@ -213,8 +213,8 @@ func TestEditionReservations(t *testing.T) {
 	if err := reserve("c", "c", false, editionDay); !errors.Is(err, ErrEditionReserved) || r.Left(false) != 2 || r.Available(false, editionDay) != 0 {
 		t.Errorf("third payment page for two prints: %v", err)
 	}
-	// The same visitor opens the payment page again: they do not block themselves.
-	if err := reserve("a2", "a", false, editionDay); err != nil || len(r.Reservations) != 2 {
+	// The same visitor opens the payment page again: their pages hold one print together.
+	if err := reserve("a2", "a", false, editionDay); err != nil || len(r.Reservations) != 3 || r.reserved(false, editionDay) != 2 {
 		t.Errorf("second page of the same visitor: %v, %+v", err, r.Reservations)
 	}
 	// Nothing else takes a print that is being paid for.
@@ -224,11 +224,11 @@ func TestEditionReservations(t *testing.T) {
 	if _, err := r.Record("m", 0, "", "", editionDay); !errors.Is(err, ErrEditionReserved) {
 		t.Errorf("print entered by hand: %v", err)
 	}
-	// The first page of “a” is paid as well: its print went to the second one.
-	if _, err := r.Sell("x", "ox", "a", false, editionDay); !errors.Is(err, ErrEditionSoldOut) {
-		t.Errorf("replaced page: %v", err)
+	// A payment without a reservation takes nobody's print.
+	if _, err := r.Sell("x", "ox", "", false, editionDay); !errors.Is(err, ErrEditionSoldOut) {
+		t.Errorf("payment without a reservation: %v", err)
 	}
-	if c, err := r.Sell("cb", "ob", "b", false, editionDay); err != nil || c.Number != 1 || len(r.Reservations) != 1 {
+	if c, err := r.Sell("cb", "ob", "b", false, editionDay); err != nil || c.Number != 1 || len(r.Reservations) != 2 {
 		t.Errorf("reserved print: %+v, %v", c, err)
 	}
 	// Once expired, the reservation frees the print; a late payment still gets it if nobody else does.

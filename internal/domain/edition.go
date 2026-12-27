@@ -116,7 +116,8 @@ func (c EditionCopy) takesNumber() bool { return c.Status == CopyHeld || c.Statu
 // is given when the payment is confirmed.
 type EditionReservation struct {
 	ID ReservationID
-	// Buyer tells the payment pages of the same visitor: the last one replaces the others.
+	// Buyer tells the payment pages of the same visitor: they hold a single print together, and any
+	// of them can be paid.
 	Buyer     string
 	Test      bool
 	ExpiresAt time.Time
@@ -133,10 +134,18 @@ type EditionRegister struct {
 // only counts for other test payments.
 func (r EditionRegister) reserved(test bool, at time.Time) int {
 	n := 0
+	type visitor struct {
+		buyer string
+		test  bool
+	}
+	seen := map[visitor]bool{}
 	for _, x := range r.Reservations {
-		if x.ExpiresAt.After(at) && (test || !x.Test) {
-			n++
+		who := visitor{x.Buyer, x.Test}
+		if !x.ExpiresAt.After(at) || (x.Test && !test) || (x.Buyer != "" && seen[who]) {
+			continue
 		}
+		seen[who] = true
+		n++
 	}
 	return n
 }
@@ -146,7 +155,8 @@ func (r EditionRegister) Available(test bool, at time.Time) int {
 	return max(0, r.Left(test)-r.reserved(test, at))
 }
 
-// Reserve holds a print until the payment page expires.
+// Reserve holds a print until the payment page expires. The earlier pages of the visitor stay valid:
+// they can still be paid, and hold the same print.
 func (r *EditionRegister) Reserve(x EditionReservation, at time.Time) error {
 	if r.ClosedAt != nil {
 		return ErrEditionClosed
@@ -155,13 +165,14 @@ func (r *EditionRegister) Reserve(x EditionReservation, at time.Time) error {
 		return ErrEditionSoldOut
 	}
 	kept := slices.DeleteFunc(slices.Clone(r.Reservations), func(o EditionReservation) bool {
-		return !o.ExpiresAt.After(at) || (x.Buyer != "" && o.Buyer == x.Buyer && o.Test == x.Test)
+		return !o.ExpiresAt.After(at)
 	})
-	if next := (EditionRegister{Edition: r.Edition, Copies: r.Copies, Reservations: kept}); next.Available(x.Test, at) == 0 {
+	x.ExpiresAt = x.ExpiresAt.UTC()
+	next := EditionRegister{Edition: r.Edition, Copies: r.Copies, Reservations: append(kept, x)}
+	if next.reserved(x.Test, at) > next.Left(x.Test) {
 		return ErrEditionReserved
 	}
-	x.ExpiresAt = x.ExpiresAt.UTC()
-	r.Reservations = append(kept, x)
+	r.Reservations = next.Reservations
 	return nil
 }
 
@@ -250,15 +261,24 @@ func (r *EditionRegister) Sell(id CopyID, order OrderID, reservation Reservation
 			return c, nil
 		}
 	}
-	held := slices.ContainsFunc(r.Reservations, func(x EditionReservation) bool {
+	i := slices.IndexFunc(r.Reservations, func(x EditionReservation) bool {
 		return x.ID == reservation && x.Test == test && x.ExpiresAt.After(at)
 	})
 	n := r.firstFree(test)
-	if n == 0 || (!held && r.Available(test, at) == 0) {
+	if n == 0 || (i < 0 && r.Available(test, at) == 0) {
 		return EditionCopy{}, ErrEditionSoldOut
 	}
+	buyer := ""
+	if i >= 0 {
+		buyer = r.Reservations[i].Buyer
+	}
 	r.CancelReservation(reservation)
-	return r.add(EditionCopy{ID: id, Number: n, OrderID: order, Test: test}, at), nil
+	c := r.add(EditionCopy{ID: id, Number: n, OrderID: order, Test: test}, at)
+	// The other pages of this buyer would be a second print: they never keep the one of someone else.
+	if buyer != "" && r.reserved(test, at) > r.Left(test) {
+		r.Reservations = slices.DeleteFunc(r.Reservations, func(x EditionReservation) bool { return x.Buyer == buyer && x.Test == test })
+	}
+	return c, nil
 }
 
 // Record enters by hand a print that exists outside the site: sold elsewhere, given, kept. number 0
