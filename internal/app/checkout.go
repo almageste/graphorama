@@ -168,8 +168,8 @@ type CheckoutInput struct {
 	FromCart bool
 	// Locale is the language of the portfolio (F-55).
 	Locale domain.Locale
-	// Buyer is a random identifier of the browser: its new payment page replaces the previous one
-	// for the limited prints.
+	// Buyer is a random identifier of the browser: all its payment pages
+	// together hold one copy of a limited print.
 	Buyer string
 }
 
@@ -260,7 +260,7 @@ func (uc StartCheckout) Execute(ctx context.Context, pid domain.PortfolioID, in 
 		}
 		req.Currency = item.Product.Currency
 		ci := CheckoutItem{Photo: item.Photo.ID, Product: item.Product.ID, Label: item.Photo.Title + " · " + item.Product.Label,
-			Quantity: item.Quantity, UnitAmountCents: item.Product.PriceCents}
+			Quantity: item.Quantity, UnitAmountCents: item.Product.PriceCents, Limited: item.Edition != nil}
 		if sizes := item.Photo.WebSizes(); uc.Images != nil && len(sizes) > 0 {
 			if u, err := uc.Images.PublicURL(domain.WebKey(item.Photo.WebKeyPrefix, sizes[0])); err == nil {
 				ci.ImageURL = AbsoluteURL(in.BaseURL, u)

@@ -291,3 +291,92 @@ func TestLimitedSaleTestMode(t *testing.T) {
 		t.Errorf("first real sale: %v", n)
 	}
 }
+
+// The same browser opens several payment pages: each can still be paid, and they hold one print.
+func TestLimitedSaleSeveralPages(t *testing.T) {
+	ctx := context.Background()
+	f := newSaleFixture(t, 1)
+	first, err := f.open("a", "limited")
+	if err != nil {
+		t.Fatal(err)
+	}
+	second, err := f.open("a", "limited")
+	if err != nil {
+		t.Fatal(err)
+	}
+	if n := f.paid(t, first.Ref); n[0] != 1 {
+		t.Errorf("first page, paid in time: %v", n)
+	}
+	if n := f.paid(t, second.Ref); n[0] != 0 {
+		t.Errorf("second payment of the last print: %v", n)
+	}
+
+	// A second page that does not open leaves the first one alone: provider down, or another print of
+	// the cart held by someone else.
+	f = newSaleFixture(t, 1)
+	if _, err := f.editions.Create(ctx, "p1", "ph", "free", 1, false); err != nil {
+		t.Fatal(err)
+	}
+	if first, err = f.open("a", "limited"); err != nil {
+		t.Fatal(err)
+	}
+	f.pay.Down = true
+	if _, err := f.open("a", "limited"); !errors.Is(err, app.ErrPaymentUnavailable) {
+		t.Errorf("provider down: %v", err)
+	}
+	f.pay.Down = false
+	if _, err := f.open("b", "free"); err != nil {
+		t.Fatal(err)
+	}
+	if _, err := f.open("a", "limited", "free"); !errors.Is(err, domain.ErrEditionReserved) {
+		t.Errorf("cart with a print held by someone else: %v", err)
+	}
+	if _, err := f.open("c", "limited"); !errors.Is(err, domain.ErrEditionReserved) {
+		t.Errorf("print of the first page: %v", err)
+	}
+	if n := f.paid(t, first.Ref); n[0] != 1 {
+		t.Errorf("first page, paid in time: %v", n)
+	}
+}
+
+// A buyer who pays twice never takes the print held by another one.
+func TestLimitedSalePaidTwice(t *testing.T) {
+	f := newSaleFixture(t, 2)
+	var refs []string
+	for _, buyer := range []string{"a", "a", "b"} {
+		s, err := f.open(buyer, "limited")
+		if err != nil {
+			t.Fatal(err)
+		}
+		refs = append(refs, s.Ref)
+	}
+	for i, want := range []int{1, 0, 2} {
+		if n := f.paid(t, refs[i]); n[0] != want {
+			t.Errorf("payment %d: %v, want %d", i, n, want)
+		}
+	}
+	// With enough prints, both payments get theirs.
+	f = newSaleFixture(t, 2)
+	a, _ := f.open("a", "limited")
+	b, _ := f.open("a", "limited")
+	if x, y := f.paid(t, a.Ref), f.paid(t, b.Ref); x[0] != 1 || y[0] != 2 {
+		t.Errorf("two prints for the same buyer: %v, %v", x, y)
+	}
+}
+
+// A free size of a mixed cart becomes limited while the payment page is open: it was sold as free.
+func TestSizeLimitedDuringThePayment(t *testing.T) {
+	ctx := context.Background()
+	f := newSaleFixture(t, 3)
+	s, err := f.checkout.Execute(ctx, "p1", app.CheckoutInput{Buyer: "a", Lines: []app.CartLine{
+		{PhotoSlug: "lac", Product: "limited", Quantity: 1}, {PhotoSlug: "lac", Product: "free", Quantity: 3}}})
+	if err != nil {
+		t.Fatal(err)
+	}
+	if _, err := f.editions.Create(ctx, "p1", "ph", "free", 5, false); err != nil {
+		t.Fatal(err)
+	}
+	if n := f.paid(t, s.Ref); len(n) != 2 || n[0] != 1 || n[1] != -1 {
+		t.Errorf("numbers: %v", n)
+	}
+}
