@@ -11,8 +11,10 @@ import (
 type Editions struct {
 	Editions EditionRepository
 	Photos   PhotoRepository
-	IDs      IDGenerator
-	Clock    Clock
+	// Orders gives the orders of the register (F-73).
+	Orders OrderRepository
+	IDs    IDGenerator
+	Clock  Clock
 }
 
 func (uc Editions) ListByPhoto(ctx context.Context, pid domain.PortfolioID, photo domain.PhotoID) ([]domain.EditionRegister, error) {

@@ -79,9 +79,9 @@ func newAdminFixture(t *testing.T, mutate ...func(*Options)) *adminFixture {
 	f.suggestions = &memory.TagSuggestionRepository{Photos: f.gallery.Photos}
 	opts.Admin.Taxonomy = &app.Taxonomy{Gallery: g, IDs: ids, Suggestions: f.suggestions}
 	opts.Admin.Catalog = &app.Catalog{Products: f.gallery.Products, IDs: ids}
-	opts.Admin.Editions = &app.Editions{Editions: f.gallery.Editions, Photos: f.gallery.Photos, IDs: ids, Clock: f.clock}
+	opts.Admin.Editions = &app.Editions{Editions: f.gallery.Editions, Orders: f.gallery.Orders, Photos: f.gallery.Photos, IDs: ids, Clock: f.clock}
 	opts.Admin.Artists = &app.Artists{Artists: f.gallery.Artists, IDs: ids}
-	opts.Admin.Orders = &app.ManageOrders{Orders: f.gallery.Orders, Photos: f.gallery.Photos, Products: f.gallery.Products, PrintFiles: f.printFiles, Clock: f.clock}
+	opts.Admin.Orders = &app.ManageOrders{Editions: f.gallery.Editions, Orders: f.gallery.Orders, Photos: f.gallery.Photos, Products: f.gallery.Products, PrintFiles: f.printFiles, Clock: f.clock}
 	opts.Admin.Suggestions = &app.ReviewSuggestions{Gallery: g, Suggestions: f.suggestions, IDs: ids, Clock: f.clock}
 	f.portfolios, f.tokens = repo, memory.NewAPITokenRepository()
 	opts.Admin.Settings = &app.ManageSettings{Portfolios: repo}

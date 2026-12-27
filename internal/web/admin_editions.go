@@ -6,6 +6,7 @@ import (
 	"net/url"
 	"strconv"
 	"strings"
+	"time"
 
 	"github.com/almageste/graphorama/internal/app"
 	"github.com/almageste/graphorama/internal/domain"
@@ -39,6 +40,9 @@ type AdminEditionView struct {
 	// Started: a print has a number, the promises are made. InUse: the register is not empty.
 	Started, InUse bool
 	ClosedAt       string
+	// Copies is the register (F-73); Today the date offered for a signature.
+	Copies []CopyRow
+	Today  string
 }
 
 func (s *server) registerAdminEditions(admin *http.ServeMux) {
@@ -49,6 +53,7 @@ func (s *server) registerAdminEditions(admin *http.ServeMux) {
 	admin.HandleFunc("GET /admin/editions/{id}", s.withAdmin(s.adminEdition))
 	admin.HandleFunc("POST /admin/editions/{id}", s.withAdmin(s.adminEditionSave))
 	admin.HandleFunc("POST /admin/editions/{id}/close", s.withAdmin(s.adminEditionClose))
+	s.registerAdminRegister(admin)
 	admin.HandleFunc("POST /admin/editions/{id}/delete", s.withAdmin(s.adminEditionDelete))
 }
 
@@ -94,6 +99,13 @@ var editionErrors = map[string]struct {
 	"signed":    {domain.ErrEditionSigned, msg("A print is already numbered: the prints stay announced as signed.")},
 	"duplicate": {app.ErrDuplicateEdition, msg("This size already has a limited edition.")},
 	"paying":    {domain.ErrEditionReserved, msg("A visitor is paying for a print of this edition: try again in 40 minutes.")},
+	"number":    {domain.ErrNumberTaken, msg("This number is already taken, or is not in the edition.")},
+	"full":      {domain.ErrEditionSoldOut, msg("Every number of this edition is taken.")},
+	"text":      {domain.ErrInvalidCopyText, msg("Text too long (200 characters at most), or with a character that is not allowed.")},
+	"copy":      {domain.ErrCopyState, msg("This print changed in the meantime: here is its current state.")},
+	"missing":   {domain.ErrCopyNotFound, msg("This print is not in the register.")},
+	"ordered":   {app.ErrCopyOrdered, msg("This print belongs to a buyer: cancel the order first.")},
+	"date":      {errSignatureDate, msg("Enter the date of the signature, today at the latest.")},
 	"product":   {app.ErrProductNotOffered, msg("This photo does not offer this size: tick the product on its page and save first.")},
 	"used":      {app.ErrEditionInUse, msg("The register of this edition is not empty: close the edition instead.")},
 	"confirm":   {errors.New("not confirmed"), msg("Tick the box to confirm the end of the sale.")},
@@ -112,6 +124,8 @@ func editionMessage(tr *translator, r *http.Request) (notice, errMsg string) {
 	switch r.URL.Query().Get("ok") {
 	case "edition":
 		notice = tr.T("Limited edition created.")
+	case "register":
+		notice = tr.T("Register updated.")
 	case "edition-saved":
 		notice = tr.T("Edition saved.")
 	case "edition-closed":
@@ -168,7 +182,7 @@ func (s *server) editionFailed(w http.ResponseWriter, r *http.Request, a adminRe
 }
 
 func (s *server) adminEdition(w http.ResponseWriter, r *http.Request, a adminRequest) {
-	e, err := s.opts.Admin.Editions.Find(r.Context(), a.Portfolio.ID, domain.EditionID(r.PathValue("id")))
+	e, err := s.opts.Admin.Editions.Register(r.Context(), a.Portfolio.ID, domain.EditionID(r.PathValue("id")))
 	if err != nil {
 		s.editionFailed(w, r, a, err)
 		return
@@ -185,7 +199,8 @@ func (s *server) adminEdition(w http.ResponseWriter, r *http.Request, a adminReq
 	}
 	v := AdminEditionView{ID: string(e.ID), PhotoID: string(e.PhotoID), Photo: ap.Photo.Title, Label: product.Label,
 		Size: strconv.Itoa(e.Size), Max: domain.MaxEditionSize, Signed: e.Signed, Left: a.N("%d print left out of|%d prints left out of", e.Left(false)),
-		Started: e.Started(), InUse: len(e.Copies) > 0}
+		Started: e.Started(), InUse: len(e.Copies) > 0, Copies: s.copyRows(a.translator, e),
+		Today: s.opts.Admin.Editions.Clock.Now().In(adminZone).Format(time.DateOnly)}
 	if v.Started {
 		v.Max = e.Size
 	}

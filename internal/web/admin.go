@@ -80,7 +80,7 @@ func adminPages(tr *translator) map[string]any {
 		"tags":          AdminTagsView{Tags: []AdminTagRow{{}, {}}},
 		"products":      AdminProductsView{Products: []AdminProductRow{{Active: true}, {}}, Form: productForm(tr, domain.Product{}, "")},
 		"product":       productForm(tr, domain.Product{}, ""),
-		"edition":       AdminEditionView{},
+		"edition":       AdminEditionView{Copies: []CopyRow{{Held: true, CanRelease: true, OrderURL: "x"}, {Held: true, Signed: "x"}, {Test: true, StatusAt: "x"}}},
 		"artists":       AdminArtistsView{Artists: []AdminArtistRow{{Default: true, HasAddress: true}, {}}},
 		"artist":        ArtistFormView{},
 		"orders":        AdminOrdersView{Orders: []AdminOrderRow{{Thumb: "x"}}, Filters: []StatusFilter{{}}},

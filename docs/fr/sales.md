@@ -51,6 +51,13 @@ par exemple 2 en 40 × 60 cm. Le format doit être un tirage coché dans les pro
   quelqu'un d'autre a acheté le dernier exemplaire. La commande est alors enregistrée sans numéro :
   l'administration et votre e-mail vous demandent de rembourser cet article, depuis votre compte
   Stripe.
+- **Le registre**, sur la page de la série, liste chaque tirage : numéro, propriétaire, date,
+  signature et état. Les ventes du site s'ajoutent toutes seules. Ajoutez à la main les tirages vendus
+  ailleurs, offerts ou gardés, et ceux réalisés avant la série : leurs numéros ne sont plus en vente.
+  Les épreuves d'artiste sont numérotées à part (EA 1, EA 2…). Le registre se télécharge en CSV.
+- Annuler une commande qui n'est pas partie au labo rend son numéro. Une fois au labo, le tirage
+  existe peut-être : libérez ou retirez le numéro vous-même dans le registre. Un tirage abîmé peut être
+  remplacé par un nouveau avec le même numéro. Aucune ligne n'est jamais effacée.
 - Un achat en mode test de Stripe ne prend pas de vrai numéro.
 - Avec l'impression automatique, les tirages limités ne partent pas encore chez Gelato : commandez-les
   à la main.
