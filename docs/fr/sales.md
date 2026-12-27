@@ -48,7 +48,8 @@ par exemple 2 en 40 × 60 cm. Le format doit être un tirage coché dans les pro
   un acheteur qui revient et recommence n'est pas bloqué par sa propre réservation. Il est nécessaire
   à l'achat et ne contient qu'un nombre aléatoire.
 - Dans de rares cas, un paiement est confirmé longtemps après l'expiration de sa page, alors que
-  quelqu'un d'autre a acheté le dernier exemplaire. La commande est alors enregistrée sans numéro :
+  quelqu'un d'autre a acheté le dernier exemplaire. Un acheteur peut aussi payer deux fois, depuis deux
+  pages qu'il a ouvertes. La commande est alors enregistrée sans numéro :
   l'administration et votre e-mail vous demandent de rembourser cet article, depuis votre compte
   Stripe.
 - Un achat en mode test de Stripe ne prend pas de vrai numéro.

@@ -735,6 +735,8 @@ type CheckoutItem struct {
 	ImageURL        string
 	Quantity        int
 	UnitAmountCents int
+	// Limited: sold as a print of an edition (F-72); it comes back in PaymentItem.
+	Limited bool
 }
 
 // CheckoutRequest describes a purchase: one or more items (cart, Q-03), one currency.
@@ -770,6 +772,7 @@ type PaymentItem struct {
 	Product         domain.ProductID
 	Quantity        int
 	UnitAmountCents int
+	Limited         bool
 }
 
 // Payment is a payment confirmed by the provider, after checking its signature. Portfolio and Items

@@ -41,7 +41,7 @@ func PaymentProvider(t *testing.T, newProvider func(t *testing.T) (app.PaymentPr
 			{Photo: "20000000-0000-4000-8000-0000000000f1", Product: "50000000-0000-4000-8000-0000000000f1",
 				Label: "Lac d'hiver · Tirage 30 × 40 cm", ImageURL: "https://images.example.com/lac/1200.jpg", Quantity: 2, UnitAmountCents: 6500},
 			{Photo: "20000000-0000-4000-8000-0000000000f2", Product: "50000000-0000-4000-8000-0000000000f2",
-				Label: "Dune · Tirage 20 × 30 cm", Quantity: 1, UnitAmountCents: 4500},
+				Label: "Dune · Tirage 20 × 30 cm", Quantity: 1, UnitAmountCents: 4500, Limited: true},
 		},
 		Currency:   "EUR",
 		SuccessURL: "https://photos.example.com/thanks", CancelURL: "https://photos.example.com/cart",
@@ -79,7 +79,7 @@ func PaymentProvider(t *testing.T, newProvider func(t *testing.T) (app.PaymentPr
 		want := app.Payment{Provider: p.Name(), Ref: s.Ref, Test: true, Portfolio: req.Portfolio, Reservation: req.Reservation,
 			Items: []app.PaymentItem{
 				{Photo: req.Items[0].Photo, Product: req.Items[0].Product, Quantity: 2, UnitAmountCents: 6500},
-				{Photo: req.Items[1].Photo, Product: req.Items[1].Product, Quantity: 1, UnitAmountCents: 4500},
+				{Photo: req.Items[1].Photo, Product: req.Items[1].Product, Quantity: 1, UnitAmountCents: 4500, Limited: true},
 			},
 			AmountCents: 17500, Currency: "EUR", CustomerName: buyer.Name, CustomerEmail: buyer.Email, Shipping: buyer.Shipping}
 		if !reflect.DeepEqual(got, want) {
