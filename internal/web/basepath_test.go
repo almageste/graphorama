@@ -27,7 +27,7 @@ func checkLinks(t *testing.T, page, body string) []string {
 		switch {
 		case raw == testBase && strings.Contains(m[0], "data-base"):
 			continue
-		case strings.HasPrefix(raw, "https://photos.alex.fr"):
+		case strings.HasPrefix(raw, "https://photos.alex.example"):
 			u, err := url.Parse(raw)
 			if err != nil || !strings.HasPrefix(u.Path, testBase+"/") {
 				t.Errorf("%s: absolute URL outside the subfolder: %s", page, raw)
@@ -90,7 +90,7 @@ func TestBasePathPublicSite(t *testing.T) {
 		}
 	}
 	if body := get(f.handler, "localhost", testBase+"/robots.txt").Body.String(); !strings.Contains(body, "Disallow: /gallery/files/") ||
-		!strings.Contains(body, "Sitemap: https://photos.alex.fr/gallery/sitemap.xml") {
+		!strings.Contains(body, "Sitemap: https://photos.alex.example/gallery/sitemap.xml") {
 		t.Errorf("robots.txt :\n%s", body)
 	}
 
@@ -107,7 +107,7 @@ func TestBasePathPublicSite(t *testing.T) {
 		t.Fatalf("payment: %d %q %s", w.Code, w.Header().Get("Location"), w.Body)
 	}
 	req, ok := pay.Session("pay_1")
-	if !ok || !strings.HasPrefix(req.SuccessURL, "https://photos.alex.fr/gallery/thanks?") || req.CancelURL != "https://photos.alex.fr/gallery/photos/lac#purchase" {
+	if !ok || !strings.HasPrefix(req.SuccessURL, "https://photos.alex.example/gallery/thanks?") || req.CancelURL != "https://photos.alex.example/gallery/photos/lac#purchase" {
 		t.Errorf("return addresses: %+v", req)
 	}
 }

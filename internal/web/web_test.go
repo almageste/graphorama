@@ -86,7 +86,7 @@ func newFixtureWith(t *testing.T, configure func(*Options, memory.Gallery), port
 		PublicFiles:   public,
 		PrivateFiles:  signedFiles{private},
 		HTTPS:         true,
-		PublicBaseURL: "https://photos.alex.fr/",
+		PublicBaseURL: "https://photos.alex.example/",
 	}
 	if configure != nil {
 		configure(&opts, g)

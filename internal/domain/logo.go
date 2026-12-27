@@ -56,7 +56,7 @@ func (s PortfolioSettings) checkHeader() error {
 	return nil
 }
 
-// nameSeparator splits the name of a portfolio: “Alex · Photographs”.
+// nameSeparator splits the name of a portfolio: “Lou Martin · Photographs”.
 const nameSeparator = " · "
 
 // SplitName separates the name shown at the top of the site from its subtitle.

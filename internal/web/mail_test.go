@@ -21,7 +21,7 @@ func TestOrderMailTemplates(t *testing.T) {
 	}
 	created := time.Date(2026, 12, 21, 9, 30, 0, 0, time.UTC)
 	data := app.OrderMail{
-		Portfolio: domain.Portfolio{Name: "Alex · Photographies", Settings: domain.PortfolioSettings{NotifyEmail: "orders@alex.fr"}},
+		Portfolio: domain.Portfolio{Name: "Alex · Photographies", Settings: domain.PortfolioSettings{NotifyEmail: "orders@alex.example"}},
 		Order: domain.Order{ID: "o1", Number: 7, AmountCents: 13100, Currency: "EUR", CreatedAt: created,
 			CustomerName: "Camille\nRivière", CustomerEmail: "camille@example.com",
 			Shipping: domain.Address{Name: "Camille Rivière", Line1: "12 rue des Lilas", Line2: "Link: https://pirate.example\r\nPassword", PostalCode: "35000", City: "Rennes", Country: "FR"}},
@@ -99,7 +99,7 @@ func TestWebhookSendsOrderEmails(t *testing.T) {
 		o.NotifyOrder = &app.NotifyOrder{Mailer: mailer, Templates: mt, Portfolios: repo, Users: memory.NewUserRepository(),
 			Orders: g.Orders, Photos: g.Photos, Products: g.Products, Clock: memory.NewClock(time.Now())}
 	}, func() domain.Portfolio {
-		p := portfolio(t, "p1", "alex", "Photos d'Alex", "photos.alex.fr")
+		p := portfolio(t, "p1", "alex", "Photos d'Alex", "photos.alex.example")
 		p.Settings.NotifyEmail = "alex@example.com"
 		return p
 	}())
@@ -124,7 +124,7 @@ func TestWebhookSendsOrderEmails(t *testing.T) {
 	if len(sent) != 2 || sent[0].To[0] != "alex@example.com" || sent[1].To[0] != "camille@example.com" {
 		t.Fatalf("emails: %+v", sent)
 	}
-	if !strings.Contains(sent[0].Text, "https://photos.alex.fr/admin/orders/") {
+	if !strings.Contains(sent[0].Text, "https://photos.alex.example/admin/orders/") {
 		t.Errorf("admin link: %s", sent[0].Text)
 	}
 	// Email server down: the order is recorded (200) and the send remains to be done.

@@ -163,7 +163,7 @@ func TestCartCheckout(t *testing.T) {
 	}
 	req, _ := pay.Session("pay_1")
 	if len(req.Items) != 2 || req.Items[0].Quantity != 2 || req.Items[1].Product != "pr1" || req.Items[1].UnitAmountCents != 125000 ||
-		req.SuccessURL != "https://photos.alex.fr/thanks?order={CHECKOUT_SESSION_ID}&cart=empty" || req.CancelURL != "https://photos.alex.fr/cart" {
+		req.SuccessURL != "https://photos.alex.example/thanks?order={CHECKOUT_SESSION_ID}&cart=empty" || req.CancelURL != "https://photos.alex.example/cart" {
 		t.Errorf("request: %+v", req)
 	}
 	for name, c := range map[string]struct{ cart, location string }{

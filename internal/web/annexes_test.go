@@ -37,15 +37,15 @@ func TestAboutAndContact(t *testing.T) {
 
 func TestOpenGraph(t *testing.T) {
 	f := galleryFixture(t)
-	body := get(f.handler, "photos.alex.fr", "/photos/aube").Body.String()
+	body := get(f.handler, "photos.alex.example", "/photos/aube").Body.String()
 	for _, want := range []string{
 		`<meta property="og:type" content="article">`,
 		`<meta property="og:title" content="Aube · Photos d&#39;Alex">`,
-		`<meta property="og:url" content="https://photos.alex.fr/photos/aube">`,
+		`<meta property="og:url" content="https://photos.alex.example/photos/aube">`,
 		`<meta property="og:image" content="https://cdn.test/p1/a/1200.jpg">`,
 		`<meta property="og:image:width" content="1200">`,
 		`<meta property="og:image:alt" content="Aube">`,
-		`<link rel="canonical" href="https://photos.alex.fr/photos/aube">`,
+		`<link rel="canonical" href="https://photos.alex.example/photos/aube">`,
 		`<meta name="twitter:card" content="summary_large_image">`,
 		`<link rel="alternate" type="application/atom+xml"`,
 	} {
@@ -53,21 +53,21 @@ func TestOpenGraph(t *testing.T) {
 			t.Errorf("missing: %s", want)
 		}
 	}
-	home := get(f.handler, "photos.alex.fr", "/").Body.String()
+	home := get(f.handler, "photos.alex.example", "/").Body.String()
 	if !strings.Contains(home, `<meta property="og:type" content="website">`) || !strings.Contains(home, `og:image" content="https://cdn.test/p1/a/1200.jpg"`) {
 		t.Error("incomplete preview of the home page")
 	}
 	// Canonical URL of a filter: sorted form, whatever the order of the request.
 	f2 := browseFixture(t)
-	b := get(f2.handler, "photos.alex.fr", "/photos?tag=ville&tag=montagne").Body.String()
-	if !strings.Contains(b, `<link rel="canonical" href="https://photos.alex.fr/photos?tag=montagne&amp;tag=ville">`) {
+	b := get(f2.handler, "photos.alex.example", "/photos?tag=ville&tag=montagne").Body.String()
+	if !strings.Contains(b, `<link rel="canonical" href="https://photos.alex.example/photos?tag=montagne&amp;tag=ville">`) {
 		t.Errorf("missing canonical URL of the filter")
 	}
 }
 
 func TestAtomFeed(t *testing.T) {
 	f := galleryFixture(t)
-	w := get(f.handler, "photos.alex.fr", "/feed.xml")
+	w := get(f.handler, "photos.alex.example", "/feed.xml")
 	if w.Code != http.StatusOK || w.Header().Get("Content-Type") != "application/atom+xml; charset=utf-8" {
 		t.Fatalf("code %d, type %q", w.Code, w.Header().Get("Content-Type"))
 	}
@@ -79,7 +79,7 @@ func TestAtomFeed(t *testing.T) {
 		t.Fatalf("feed: %q, %d entries", feed.Title, len(feed.Entries))
 	}
 	e := feed.Entries[0]
-	if !strings.HasPrefix(e.ID, "https://photos.alex.fr/photos/") || !strings.Contains(e.Content.Body, `<img src="https://cdn.test/`) || e.Content.Type != "html" {
+	if !strings.HasPrefix(e.ID, "https://photos.alex.example/photos/") || !strings.Contains(e.Content.Body, `<img src="https://cdn.test/`) || e.Content.Type != "html" {
 		t.Errorf("entry: %+v", e)
 	}
 	if strings.Contains(w.Body.String(), "draft") {
@@ -89,14 +89,14 @@ func TestAtomFeed(t *testing.T) {
 
 func TestSitemapAndRobots(t *testing.T) {
 	f := browseFixture(t)
-	w := get(f.handler, "photos.alex.fr", "/sitemap.xml")
+	w := get(f.handler, "photos.alex.example", "/sitemap.xml")
 	var set sitemapURLSet
 	if err := xml.Unmarshal(w.Body.Bytes(), &set); err != nil {
 		t.Fatalf("invalid XML: %v", err)
 	}
 	var locs []string
 	for _, u := range set.URLs {
-		locs = append(locs, strings.TrimPrefix(u.Loc, "https://photos.alex.fr"))
+		locs = append(locs, strings.TrimPrefix(u.Loc, "https://photos.alex.example"))
 	}
 	got := strings.Join(locs, " ")
 	for _, want := range []string{"/ ", "/photos ", "/series/alpes", "/tags/montagne", "/tags/ville", "/photos/aube", "/photos/dune"} {
@@ -107,8 +107,8 @@ func TestSitemapAndRobots(t *testing.T) {
 	if strings.Contains(got, "draft") || strings.Contains(got, "/about") {
 		t.Errorf("sitemap: %s", got)
 	}
-	robots := get(f.handler, "photos.alex.fr", "/robots.txt").Body.String()
-	if !strings.Contains(robots, "Sitemap: https://photos.alex.fr/sitemap.xml") || !strings.Contains(robots, "Disallow: /files/") {
+	robots := get(f.handler, "photos.alex.example", "/robots.txt").Body.String()
+	if !strings.Contains(robots, "Sitemap: https://photos.alex.example/sitemap.xml") || !strings.Contains(robots, "Disallow: /files/") {
 		t.Errorf("robots.txt: %s", robots)
 	}
 }
@@ -118,7 +118,7 @@ func TestAbsoluteURLsIgnoreHostHeader(t *testing.T) {
 	f := galleryFixture(t)
 	for _, target := range []string{"/robots.txt", "/sitemap.xml", "/feed.xml", "/photos/aube"} {
 		body := get(f.handler, "evil.example", target).Body.String()
-		if strings.Contains(body, "evil.example") || !strings.Contains(body, "https://photos.alex.fr/") {
+		if strings.Contains(body, "evil.example") || !strings.Contains(body, "https://photos.alex.example/") {
 			t.Errorf("%s: URL taken from the Host header\n%s", target, body)
 		}
 	}

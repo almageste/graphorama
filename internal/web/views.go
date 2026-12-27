@@ -24,7 +24,7 @@ type PortfolioView struct {
 	// Locale is the language of the interface (F-55).
 	Locale domain.Locale
 	Name   string
-	// Owner and Kind split the name shown in the header: “Alex · Photographs”.
+	// Owner and Kind split the name shown in the header: “Lou Martin · Photographs”.
 	Owner string
 	Kind  string
 	// HasSeries: at least one series has a published photo, so the “Series” menu leads somewhere.

@@ -3,12 +3,13 @@
 name: CI
 
 on:
+  # On every PR: the protection of main waits for this check. The first step ends it at once when only
+  # the documentation changes.
   pull_request:
-    # No test reads the excluded files.
-    paths: ["**", "!**.md", "!docs/**", "docs/examples/**"]
   push:
     branches: [main]
-    paths: ["**", "!**.md", "!docs/**", "docs/examples/**"]
+    # No test reads the excluded files.
+    paths: ["**", "!**.md", "!docs/**", "docs/examples/**", "docs/api.md", "docs/fr/api.md"]
 
 # "actions" and "pull-requests": to find the run of the merged PR.
 permissions:
@@ -32,6 +33,20 @@ jobs:
     steps:
       # Merging an up-to-date PR gives the very files that its own run has checked. Without an
       # answer from GitHub, everything runs.
+      - name: Only documentation?
+        id: docs
+        if: github.event_name == 'pull_request'
+        env:
+          GH_TOKEN: ${{ github.token }}
+          FILES: repos/${{ github.repository }}/pulls/${{ github.event.number }}/files
+        run: |
+          # The former name of a moved file counts too. Without an answer from GitHub, everything runs.
+          files=$(gh api --paginate "$FILES" --jq '.[] | .filename, (.previous_filename // empty)') || exit 0
+          [ -n "$files" ] || exit 0
+          if ! grep -vE '\.md$|^docs/' <<< "$files" && ! grep -E '^docs/(examples/|(fr/)?api\.md$)' <<< "$files"; then
+            echo "No test reads these files."
+            echo "done=true" >> "$GITHUB_OUTPUT"
+          fi
       - name: Already checked in the pull request?
         id: pr
         if: github.event_name == 'push'
@@ -50,37 +65,39 @@ jobs:
             break
           done
       - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
-        if: steps.pr.outputs.done != 'true'
+        if: steps.docs.outputs.done != 'true' && steps.pr.outputs.done != 'true'
+        with:
+          persist-credentials: false
       - uses: actions/setup-go@d8cbb8045d7f43706b9177cceb36c1f91a6644d5 # v7.1.0
-        if: steps.pr.outputs.done != 'true'
+        if: steps.docs.outputs.done != 'true' && steps.pr.outputs.done != 'true'
         with:
           go-version-file: go.mod
       - name: Formatting (gofmt, shellcheck)
-        if: steps.pr.outputs.done != 'true'
+        if: steps.docs.outputs.done != 'true' && steps.pr.outputs.done != 'true'
         run: |
           unformatted="$(gofmt -l .)"
           if [ -n "$unformatted" ]; then echo "Files to format: $unformatted"; exit 1; fi
           shellcheck tools/install/*.sh
       - name: Analysis (vet, staticcheck)
-        if: steps.pr.outputs.done != 'true'
+        if: steps.docs.outputs.done != 'true' && steps.pr.outputs.done != 'true'
         run: |
           go vet ./...
           go run honnef.co/go/tools/cmd/staticcheck@2026.2.2 ./...
       # The integration tests start PostgreSQL and an S3 server with Testcontainers.
       - name: Tests
-        if: steps.pr.outputs.done != 'true'
+        if: steps.docs.outputs.done != 'true' && steps.pr.outputs.done != 'true'
         run: |
           go test $IMAGE_PACKAGES
           go test -race $(go list ./... | grep -vxF "$(go list $IMAGE_PACKAGES)")
       # The self-hosted installation runs PostgreSQL 18; the tests above run 17.
       - name: Database tests on PostgreSQL 18
-        if: steps.pr.outputs.done != 'true'
+        if: steps.docs.outputs.done != 'true' && steps.pr.outputs.done != 'true'
         env:
           TEST_POSTGRES_IMAGE: postgres:18-alpine
         run: go test ./internal/adapters/postgres/
       # Known vulnerabilities of the dependencies and the standard library (B14). Not blocking for
       # now: an alert shows in the log, and Dependabot suggests the updates.
       - name: Known vulnerabilities (govulncheck)
-        if: steps.pr.outputs.done != 'true'
+        if: steps.docs.outputs.done != 'true' && steps.pr.outputs.done != 'true'
         continue-on-error: true
         run: go run golang.org/x/vuln/cmd/govulncheck@v1.11.0 ./...

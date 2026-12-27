@@ -332,7 +332,7 @@ func Load(lookup Lookup) (Config, error) {
 	case c.SMTP.Host == "" && (c.SMTP.Port != 0 || c.SMTP.TLS != "" || c.SMTP.Username != "" || c.SMTP.Password != "" || c.SMTP.From != ""):
 		fail("SMTP_PORT, SMTP_TLS, SMTP_USERNAME, SMTP_PASSWORD and MAIL_FROM require SMTP_HOST: set it or remove them")
 	case c.SMTP.Host != "" && c.SMTP.From == "":
-		fail("SMTP_HOST also requires MAIL_FROM, the sender of the emails (for example “Alex's gallery <gallery@example.com>”)")
+		fail("SMTP_HOST also requires MAIL_FROM, the sender of the emails (for example “Lou's gallery <gallery@example.com>”)")
 	case c.SMTP.Host != "" && (c.SMTP.Username == "") != (c.SMTP.Password == ""):
 		fail("SMTP_USERNAME and SMTP_PASSWORD go together")
 	}

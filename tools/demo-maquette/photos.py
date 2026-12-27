@@ -61,7 +61,7 @@ def finish(img, name, bw=False):
     W0 = im.width
     font = "/usr/share/fonts/truetype/dejavu/DejaVuSans.ttf"
     f = ImageFont.truetype(font, int(W0 * 0.034)) if os.path.exists(font) else ImageFont.load_default(int(W0 * 0.034))
-    txt = "© Alex · graphorama"
+    txt = "© Lou Martin · graphorama"
     layer = Image.new("RGBA", im.size, (0, 0, 0, 0)); d = ImageDraw.Draw(layer)
     tw = d.textlength(txt, font=f); x = W0 - tw - W0 * 0.035; y = im.height - W0 * 0.035 - f.size
     d.text((x, y), txt, font=f, fill=(255, 255, 255, 92), stroke_width=max(1, int(W0 * 0.0012)), stroke_fill=(0, 0, 0, 38))

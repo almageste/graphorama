@@ -24,6 +24,8 @@ jobs:
     timeout-minutes: 10
     steps:
       - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+        with:
+          persist-credentials: false
       - run: docker run --rm -v "$PWD:/repo" -w /repo/site -e ASTRO_TELEMETRY_DISABLED=1 "$(docker build -q site/builder)" sh -c "npm ci --no-audit --no-fund && npm run build"
       - name: Push the pages
         env:

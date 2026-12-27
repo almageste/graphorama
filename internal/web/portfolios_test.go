@@ -17,13 +17,13 @@ func (localFiles) PublicURL(key string) (string, error) { return "/gallery/media
 func TestLocalFilesFollowThePortfolio(t *testing.T) {
 	f := newFixtureWith(t, func(o *Options, _ memory.Gallery) {
 		o.Images, o.BasePath = localFiles{}, "/gallery"
-	}, portfolio(t, "p1", "alex", "Photos d'Alex", "photos.alex.fr"))
+	}, portfolio(t, "p1", "alex", "Photos d'Alex", "photos.alex.example"))
 	seedGallery(t, f)
-	page := get(f.handler, "photos.alex.fr", "/gallery/photos/aube").Body.String()
-	if !strings.Contains(page, `src="/gallery/media/`) || !strings.Contains(page, `property="og:image" content="https://photos.alex.fr/gallery/media/`) {
+	page := get(f.handler, "photos.alex.example", "/gallery/photos/aube").Body.String()
+	if !strings.Contains(page, `src="/gallery/media/`) || !strings.Contains(page, `property="og:image" content="https://photos.alex.example/gallery/media/`) {
 		t.Errorf("photo page: %s", page)
 	}
-	if feed := get(f.handler, "photos.alex.fr", "/gallery/feed.xml").Body.String(); !strings.Contains(feed, "https://photos.alex.fr/gallery/media/") {
+	if feed := get(f.handler, "photos.alex.example", "/gallery/feed.xml").Body.String(); !strings.Contains(feed, "https://photos.alex.example/gallery/media/") {
 		t.Errorf("feed: %s", feed)
 	}
 }

@@ -101,7 +101,7 @@ func TestCheckoutRedirectsToPayment(t *testing.T) {
 	}
 	req, _ := pay.Session("pay_1")
 	if len(req.Items) != 1 || req.Items[0].Quantity != 3 || req.Items[0].UnitAmountCents != 6550 || req.Items[0].Product != "pr2" || req.Items[0].Photo != "b" ||
-		req.SuccessURL != "https://photos.alex.fr/thanks?order={CHECKOUT_SESSION_ID}" || req.CancelURL != "https://photos.alex.fr/photos/lac#purchase" {
+		req.SuccessURL != "https://photos.alex.example/thanks?order={CHECKOUT_SESSION_ID}" || req.CancelURL != "https://photos.alex.example/photos/lac#purchase" {
 		t.Errorf("request: %+v", req)
 	}
 	// The form does not choose the price: an added “price” field is ignored.

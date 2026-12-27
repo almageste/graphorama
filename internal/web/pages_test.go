@@ -164,7 +164,7 @@ func TestPhotoPage(t *testing.T) {
 
 func TestPagesAreIsolatedByPortfolio(t *testing.T) {
 	f := newFixture(t,
-		portfolio(t, "p1", "alex", "Photos d'Alex", "alex.fr"),
+		portfolio(t, "p1", "alex", "Photos d'Alex", "alex.example"),
 		portfolio(t, "p2", "club", "Photo club", "club.org"),
 	)
 	seedGallery(t, f)
@@ -172,7 +172,7 @@ func TestPagesAreIsolatedByPortfolio(t *testing.T) {
 		if w := get(f.handler, "club.org", target); w.Code != http.StatusNotFound {
 			t.Errorf("%s visible from the other portfolio: code %d", target, w.Code)
 		}
-		if w := get(f.handler, "alex.fr", target); w.Code != http.StatusOK {
+		if w := get(f.handler, "alex.example", target); w.Code != http.StatusOK {
 			t.Errorf("%s: code %d", target, w.Code)
 		}
 	}
@@ -336,7 +336,7 @@ func TestMockupBehaviors(t *testing.T) {
 	}
 	body := get(f.handler, "localhost", "/series/alpes?view=masonry").Body.String()
 	if !strings.Contains(body, `<body class="layout-masonry">`) || !strings.Contains(body, `class="segmented__item is-selected" href="/series/alpes?view=masonry" aria-current="true"`) ||
-		!strings.Contains(body, `<link rel="canonical" href="https://photos.alex.fr/series/alpes">`) {
+		!strings.Contains(body, `<link rel="canonical" href="https://photos.alex.example/series/alpes">`) {
 		t.Errorf("masonry chosen by the visitor:\n%s", body)
 	}
 	if w := get(f.handler, "localhost", "/series/alpes?view=autre"); w.Code != http.StatusNotFound {
@@ -419,7 +419,7 @@ func TestPhotoInSeveralSeries(t *testing.T) {
 	for _, want := range []string{
 		`<a class="link" href="/series/alpes">Alpes</a> · <a class="link" href="/series/lacs">Lacs</a>`,
 		"2 / 2 dans Lacs", `rel="prev" href="/photos/etang"`,
-		`<link rel="canonical" href="https://photos.alex.fr/photos/lac">`,
+		`<link rel="canonical" href="https://photos.alex.example/photos/lac">`,
 	} {
 		if !strings.Contains(body, want) {
 			t.Errorf("page from Lacs: missing %q\n%s", want, body)

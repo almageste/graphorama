@@ -49,14 +49,14 @@ func PortfolioRepository(t *testing.T, newRepo func(t *testing.T) app.PortfolioR
 
 	t.Run("reads a portfolio by id, slug and host name", func(t *testing.T) {
 		repo := newRepo(t)
-		p := newPortfolio(t, "alex", jan, "photos.alex.fr", "www.alex.fr")
+		p := newPortfolio(t, "alex", jan, "photos.alex.example", "www.alex.example")
 		if err := repo.Create(ctx, p); err != nil {
 			t.Fatal(err)
 		}
 		for name, find := range map[string]func() (domain.Portfolio, error){
 			"FindByID":       func() (domain.Portfolio, error) { return repo.FindByID(ctx, p.ID) },
 			"FindBySlug":     func() (domain.Portfolio, error) { return repo.FindBySlug(ctx, "alex") },
-			"FindByHostname": func() (domain.Portfolio, error) { return repo.FindByHostname(ctx, "www.alex.fr") },
+			"FindByHostname": func() (domain.Portfolio, error) { return repo.FindByHostname(ctx, "www.alex.example") },
 		} {
 			got, err := find()
 			if err != nil || got.ID != p.ID || got.Name != p.Name || len(got.Hostnames) != 2 || !got.CreatedAt.Equal(p.CreatedAt) {
@@ -134,21 +134,21 @@ func PortfolioRepository(t *testing.T, newRepo func(t *testing.T) app.PortfolioR
 
 	t.Run("renames and changes the host names (F-34)", func(t *testing.T) {
 		repo := newRepo(t)
-		p := newPortfolio(t, "alex", jan, "photos.alex.fr")
-		other := newPortfolio(t, "asso", jan, "asso.fr")
+		p := newPortfolio(t, "alex", jan, "photos.alex.example")
+		other := newPortfolio(t, "asso", jan, "asso.example")
 		_ = repo.Create(ctx, p)
 		_ = repo.Create(ctx, other)
-		if err := repo.SaveIdentity(ctx, p.ID, "Alex · Photographies", []string{"alex.fr", "www.alex.fr"}); err != nil {
+		if err := repo.SaveIdentity(ctx, p.ID, "Alex · Photographies", []string{"alex.example", "www.alex.example"}); err != nil {
 			t.Fatal(err)
 		}
-		got, err := repo.FindByHostname(ctx, "www.alex.fr")
+		got, err := repo.FindByHostname(ctx, "www.alex.example")
 		if err != nil || got.ID != p.ID || got.Name != "Alex · Photographies" || len(got.Hostnames) != 2 {
 			t.Errorf("after change: %+v, %v", got, err)
 		}
-		if _, err := repo.FindByHostname(ctx, "photos.alex.fr"); !errors.Is(err, app.ErrPortfolioNotFound) {
+		if _, err := repo.FindByHostname(ctx, "photos.alex.example"); !errors.Is(err, app.ErrPortfolioNotFound) {
 			t.Errorf("old host name still served: %v", err)
 		}
-		if err := repo.SaveIdentity(ctx, p.ID, "Alex", []string{"alex.fr", "asso.fr"}); !errors.Is(err, app.ErrDuplicatePortfolio) {
+		if err := repo.SaveIdentity(ctx, p.ID, "Alex", []string{"alex.example", "asso.example"}); !errors.Is(err, app.ErrDuplicatePortfolio) {
 			t.Errorf("host name of another portfolio accepted: %v", err)
 		}
 		if got, _ := repo.FindByID(ctx, p.ID); got.Name != "Alex · Photographies" {
@@ -175,8 +175,8 @@ func PortfolioRepository(t *testing.T, newRepo func(t *testing.T) app.PortfolioR
 
 	t.Run("refuses a host name already taken", func(t *testing.T) {
 		repo := newRepo(t)
-		_ = repo.Create(ctx, newPortfolio(t, "alex", jan, "photos.alex.fr"))
-		if err := repo.Create(ctx, newPortfolio(t, "asso", jan, "photos.alex.fr")); !errors.Is(err, app.ErrDuplicatePortfolio) {
+		_ = repo.Create(ctx, newPortfolio(t, "alex", jan, "photos.alex.example"))
+		if err := repo.Create(ctx, newPortfolio(t, "asso", jan, "photos.alex.example")); !errors.Is(err, app.ErrDuplicatePortfolio) {
 			t.Errorf("duplicate host name accepted: %v", err)
 		}
 	})

@@ -34,7 +34,7 @@ func TestResolvePortfolio(t *testing.T) {
 
 	t.Run("chooses by hostname when there are several", func(t *testing.T) {
 		repo := &memory.PortfolioRepository{}
-		_ = repo.Create(ctx, portfolio(t, "alex", "photos.alex.fr"))
+		_ = repo.Create(ctx, portfolio(t, "alex", "photos.alex.example"))
 		_ = repo.Create(ctx, portfolio(t, "asso", "asso.example.org"))
 		uc := app.ResolvePortfolio{Portfolios: repo}
 		if p, _ := uc.Execute(ctx, "ASSO.example.org:443"); p.Slug != "asso" {

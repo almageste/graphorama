@@ -16,20 +16,20 @@ func TestManageSettings(t *testing.T) {
 	ctx := context.Background()
 	repo := &memory.PortfolioRepository{}
 	jan := time.Date(2026, 1, 1, 0, 0, 0, 0, time.UTC)
-	alex, _ := domain.NewPortfolio("p1", "alex", "Alex", []string{"photos.alex.fr"}, jan)
+	alex, _ := domain.NewPortfolio("p1", "alex", "Alex", []string{"photos.alex.example"}, jan)
 	alex.Settings.GalleryLayout = domain.LayoutMasonry
-	asso, _ := domain.NewPortfolio("p2", "asso", "Asso", []string{"asso.fr"}, jan)
+	asso, _ := domain.NewPortfolio("p2", "asso", "Asso", []string{"asso.example"}, jan)
 	_ = repo.Create(ctx, alex)
 	_ = repo.Create(ctx, asso)
 	_ = repo.SaveSettings(ctx, "p1", alex.Settings)
 	uc := app.ManageSettings{Portfolios: repo}
-	in := app.SettingsInput{Hostnames: []string{"photos.alex.fr", "WWW.Alex.fr"}, AboutMD: "# Moi", ContactMD: "Écrivez-moi", NotifyEmail: "Alex@Example.com", Watermark: domain.Watermark{Text: "© Alex", Opacity: 0.3}}
+	in := app.SettingsInput{Hostnames: []string{"photos.alex.example", "WWW.Alex.example"}, AboutMD: "# Moi", ContactMD: "Écrivez-moi", NotifyEmail: "Alex@Example.com", Watermark: domain.Watermark{Text: "© Alex", Opacity: 0.3}}
 
-	p, err := uc.Save(ctx, "p1", domain.RoleInstanceAdmin, "photos.alex.fr:443", in)
+	p, err := uc.Save(ctx, "p1", domain.RoleInstanceAdmin, "photos.alex.example:443", in)
 	if err != nil {
 		t.Fatal(err)
 	}
-	got, _ := repo.FindByHostname(ctx, "www.alex.fr")
+	got, _ := repo.FindByHostname(ctx, "www.alex.example")
 	if got.ID != "p1" || got.Name != "Alex" || got.Settings.AboutMD != "# Moi" || got.Settings.NotifyEmail != "alex@example.com" ||
 		got.Settings.Watermark.Opacity != 0.3 || p.Name != got.Name {
 		t.Errorf("saved: %+v", got)
@@ -44,17 +44,17 @@ func TestManageSettings(t *testing.T) {
 		edit func(*app.SettingsInput)
 		want error
 	}{
-		{"connection name removed", "photos.alex.fr", func(i *app.SettingsInput) { i.Hostnames = []string{"alex.fr"} }, app.ErrCurrentHostRemoved},
-		{"domain of another portfolio", "photos.alex.fr", func(i *app.SettingsInput) { i.Hostnames = append(i.Hostnames, "asso.fr") }, app.ErrDuplicatePortfolio},
-		{"invalid domain", "photos.alex.fr", func(i *app.SettingsInput) { i.Hostnames = append(i.Hostnames, "not a domain") }, domain.ErrInvalidHostname},
-		{"invalid address", "photos.alex.fr", func(i *app.SettingsInput) { i.NotifyEmail = "alex" }, domain.ErrInvalidEmail},
-		{"invalid watermark", "photos.alex.fr", func(i *app.SettingsInput) { i.Watermark.Position = "middle" }, domain.ErrInvalidWatermark},
-		{"page too long", "photos.alex.fr", func(i *app.SettingsInput) { i.AboutMD = strings.Repeat("a", domain.MaxPageMarkdown+1) }, domain.ErrTextTooLong},
+		{"connection name removed", "photos.alex.example", func(i *app.SettingsInput) { i.Hostnames = []string{"alex.example"} }, app.ErrCurrentHostRemoved},
+		{"domain of another portfolio", "photos.alex.example", func(i *app.SettingsInput) { i.Hostnames = append(i.Hostnames, "asso.example") }, app.ErrDuplicatePortfolio},
+		{"invalid domain", "photos.alex.example", func(i *app.SettingsInput) { i.Hostnames = append(i.Hostnames, "not a domain") }, domain.ErrInvalidHostname},
+		{"invalid address", "photos.alex.example", func(i *app.SettingsInput) { i.NotifyEmail = "alex" }, domain.ErrInvalidEmail},
+		{"invalid watermark", "photos.alex.example", func(i *app.SettingsInput) { i.Watermark.Position = "middle" }, domain.ErrInvalidWatermark},
+		{"page too long", "photos.alex.example", func(i *app.SettingsInput) { i.AboutMD = strings.Repeat("a", domain.MaxPageMarkdown+1) }, domain.ErrTextTooLong},
 	}
 	for _, c := range cases {
 		t.Run(c.name, func(t *testing.T) {
 			bad := in
-			bad.Hostnames = []string{"photos.alex.fr", "www.alex.fr"}
+			bad.Hostnames = []string{"photos.alex.example", "www.alex.example"}
 			c.edit(&bad)
 			if _, err := uc.Save(ctx, "p1", domain.RoleInstanceAdmin, c.host, bad); !errors.Is(err, c.want) {
 				t.Errorf("error %v, want %v", err, c.want)
@@ -67,7 +67,7 @@ func TestManageSettings(t *testing.T) {
 
 	// Connected through an address that is not in the list (single-portfolio instance, localhost):
 	// every name can be changed.
-	in.Hostnames = []string{"alex.fr"}
+	in.Hostnames = []string{"alex.example"}
 	if _, err := uc.Save(ctx, "p1", domain.RoleInstanceAdmin, "localhost:8080", in); err != nil {
 		t.Errorf("from localhost: %v", err)
 	}
@@ -78,27 +78,27 @@ func TestOnlyInstanceAdminAddsHostname(t *testing.T) {
 	ctx := context.Background()
 	repo := &memory.PortfolioRepository{}
 	uc := app.ManageSettings{Portfolios: repo}
-	alex, _ := domain.NewPortfolio("p1", "alex", "Alex", []string{"alex.fr"}, time.Now())
+	alex, _ := domain.NewPortfolio("p1", "alex", "Alex", []string{"alex.example"}, time.Now())
 	_ = repo.Create(ctx, alex)
 	save := func(role domain.Role, hosts ...string) error {
 		_, err := uc.Save(ctx, "p1", role, "localhost", app.SettingsInput{Hostnames: hosts})
 		return err
 	}
-	if err := save(domain.RolePortfolioAdmin, "alex.fr", "www.alex.fr"); err != nil {
+	if err := save(domain.RolePortfolioAdmin, "alex.example", "www.alex.example"); err != nil {
 		t.Errorf("only portfolio of the server: %v", err)
 	}
-	asso, _ := domain.NewPortfolio("p2", "asso", "Asso", []string{"asso.fr"}, time.Now())
+	asso, _ := domain.NewPortfolio("p2", "asso", "Asso", []string{"asso.example"}, time.Now())
 	_ = repo.Create(ctx, asso)
-	if err := save(domain.RolePortfolioAdmin, "alex.fr", "www.alex.fr", "bank.example"); !errors.Is(err, app.ErrHostnameReserved) {
+	if err := save(domain.RolePortfolioAdmin, "alex.example", "www.alex.example", "bank.example"); !errors.Is(err, app.ErrHostnameReserved) {
 		t.Errorf("shared server: %v, want ErrHostnameReserved", err)
 	}
 	if _, err := repo.FindByHostname(ctx, "bank.example"); err == nil {
 		t.Error("the refused name was saved")
 	}
-	if err := save(domain.RolePortfolioAdmin, "www.alex.fr"); err != nil {
+	if err := save(domain.RolePortfolioAdmin, "www.alex.example"); err != nil {
 		t.Errorf("removing a name: %v", err)
 	}
-	if err := save(domain.RoleInstanceAdmin, "www.alex.fr", "photos.alex.fr"); err != nil {
+	if err := save(domain.RoleInstanceAdmin, "www.alex.example", "photos.alex.example"); err != nil {
 		t.Errorf("instance admin: %v", err)
 	}
 }
