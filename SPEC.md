@@ -190,17 +190,25 @@ The identifiers (F-xx) serve as references in tickets and commits.
 
 ## 6. Target architecture
 
-```
-Photographer's computer               Server
-───────────────                       ─────────────────────────────────────────────
-darktable → export ──► graphorama CLI ──► "web" storage (public)            ◄── visitors
-                         │  image/Go    "print" storage (private) ──► signed URL ──► lab
-                         │  EXIF/Go     "archive" elsewhere (originals, never read)
-                         └──► admin API ─► web server (HTTPS) ─► container (Go binary)
-                                              │        ├─► PostgreSQL
-                                              │        ├─► SMTP server
-                                              │        └─► Stripe, Gelato
-                                           visitors ──► HTML pages rendered on the server
+```mermaid
+flowchart TB
+  subgraph computer["Photographer's computer"]
+    darktable["darktable, export"] --> cli["graphorama CLI<br/>image and EXIF in Go"]
+  end
+  subgraph server["Server"]
+    proxy["web server (HTTPS)"] --> app["container: Go binary"]
+    app --> db[("PostgreSQL")]
+    web[("web storage, public")]
+    print[("print storage, private")]
+  end
+  cli --> web
+  cli --> print
+  cli -->|admin API| proxy
+  cli --> archive[("archive, elsewhere<br/>originals, never read")]
+  visitors["visitors"] -->|HTML pages| proxy
+  visitors -->|photos| web
+  app --> services["SMTP server, Stripe, Gelato"]
+  print -->|signed URL| lab["lab"]
 ```
 
 - **Runtime**: a single Go binary (`graphorama-server`), packaged in a minimal container image and run with Docker Compose on a server, behind a web server that handles HTTPS (Caddy with the installer, F-56). The binary also runs alone.
@@ -212,17 +220,20 @@ darktable → export ──► graphorama CLI ──► "web" storage (public)  
 
 ### Hexagonal architecture (ports and adapters)
 
-```
-                 inbound adapters                         outbound adapters
-   Public HTTP (Go)   ─┐                            ┌─► PhotoRepository, OrderRepository… (Postgres)
-   Admin HTTP  (Go)   ─┤      ┌──────────────┐      ├─► FileStore (local disk | S3)
-   Webhooks           ─┼─────►│ application  │─────►├─► PaymentProvider (Stripe | HelloAsso | none)
-   graphorama CLI     ─┘      │ (use cases)  │      ├─► PrintProvider (Gelato | manual)
-                              │    domain    │      ├─► TagSuggester (Scaleway GenAI | Ollama | none)
-                              └──────────────┘      ├─► Mailer (SMTP | log)
-                                                    ├─► ImageProcessor, ExifReader (pure Go)
-                                                    └─► Clock, IdGenerator
-```
+![The entry points call the use cases, which contain the business rules and reach outside services only through ports. One adapter plugs each service into its port.](docs/images/layers.svg)
+
+The inbound adapters are the public HTTP, the admin HTTP, the webhooks and the `graphorama` CLI. The outbound ports and their adapters:
+
+| Port | Adapters |
+|---|---|
+| `PhotoRepository`, `OrderRepository`… | Postgres |
+| `FileStore` | local disk, S3 |
+| `PaymentProvider` | Stripe, HelloAsso, none |
+| `PrintProvider` | Gelato, manual |
+| `TagSuggester` | Scaleway GenAI, Ollama, none |
+| `Mailer` | SMTP, log |
+| `ImageProcessor`, `ExifReader` | pure Go |
+| `Clock`, `IdGenerator` | system |
 
 - **Domain** (`internal/domain`): entities and rules (Photo, Tag, Series, Product, Order, Portfolio), without depending on a framework, a database or an SDK.
 - **Application** (`internal/app`): one use case per file (`PublishPhoto`, `SuggestTags`, `AcceptSuggestion`, `PlaceOrder`, `HandlePaymentConfirmed`…). The use cases only know the **ports** (Go interfaces, in `internal/app/ports.go`).

@@ -19,6 +19,9 @@ disponible » sur chaque page et pas d'installeur (`src/soon.mjs`).
 - **Écrire une page** : un fichier dans `docs/` et sa traduction dans `docs/fr/`, du même nom. La
   première ligne est le titre (`# …`), puis vient le lien vers l'autre langue. Les liens vers les
   autres pages sont des liens relatifs ordinaires, qui marchent aussi sur GitHub.
+- **Dessiner un schéma** : une image SVG dans `docs/images/` et sa traduction dans `docs/fr/images/`, large
+  de 360 unités au plus pour rester lisible sur un téléphone. Le site la place dans la page, sans son
+  `<style>`, pour que `currentColor` suive le thème.
 - **Menu** : `src/sections.mjs`. Ses trois parties sont les onglets de l'en-tête.
 - **Page d'accueil** : `src/components/Home.astro`, ses textes dans `src/home/` et ses images, un jeu par
   langue, dans `src/assets/home/`. `docs/index.md` n'est que le sommaire sur GitHub.

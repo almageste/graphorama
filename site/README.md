@@ -19,6 +19,9 @@ page and no installer (`src/soon.mjs`).
 - **Write a page**: a file in `docs/` and its translation in `docs/fr/`, with the same name. The
   first line is the title (`# …`), then the link to the other language. Links to other pages are
   ordinary relative links, that also work on GitHub.
+- **Draw a diagram**: an SVG image in `docs/images/` and its translation in `docs/fr/images/`, at most 360
+  units wide to stay readable on a phone. The site puts it inside the page, without its `<style>`, so that
+  `currentColor` follows the theme.
 - **Menu**: `src/sections.mjs`. Its three parts are the tabs of the header.
 - **Home page**: `src/components/Home.astro`, its texts in `src/home/` and its pictures, one set per language,
   in `src/assets/home/`. `docs/index.md` is only the table of contents on GitHub.

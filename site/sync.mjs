@@ -27,9 +27,18 @@ function address(link, from) {
   return repository + '/blob/main/' + relative(root, target) + (anchor ? '#' + anchor : '');
 }
 
+const drawings = new Map();
+for (const folder of ['images', 'fr/images']) {
+  for (const name of (await readdir(join(docs, folder))).filter((n) => n.endsWith('.svg'))) {
+    drawings.set(`${folder}/${name}`, await readFile(join(docs, folder, name), 'utf8'));
+  }
+}
+
 function convert(text, from, file) {
   text = text.replace(/\]\(([^)\s]+)\)/g, (_, link) => `](${address(link, from)})`);
   if (text.startsWith('---\n')) return text;
+  // A drawing goes inside the page, without its own colors, to follow the theme chosen by the visitor.
+  text = text.replace(/!\[[^\]]*\]\(\/((?:fr\/)?images\/[^)]+\.svg)\)/g, (_, path) => drawings.get(path).replace(/<style>.*<\/style>\n/, '').trim());
   const heading = text.match(/^# (.+)\n+(?:\[[^\]]+\]\([^)]+\)\n+)?/);
   if (!heading) throw new Error(`${file}: a page starts with its title`);
   const body = text.slice(heading[0].length);
