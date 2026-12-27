@@ -6,6 +6,18 @@ La commande `graphorama` prépare vos photos sur votre ordinateur, les envoie di
 
 ## Installer
 
+Téléchargez le programme de la [dernière version](https://github.com/almageste/graphorama/releases/latest), ici sur un Mac récent :
+
+```sh
+curl -fsSLo graphorama https://github.com/almageste/graphorama/releases/latest/download/graphorama-darwin-arm64
+chmod +x graphorama
+sudo mv graphorama /usr/local/bin/
+```
+
+Remplacez `darwin-arm64` par `darwin-amd64` sur un Mac Intel, `linux-amd64` ou `linux-arm64` sous Linux. Sous Windows, téléchargez `graphorama-windows-amd64.exe`.
+
+Ou, avec Go installé :
+
 ```sh
 go install github.com/almageste/graphorama/cmd/graphorama@latest
 ```
