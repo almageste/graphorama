@@ -64,7 +64,7 @@ export default {
     copied: 'Copié',
     link: ["Le guide d'installation", 'install/'],
   },
-  // Remplacent ces textes tant que le code n'est pas public (src/soon.mjs).
-  soon: { start: 'Lire la documentation', title: 'Bientôt disponible', text: "À l'ouverture, une seule commande installera votre galerie sur un serveur Debian ou Ubuntu. Le guide montre déjà chaque étape." },
+  // Remplacent ces textes avant la version 1.0 (src/soon.mjs).
+  soon: { title: 'Bientôt sur votre serveur', text: "Avec la version 1.0, une seule commande installera votre galerie sur un serveur Debian ou Ubuntu. Le guide montre déjà chaque étape." },
   footer: { license: 'Logiciel libre, licence AGPL-3.0', sample: "La galerie montrée est un exemple. Ses paysages sont dessinés par un programme.", other: ['English', '/', 'en'] },
 };

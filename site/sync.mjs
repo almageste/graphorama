@@ -29,8 +29,6 @@ function address(link, from) {
 
 function convert(text, from, file) {
   text = text.replace(/\]\(([^)\s]+)\)/g, (_, link) => `](${address(link, from)})`);
-  // Before the code is public, a link to the repository would lead nowhere: only its text stays.
-  if (soon) text = text.replace(/\[([^\]]+)\]\(([^)\s]+)\)/g, (link, label, to) => (to.startsWith(repository) ? label : link));
   if (text.startsWith('---\n')) return text;
   const heading = text.match(/^# (.+)\n+(?:\[[^\]]+\]\([^)]+\)\n+)?/);
   if (!heading) throw new Error(`${file}: a page starts with its title`);

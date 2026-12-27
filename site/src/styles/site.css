@@ -38,7 +38,7 @@
 .content-panel:has(.home) { padding: 0; }
 .content-panel:has(.home) .sl-container { max-width: none; }
 .content-panel:has(+ .content-panel .home), main:has(.home) footer.sl-flex { display: none; }
-/* Banner of the site shown before the code is public: an information notice, not the red of the links. */
+/* Banner of the site shown before version 1.0: an information notice, not the red of the links. */
 .sl-banner { --banner-text: #123a63; --banner-line: #a9c8e8; background-color: #e3effb; color: var(--banner-text); box-shadow: none; border-bottom: 1px solid var(--banner-line); }
 .sl-banner a { color: inherit; white-space: nowrap; }
 .sl-banner::before { content: "i"; display: inline-grid; place-items: center; width: 1.25rem; height: 1.25rem; margin-inline-end: .5rem; border-radius: 50%; background: #1f5f9e; color: #fff; font-weight: 700; font-size: .8125rem; line-height: 1; }

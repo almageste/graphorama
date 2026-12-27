@@ -22,7 +22,7 @@ const wide = { widths: [640, 1000, 1600], quality: 82 };
 			<h1 id="_top">{t.heading}</h1>
 			<div>
 				<p>{t.intro}</p>
-				<p class="actions"><a class="button" href={`${root}quickstart/`}>{soon ? t.soon.start : t.start}</a>{!soon && <a class="more" href={repository}>{t.code}</a>}</p>
+				<p class="actions"><a class="button" href={`${root}quickstart/`}>{t.start}</a><a class="more" href={repository}>{t.code}</a></p>
 			</div>
 		</div>
 		<div class="wrap opening__shots">
@@ -102,7 +102,7 @@ const wide = { widths: [640, 1000, 1600], quality: 82 };
 
 	<footer class="wrap">
 		<p>{t.footer.sample}</p>
-		<p>{soon ? <span>{t.footer.license}</span> : <><a href={`${repository}/blob/main/LICENSE`}>{t.footer.license}</a><a href={repository}>GitHub</a></>}<a href={`mailto:${contact}`}>{contact}</a><a href={t.footer.other[1]} lang={t.footer.other[2]} hreflang={t.footer.other[2]}>{t.footer.other[0]}</a></p>
+		<p><a href={`${repository}/blob/main/LICENSE`}>{t.footer.license}</a><a href={repository}>GitHub</a><a href={`mailto:${contact}`}>{contact}</a><a href={t.footer.other[1]} lang={t.footer.other[2]} hreflang={t.footer.other[2]}>{t.footer.other[0]}</a></p>
 	</footer>
 </div>
 

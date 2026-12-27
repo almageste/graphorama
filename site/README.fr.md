@@ -13,8 +13,8 @@ npm run dev      # aperçu sur http://localhost:4321
 npm run build    # écrit dist/, puis vérifie les liens, les langues et la recherche
 ```
 
-`COMING_SOON=1 npm run build` fait le site montré avant l'ouverture du code : un bandeau « Bientôt
-disponible » sur chaque page, aucun lien vers le dépôt et pas d'installeur (`src/soon.mjs`).
+`COMING_SOON=1 npm run build` fait le site montré avant la version 1.0 : un bandeau « Bientôt
+disponible » sur chaque page et pas d'installeur (`src/soon.mjs`).
 
 - **Écrire une page** : un fichier dans `docs/` et sa traduction dans `docs/fr/`, du même nom. La
   première ligne est le titre (`# …`), puis vient le lien vers l'autre langue. Les liens vers les

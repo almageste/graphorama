@@ -1,10 +1,10 @@
 // Checks the built site: every internal link and anchor leads somewhere, each page exists in both
-// languages, nothing is loaded from another site, and the search has its index. Before the code is public,
-// every page has the banner and none links to the repository.
+// languages, nothing is loaded from another site, and the search has its index. Before version 1.0,
+// every page has the banner.
 import { readdir, readFile, stat } from 'node:fs/promises';
 import { dirname, join } from 'node:path';
 import { fileURLToPath } from 'node:url';
-import { repository, soon } from './src/soon.mjs';
+import { soon } from './src/soon.mjs';
 
 const dist = join(dirname(fileURLToPath(import.meta.url)), 'dist');
 const errors = [];
@@ -19,7 +19,6 @@ for (const [url, html] of pages) {
   if (soon && !html.includes('sl-banner')) errors.push(`${url}: no banner`);
   for (const [, link] of html.matchAll(/<a\b[^>]*\shref="([^"]*)"/g)) {
     const target = new URL(unescape(link), 'https://graphorama.app' + url);
-    if (soon && link.startsWith(repository)) errors.push(`${url}: links to the repository, not public yet`);
     if (target.origin !== 'https://graphorama.app') continue;
     const page = pages.get(target.pathname);
     if (!page) {

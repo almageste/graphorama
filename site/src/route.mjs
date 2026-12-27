@@ -1,5 +1,5 @@
 // Keeps, in the menu and in the previous/next links, the section of the current page only. Adds the
-// banner of the site shown before the code is public.
+// banner of the site shown before version 1.0.
 import { defineRouteMiddleware } from '@astrojs/starlight/route-data';
 import { banners, soon } from './soon.mjs';
 

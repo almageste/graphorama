@@ -13,8 +13,8 @@ npm run dev      # preview on http://localhost:4321
 npm run build    # writes dist/, then checks links, languages and search
 ```
 
-`COMING_SOON=1 npm run build` makes the site shown before the code is public: a “Coming soon” banner on
-every page, no link to the repository and no installer (`src/soon.mjs`).
+`COMING_SOON=1 npm run build` makes the site shown before version 1.0: a “Coming soon” banner on every
+page and no installer (`src/soon.mjs`).
 
 - **Write a page**: a file in `docs/` and its translation in `docs/fr/`, with the same name. The
   first line is the title (`# …`), then the link to the other language. Links to other pages are

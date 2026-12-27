@@ -64,7 +64,7 @@ export default {
     copied: 'Copied',
     link: ['The installation guide', 'install/'],
   },
-  // Replace these texts as long as the code is not public (src/soon.mjs).
-  soon: { start: 'Read the documentation', title: 'Coming soon', text: 'When it opens, a single command will install your gallery on a Debian or Ubuntu server. The guide already shows each step.' },
+  // Replace these texts before version 1.0 (src/soon.mjs).
+  soon: { title: 'Soon on your server', text: 'With version 1.0, a single command will install your gallery on a Debian or Ubuntu server. The guide already shows each step.' },
   footer: { license: 'Free software, AGPL-3.0 license', sample: 'The gallery shown is an example. Its landscapes are drawn by a program.', other: ['Français', '/fr/', 'fr'] },
 };
