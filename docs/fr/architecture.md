@@ -8,16 +8,7 @@ configurés.
 
 ## Les trois couches
 
-```
-entrées                      cœur                          adaptateurs
-
-pages publiques ─┐                                    ┌─►  PostgreSQL
-administration  ─┤      ┌──────────────────────┐      ├─►  fichiers : disque ou S3
-API HTTP        ─┼────► │  cas d'usage         │ ────►├─►  paiement : Stripe
-webhooks        ─┤      │    règles métier     │ ports├─►  impression : Gelato
-ligne de cmde   ─┘      └──────────────────────┘      ├─►  e-mail : SMTP
-                                                      └─►  tags : service d'IA
-```
+![Les trois couches : les entrées appellent les cas d'usage, qui contiennent les règles métier et ne joignent les services extérieurs que par des ports. Un adaptateur branche chaque service sur son port.](images/layers.svg)
 
 - **Règles métier** (`internal/domain`) : photos, séries, tags, produits, commandes, sites. Ce paquet
   n'importe que la bibliothèque standard.

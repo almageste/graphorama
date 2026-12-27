@@ -7,16 +7,7 @@ files on the disk or in S3 storage, and talks to outside services only if they a
 
 ## The three layers
 
-```
-entry points                    core                        adapters
-
-public pages    ─┐                                    ┌─►  PostgreSQL
-administration  ─┤      ┌──────────────────────┐      ├─►  files: disk or S3
-HTTP API        ─┼────► │  use cases           │ ────►├─►  payment: Stripe
-webhooks        ─┤      │    business rules    │ ports├─►  printing: Gelato
-command line    ─┘      └──────────────────────┘      ├─►  email: SMTP
-                                                      └─►  tags: AI service
-```
+![The three layers: the entry points call the use cases, which contain the business rules and reach outside services only through ports. One adapter plugs each service into its port.](images/layers.svg)
 
 - **Business rules** (`internal/domain`): photos, series, tags, products, orders, sites. This package
   only imports the standard library.

@@ -1,0 +1,41 @@
+<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 360 520" width="360" height="520" role="img" aria-label="Les trois couches : les entrées appellent les cas d'usage, qui contiennent les règles métier et ne joignent les services extérieurs que par des ports. Un adaptateur branche chaque service sur son port." font-family="system-ui, sans-serif" font-size="14" fill="none" stroke="currentColor">
+<style>svg { color: #26262b } @media (prefers-color-scheme: dark) { svg { color: #ededea } }</style>
+<text x="1" y="16" text-anchor="start" fill="currentColor" stroke="none" font-weight="600">Entrées</text>
+<rect x="0.5" y="28.5" width="175" height="32" rx="4" stroke-opacity=".45"/>
+<text x="88.0" y="49.5" text-anchor="middle" fill="currentColor" stroke="none">Pages publiques</text>
+<rect x="184.5" y="28.5" width="175" height="32" rx="4" stroke-opacity=".45"/>
+<text x="272.0" y="49.5" text-anchor="middle" fill="currentColor" stroke="none">Administration</text>
+<rect x="0.5" y="68.5" width="175" height="32" rx="4" stroke-opacity=".45"/>
+<text x="88.0" y="89.5" text-anchor="middle" fill="currentColor" stroke="none">API HTTP</text>
+<rect x="184.5" y="68.5" width="175" height="32" rx="4" stroke-opacity=".45"/>
+<text x="272.0" y="89.5" text-anchor="middle" fill="currentColor" stroke="none">Webhooks</text>
+<rect x="0.5" y="108.5" width="359" height="32" rx="4" stroke-opacity=".45"/>
+<text x="180" y="129.5" text-anchor="middle" fill="currentColor" stroke="none">Ligne de commande</text>
+<path d="M180 146v32"/><path d="M174 176h12l-6 9z" fill="currentColor" stroke="none"/>
+<text x="194" y="168" text-anchor="start" fill="currentColor" stroke="none" font-size="13">appellent</text>
+<rect x="1" y="192" width="358" height="96" rx="6" stroke="#d7372b" stroke-width="2"/>
+<text x="180" y="216" text-anchor="middle" fill="currentColor" stroke="none" font-weight="600">Cas d'usage</text>
+<rect x="80" y="230" width="200" height="42" rx="4" fill="#d7372b" stroke="none"/>
+<text x="180" y="256" text-anchor="middle" fill="#fff" stroke="none" font-weight="600">Règles métier</text>
+<path d="M180 293v32"/><path d="M174 323h12l-6 9z" fill="currentColor" stroke="none"/>
+<text x="194" y="315" text-anchor="start" fill="currentColor" stroke="none" font-size="13">ports : interfaces Go</text>
+<text x="1" y="352" text-anchor="start" fill="currentColor" stroke="none" font-weight="600">Adaptateurs</text>
+<rect x="0.5" y="364.5" width="175" height="44" rx="4" stroke-opacity=".45"/>
+<text x="88.0" y="383" text-anchor="middle" fill="currentColor" stroke="none" font-weight="600">Base de données</text>
+<text x="88.0" y="400" text-anchor="middle" fill="currentColor" stroke="none" font-size="13">PostgreSQL</text>
+<rect x="184.5" y="364.5" width="175" height="44" rx="4" stroke-opacity=".45"/>
+<text x="272.0" y="383" text-anchor="middle" fill="currentColor" stroke="none" font-weight="600">Fichiers</text>
+<text x="272.0" y="400" text-anchor="middle" fill="currentColor" stroke="none" font-size="13">disque ou S3</text>
+<rect x="0.5" y="416.5" width="175" height="44" rx="4" stroke-opacity=".45"/>
+<text x="88.0" y="435" text-anchor="middle" fill="currentColor" stroke="none" font-weight="600">Paiement</text>
+<text x="88.0" y="452" text-anchor="middle" fill="currentColor" stroke="none" font-size="13">Stripe</text>
+<rect x="184.5" y="416.5" width="175" height="44" rx="4" stroke-opacity=".45"/>
+<text x="272.0" y="435" text-anchor="middle" fill="currentColor" stroke="none" font-weight="600">Impression</text>
+<text x="272.0" y="452" text-anchor="middle" fill="currentColor" stroke="none" font-size="13">Gelato</text>
+<rect x="0.5" y="468.5" width="175" height="44" rx="4" stroke-opacity=".45"/>
+<text x="88.0" y="487" text-anchor="middle" fill="currentColor" stroke="none" font-weight="600">E-mail</text>
+<text x="88.0" y="504" text-anchor="middle" fill="currentColor" stroke="none" font-size="13">SMTP</text>
+<rect x="184.5" y="468.5" width="175" height="44" rx="4" stroke-opacity=".45"/>
+<text x="272.0" y="487" text-anchor="middle" fill="currentColor" stroke="none" font-weight="600">Tags</text>
+<text x="272.0" y="504" text-anchor="middle" fill="currentColor" stroke="none" font-size="13">service d'IA</text>
+</svg>
