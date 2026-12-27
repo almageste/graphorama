@@ -1,0 +1,206 @@
+---
+// Home page of graphorama.app. Its texts are in src/home/, its pictures in src/assets/home/.
+import { Image } from 'astro:assets';
+import { contact, repository, soon } from '../soon.mjs';
+
+const { t, lang } = Astro.props;
+const root = lang === 'en' ? '/' : `/${lang}/`;
+const files = import.meta.glob('../assets/home/**/*.webp', { eager: true, import: 'default' });
+const shot = (name) => {
+	const file = files[`../assets/home/${lang}/${name}.webp`];
+	if (!file) throw new Error(`missing picture ${lang}/${name}`);
+	return file;
+};
+const styles = Object.entries(t.looks.names);
+const command = 'curl -fsSL https://graphorama.app/install.sh | sudo bash';
+const wide = { widths: [640, 1000, 1600], quality: 82 };
+---
+
+<div class="home not-content">
+	<section class="opening">
+		<div class="wrap opening__text">
+			<h1 id="_top">{t.heading}</h1>
+			<div>
+				<p>{t.intro}</p>
+				<p class="actions"><a class="button" href={`${root}quickstart/`}>{soon ? t.soon.start : t.start}</a>{!soon && <a class="more" href={repository}>{t.code}</a>}</p>
+			</div>
+		</div>
+		<div class="wrap opening__shots">
+			<Image class="window" src={shot('home')} alt={t.shots.home} {...wide} sizes="(min-width: 80rem) 1200px, 94vw" loading="eager" fetchpriority="high" />
+			<Image class="phone" src={shot('phone-photo')} alt={t.shots.phone} widths={[320, 640]} sizes="240px" quality={82} loading="eager" />
+		</div>
+	</section>
+
+	<nav class="wrap doors" aria-label={t.doors.label}>
+		{t.doors.items.map((door) => (
+			<div>
+				<h2>{door.title}</h2>
+				<p>{door.text}</p>
+				<ul>{door.links.map(([label, to]) => <li><a href={root + to}>{label}</a></li>)}</ul>
+			</div>
+		))}
+	</nav>
+
+	<section class="looks">
+		<div class="wrap">
+			<div class="looks__text">
+				<h2>{t.looks.title}</h2>
+				<div><p>{t.looks.text}</p><a class="more" href={root + t.looks.link[1]}>{t.looks.link[0]}</a></div>
+			</div>
+			<fieldset>
+				<legend class="sr-only">{t.looks.legend}</legend>
+				<div class="looks__choices">
+					{styles.map(([key, name], i) => <label><input type="radio" name="look" value={key} checked={i === 1} /><span>{name}</span></label>)}
+				</div>
+				<div class="looks__shots">
+					{styles.map(([key, name]) => <Image data-look={key} src={shot(`style-${key}`)} alt={`${t.looks.alt} “${name}”`} {...wide} sizes="(min-width: 80rem) 1200px, 94vw" />)}
+				</div>
+			</fieldset>
+		</div>
+	</section>
+
+	{[[t.publish, 'upload'], [t.sell, 'sale']].map(([part, name]) => (
+		<section class="wrap job">
+			<div>
+				<h2>{part.title}</h2>
+				<p>{part.text}</p>
+				<ul>{part.points.map((point) => <li>{point}</li>)}</ul>
+				<a class="more" href={root + part.link[1]}>{part.link[0]}</a>
+			</div>
+			<Image class="window" src={shot(name)} alt={t.shots[name]} {...wide} sizes="(min-width: 60rem) 700px, 94vw" />
+		</section>
+	))}
+
+	<section class="wrap own">
+		<h2>{t.own.title}</h2>
+		<dl>{t.own.items.map(([name, text]) => <div><dt>{name}</dt><dd>{text}</dd></div>)}</dl>
+	</section>
+
+	<section class="build">
+		<div class="wrap">
+			<div class="build__text">
+				<h2>{t.build.title}</h2>
+				<div>
+					<p>{t.build.text}</p>
+					<p class="actions">{t.build.links.map(([label, to]) => <a class="more" href={root + to}>{label}</a>)}</p>
+				</div>
+			</div>
+			<div class="build__map">
+				{[t.build.inbound, t.build.core, t.build.outbound].map(([name, parts], i) => (
+					<div class:list={[{ core: i === 1 }]}><h3>{name}</h3><ul>{parts.map((part) => <li>{part}</li>)}</ul></div>
+				))}
+			</div>
+		</div>
+	</section>
+
+	<section class="wrap end">
+		<h2>{soon ? t.soon.title : t.end.title}</h2>
+		<p>{soon ? t.soon.text : t.end.text}</p>
+		{!soon && <div class="command"><code tabindex="0">{command}</code><button type="button" data-copy={command} data-copied={t.end.copied} hidden>{t.end.copy}</button></div>}
+		<a class="more" href={root + t.end.link[1]}>{t.end.link[0]}</a>
+	</section>
+
+	<footer class="wrap">
+		<p>{t.footer.sample}</p>
+		<p>{soon ? <span>{t.footer.license}</span> : <><a href={`${repository}/blob/main/LICENSE`}>{t.footer.license}</a><a href={repository}>GitHub</a></>}<a href={`mailto:${contact}`}>{contact}</a><a href={t.footer.other[1]} lang={t.footer.other[2]} hreflang={t.footer.other[2]}>{t.footer.other[0]}</a></p>
+	</footer>
+</div>
+
+<script>
+	for (const button of document.querySelectorAll<HTMLButtonElement>('[data-copy]')) {
+		const label = button.textContent;
+		button.hidden = false;
+		button.addEventListener('click', async () => {
+			await navigator.clipboard.writeText(button.dataset.copy!);
+			button.textContent = button.dataset.copied!;
+			setTimeout(() => { button.textContent = label; }, 2000);
+		});
+	}
+</script>
+
+<style>
+	.home { --ink: #16161a; --paper: #fafaf7; --line: var(--sl-color-hairline-light); color: var(--sl-color-white); font-size: 1.0625rem; line-height: 1.6; overflow-x: clip; }
+	.wrap { width: min(75rem, 100% - 2 * clamp(1rem, 4vw, 3rem)); margin-inline: auto; }
+	h1, h2 { font-family: 'Instrument Serif', Georgia, serif; font-weight: 400; line-height: 1.04; letter-spacing: -.01em; text-wrap: balance; }
+	h1 { font-size: clamp(2.9rem, 7vw, 5.5rem); }
+	h2 { font-size: clamp(2.1rem, 4vw, 3.25rem); }
+	p { text-wrap: pretty; }
+	p, dd, li { max-width: 34rem; }
+	.home :global(img) { display: block; max-width: 100%; height: auto; }
+	.window { border: 1px solid var(--line); border-radius: .625rem; box-shadow: 0 1.5rem 4rem -1.5rem rgb(0 0 0 / .35); }
+	a { color: inherit; text-underline-offset: .25em; text-decoration-thickness: 1px; }
+	a:hover { text-decoration-color: var(--sl-color-text-accent); }
+	.more { display: inline-flex; align-items: center; min-height: 2.75rem; font-weight: 600; text-decoration: underline; }
+	.actions { display: flex; flex-wrap: wrap; gap: .5rem 1.75rem; align-items: center; margin-top: 1.25rem; }
+	.button { display: inline-flex; align-items: center; min-height: 3rem; padding-inline: 1.5rem; border-radius: .375rem; background: var(--sl-color-white); color: var(--sl-color-black); font-weight: 600; text-decoration: none; }
+	.button:hover { background: #d7372b; color: #fff; }
+	:is(a, button, input, code):focus-visible { outline: 2px solid #d7372b; outline-offset: 3px; }
+
+	.opening { padding-top: clamp(2.5rem, 6vw, 5rem); }
+	.opening__text, .looks__text, .build__text { display: grid; gap: 1.5rem 4rem; }
+	.opening__shots { position: relative; margin-top: clamp(2rem, 4vw, 3.5rem); }
+	.opening__shots .window { width: 100%; }
+	.phone { position: absolute; right: -1rem; bottom: -3.5rem; width: 14.5rem; border: .45rem solid var(--ink); border-radius: 2rem; box-shadow: 0 1.5rem 3rem -1rem rgb(0 0 0 / .5); }
+
+	.doors { display: grid; gap: 2.5rem; padding-block: clamp(5.5rem, 10vw, 8.5rem) clamp(4rem, 8vw, 7rem); }
+	.doors > div { border-top: 2px solid var(--sl-color-white); padding-top: 1.25rem; }
+	.doors h2 { font-size: 2rem; margin-bottom: .6rem; }
+	.doors ul { list-style: none; padding: 0; margin-top: .75rem; }
+	.doors li a { display: flex; align-items: center; min-height: 2.75rem; font-weight: 600; border-bottom: 1px solid var(--line); text-decoration: none; }
+	.doors li a:hover { color: var(--sl-color-text-accent); }
+
+	.looks { background: var(--ink); color: var(--paper); padding-block: clamp(4rem, 8vw, 7rem); }
+	:global(:root[data-theme='dark']) .looks { background: #0e0e11; }
+	fieldset { border: 0; padding: 0; margin: 2.5rem 0 0; min-width: 0; }
+	.looks__choices { display: flex; flex-wrap: wrap; gap: .5rem; margin-bottom: 1.5rem; }
+	.looks__choices label { position: relative; cursor: pointer; }
+	.looks__choices input { position: absolute; inset: 0; opacity: 0; cursor: pointer; }
+	.looks__choices span { display: flex; align-items: center; min-height: 2.75rem; padding-inline: 1.1rem; border: 1px solid #55555c; border-radius: 2rem; }
+	.looks__choices input:checked + span { background: var(--paper); border-color: var(--paper); color: var(--ink); font-weight: 600; }
+	.looks__choices input:focus-visible + span { outline: 2px solid #ff6a5d; outline-offset: 3px; }
+	.looks__shots { display: grid; }
+	.looks__shots :global(img) { grid-area: 1 / 1; width: 100%; border-radius: .625rem; border: 1px solid #3a3a40; visibility: hidden; opacity: 0; transition: opacity .35s; }
+	fieldset:has([value='light']:checked) :global([data-look='light']), fieldset:has([value='darkroom']:checked) :global([data-look='darkroom']),
+	fieldset:has([value='old-paper']:checked) :global([data-look='old-paper']), fieldset:has([value='workshop']:checked) :global([data-look='workshop']),
+	fieldset:has([value='mist']:checked) :global([data-look='mist']), fieldset:has([value='notebook']:checked) :global([data-look='notebook']) { visibility: visible; opacity: 1; }
+
+	.job { display: grid; gap: 2.5rem; align-items: center; padding-top: clamp(4rem, 9vw, 7.5rem); }
+	.job p { margin-top: 1rem; }
+	.job ul { list-style: none; padding: 0; margin: 1.5rem 0 1rem; }
+	.job li { padding-block: .7rem; border-top: 1px solid var(--line); }
+
+	.own { padding-block: clamp(4.5rem, 9vw, 8rem); }
+	.own dl { display: grid; gap: 2rem 2.5rem; grid-template-columns: repeat(auto-fit, minmax(min(100%, 14rem), 1fr)); margin-top: 2.5rem; }
+	.own dl > div { border-top: 1px solid var(--sl-color-white); padding-top: 1rem; }
+	dt { font-weight: 600; font-size: 1.15rem; margin-bottom: .35rem; }
+	dd { margin: 0; }
+
+	.build { background: var(--sl-color-gray-7, var(--sl-color-gray-6)); padding-block: clamp(4rem, 8vw, 7rem); }
+	:global(:root[data-theme='dark']) .build { background: #1f1f24; }
+	.build__map { display: grid; gap: 1rem; margin-top: 3rem; }
+	.build__map > div { position: relative; padding: 1.5rem; border: 1px solid var(--sl-color-gray-4); border-radius: .5rem; }
+	.build__map h3 { font-size: 1.15rem; margin-bottom: .75rem; }
+	.build__map ul { list-style: none; padding: 0; }
+	.build__map li { padding-block: .45rem; }
+	.build__map .core { background: #d7372b; border-color: #d7372b; color: #fff; }
+
+	.end { padding-block: clamp(4.5rem, 9vw, 8rem); }
+	.end p { margin-top: 1rem; }
+	.command { display: flex; align-items: center; gap: .75rem; margin-block: 1.5rem 1rem; padding: .5rem .5rem .5rem 1.25rem; width: fit-content; max-width: 100%; background: var(--ink); color: var(--paper); border: 1px solid #3a3a40; border-radius: .5rem; }
+	.command code { overflow-x: auto; white-space: nowrap; padding-block: .6rem; font-family: var(--__sl-font-mono); font-size: 1rem; }
+	.command button { flex: none; min-height: 2.75rem; padding-inline: 1rem; border: 0; border-radius: .3rem; background: var(--paper); color: var(--ink); font: inherit; font-weight: 600; cursor: pointer; }
+	.command button[hidden] { display: none; }
+
+	footer { display: flex; flex-wrap: wrap; justify-content: space-between; gap: .5rem 3rem; padding-block: 1.5rem 2.5rem; border-top: 1px solid var(--line); font-size: .9375rem; color: var(--sl-color-gray-2); }
+	footer p:last-child { display: flex; flex-wrap: wrap; gap: .5rem 1.5rem; }
+
+	@media (min-width: 48rem) { .doors, .build__map { grid-template-columns: repeat(3, 1fr); } }
+	@media (min-width: 60rem) {
+		.opening__text, .looks__text, .build__text { grid-template-columns: 7fr 5fr; align-items: end; }
+		.job { grid-template-columns: 5fr 8fr; gap: 4.5rem; }
+		.job + .job > div { order: 2; }
+		.job + .job { grid-template-columns: 8fr 5fr; }
+	}
+	@media (max-width: 47.99rem) { .phone { width: 7.5rem; border-width: .3rem; border-radius: 1.2rem; right: -.25rem; bottom: -5rem; } .doors { padding-top: 8rem; } }
+	@media (prefers-reduced-motion: reduce) { .looks__shots :global(img) { transition: none; } }
+</style>

@@ -97,7 +97,7 @@ Les mises à jour suivantes vérifient l'empreinte d'elles-mêmes.
 Ouvrez `https://photos.exemple.fr/admin` dans votre navigateur, avec votre propre nom de domaine. Tapez
 votre adresse e-mail et le mot de passe, puis le code à 6 chiffres de l'application.
 
-![Les photos dans l'administration](images/admin-photos.png)
+![Les photos dans l'administration](images/admin-photos.webp)
 
 ## 6. Publier vos premières photos
 
@@ -114,7 +114,7 @@ Ouvrez **Apparence** : choisissez un style, puis ajustez les couleurs, les polic
 de l'accueil. L'aperçu montre aussitôt le résultat, et vos visiteurs ne voient rien avant que vous
 n'appuyiez sur **Publier**.
 
-![L'éditeur d'apparence](images/appearance.png)
+![L'éditeur d'apparence](images/appearance.webp)
 
 [En savoir plus sur l'apparence](themes.md)
 

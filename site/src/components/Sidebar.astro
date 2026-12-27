@@ -1,0 +1,13 @@
+---
+import Default from '@astrojs/starlight/components/Sidebar.astro';
+import Tabs from './Tabs.astro';
+---
+
+<div class="tabs"><Tabs /></div>
+<Default />
+
+<style>
+	.tabs { margin-bottom: .75rem; font-size: .9375rem; }
+	.tabs :global(nav) { flex-wrap: wrap; column-gap: 1rem; }
+	@media (min-width: 72rem) { .tabs { display: none; } }
+</style>

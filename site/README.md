@@ -13,10 +13,15 @@ npm run dev      # preview on http://localhost:4321
 npm run build    # writes dist/, then checks links, languages and search
 ```
 
+`COMING_SOON=1 npm run build` makes the site shown before the code is public: a “Coming soon” banner on
+every page, no link to the repository and no installer (`src/soon.mjs`).
+
 - **Write a page**: a file in `docs/` and its translation in `docs/fr/`, with the same name. The
   first line is the title (`# …`), then the link to the other language. Links to other pages are
   ordinary relative links, that also work on GitHub.
-- **Menu**: `astro.config.mjs`.
+- **Menu**: `src/sections.mjs`. Its three parts are the tabs of the header.
+- **Home page**: `src/components/Home.astro`, its texts in `src/home/` and its pictures, one set per language,
+  in `src/assets/home/`. `docs/index.md` is only the table of contents on GitHub.
 - `tools/install/install.sh` is served at `/install.sh`: the installation command depends on it.
 
 - **Words of the search**: `src/content/i18n/fr.json`, for those Starlight does not translate.

@@ -6,6 +6,10 @@
 
 > Status: in development. Nothing is ready for production use yet.
 
+![Home page of a gallery made with Graphorama](docs/images/home.webp)
+
+Documentation: <https://graphorama.app>, or in [docs/](docs/index.md).
+
 ## Why Graphorama
 
 - **Free software**: AGPL-3.0 license. A modified instance that is put online must share its code.
@@ -65,31 +69,12 @@ To change the look, copy `themes/default/static/tokens.css` to a `my-theme/stati
 
 ## Develop
 
-Requirements: [Go](https://go.dev/dl/) (latest stable version) and Docker.
+The code follows a hexagonal architecture: the business rules depend on nothing, and each outside service (database, storage, payment…) plugs in through an interchangeable adapter.
 
-```sh
-cp .env.example .env               # fill in FILE_SIGNING_SECRET (openssl rand -hex 32)
-docker compose up -d db            # local PostgreSQL
-go run ./cmd/server                # server on http://localhost:3000
-go test ./...                      # every test; -short skips those that start Docker
-```
-
-The code follows a hexagonal architecture: the domain depends on nothing, and each outside service (database, storage, payment…) plugs in through an interchangeable adapter.
-
-```
-cmd/server/            server: reads the configuration and plugs in the adapters
-cmd/graphorama/        publishing command for the photographer's computer
-internal/domain/       entities and business rules
-internal/app/          use cases and ports (interfaces)
-internal/adapters/     postgres, s3store, localfs, system…
-internal/web/          HTTP routes
-internal/config/       reads and validates the configuration
-internal/demo/         demo photos
-docs/                  documentation, in English and in French; site/ turns it into graphorama.app
-themes/default/        templates, CSS tokens, styles and translations of the default theme
-```
-
-The full specification is in [SPEC.md](SPEC.md).
+- [Work on the code](docs/contributing.md): run it, test it, propose a change.
+- [Architecture](docs/architecture.md): the layers, the path of a photo and of an order, the folders.
+- [API reference](docs/api.md): publish and manage the photos from a program.
+- The full [specification](SPEC.md).
 
 ## Configuration
 

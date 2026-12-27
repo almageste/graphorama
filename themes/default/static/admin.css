@@ -296,12 +296,7 @@ code { font-family: ui-monospace, "SF Mono", Menlo, monospace; font-size: .875em
 
 /* Apparence (F-38) */
 .admin-appearance { max-width: 40rem; }
-.admin-color { display: flex; align-items: center; gap: .75rem; min-height: 2.75rem; }
-.admin-form .admin-color label { margin: 0; font-weight: 400; font-size: .9375rem; }
-.admin-form .admin-color input[type="color"] { width: 3rem; height: 2.25rem; padding: .125rem; border: 1px solid var(--color-border); border-radius: 6px; background: var(--color-surface); flex: none; }
 .admin-code { overflow-wrap: anywhere; font-family: ui-monospace, SFMono-Regular, Menlo, monospace; font-size: .8125rem; line-height: 1.5; tab-size: 2; }
-.admin-card--warning { border-color: var(--color-alert); background: var(--color-alert-background); }
-.admin-list { margin: .5rem 0 0; padding-left: 1.25rem; }
 /* Overwriting a change made elsewhere (F-31). */
 .admin-overwrite { border: 1px solid var(--color-alert); border-radius: 6px; padding: .75rem 1rem; margin: 0 0 1rem; }
 .admin-overwrite p { margin: 0 0 .5rem; }

@@ -1,8 +1,10 @@
 // Checks the built site: every internal link and anchor leads somewhere, each page exists in both
-// languages, nothing is loaded from another site, and the search has its index.
+// languages, nothing is loaded from another site, and the search has its index. Before the code is public,
+// every page has the banner and none links to the repository.
 import { readdir, readFile, stat } from 'node:fs/promises';
 import { dirname, join } from 'node:path';
 import { fileURLToPath } from 'node:url';
+import { repository, soon } from './src/soon.mjs';
 
 const dist = join(dirname(fileURLToPath(import.meta.url)), 'dist');
 const errors = [];
@@ -14,8 +16,10 @@ const unescape = (s) => s.replace(/&amp;/g, '&').replace(/&#x?[0-9a-f]+;/gi, (e)
 for (const [url, html] of pages) {
   if (url === '/404.html') continue;
   if (url.startsWith('/fr/') ? !pages.has(url.slice(3)) : !pages.has('/fr' + url)) errors.push(`${url}: missing in the other language`);
+  if (soon && !html.includes('sl-banner')) errors.push(`${url}: no banner`);
   for (const [, link] of html.matchAll(/<a\b[^>]*\shref="([^"]*)"/g)) {
     const target = new URL(unescape(link), 'https://graphorama.app' + url);
+    if (soon && link.startsWith(repository)) errors.push(`${url}: links to the repository, not public yet`);
     if (target.origin !== 'https://graphorama.app') continue;
     const page = pages.get(target.pathname);
     if (!page) {
@@ -27,7 +31,7 @@ for (const [url, html] of pages) {
     else if (link.startsWith('/') && !(await stat(join(dist, unescape(link).split('?')[0])).catch(() => null))) errors.push(`${url}: missing file ${link}`);
   }
 }
-for (const f of ['install.sh', 'pagefind/pagefind.js', 'sitemap-index.xml']) {
+for (const f of [...(soon ? [] : ['install.sh']), 'pagefind/pagefind.js', 'sitemap-index.xml']) {
   if (!(await stat(join(dist, f)).catch(() => null))) errors.push(`missing ${f}`);
 }
 const index = JSON.parse(await readFile(join(dist, 'pagefind/pagefind-entry.json'), 'utf8'));

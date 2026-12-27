@@ -20,6 +20,10 @@ updates:
     directories: [/, /site/builder]
     schedule:
       interval: weekly
+    # A new major version is a choice, never an update: PostgreSQL needs a migration of the data.
+    ignore:
+      - dependency-name: "*"
+        update-types: ["version-update:semver-major"]
     groups:
       images:
         patterns: ["*"]
@@ -27,6 +31,9 @@ updates:
     directory: /
     schedule:
       interval: monthly
+    ignore:
+      - dependency-name: "*"
+        update-types: ["version-update:semver-major"]
     groups:
       compose:
         patterns: ["*"]

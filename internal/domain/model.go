@@ -90,7 +90,7 @@ type Product struct {
 	PortfolioID PortfolioID
 	Kind        ProductKind
 	Label       string
-	Provider    string // manual, gelato, lulu
+	Provider    string // manual, gelato
 	ProviderRef string
 	PriceCents  int
 	Currency    string

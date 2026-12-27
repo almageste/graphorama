@@ -13,10 +13,15 @@ npm run dev      # aperçu sur http://localhost:4321
 npm run build    # écrit dist/, puis vérifie les liens, les langues et la recherche
 ```
 
+`COMING_SOON=1 npm run build` fait le site montré avant l'ouverture du code : un bandeau « Bientôt
+disponible » sur chaque page, aucun lien vers le dépôt et pas d'installeur (`src/soon.mjs`).
+
 - **Écrire une page** : un fichier dans `docs/` et sa traduction dans `docs/fr/`, du même nom. La
   première ligne est le titre (`# …`), puis vient le lien vers l'autre langue. Les liens vers les
   autres pages sont des liens relatifs ordinaires, qui marchent aussi sur GitHub.
-- **Menu** : `astro.config.mjs`.
+- **Menu** : `src/sections.mjs`. Ses trois parties sont les onglets de l'en-tête.
+- **Page d'accueil** : `src/components/Home.astro`, ses textes dans `src/home/` et ses images, un jeu par
+  langue, dans `src/assets/home/`. `docs/index.md` n'est que le sommaire sur GitHub.
 - `tools/install/install.sh` est servi à l'adresse `/install.sh` : la commande d'installation en dépend.
 
 - **Mots de la recherche** : `src/content/i18n/fr.json`, pour ceux que Starlight ne traduit pas.

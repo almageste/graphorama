@@ -1,0 +1,23 @@
+---
+import LanguageSelect from 'virtual:starlight/components/LanguageSelect';
+import Search from 'virtual:starlight/components/Search';
+import SiteTitle from 'virtual:starlight/components/SiteTitle';
+import SocialIcons from 'virtual:starlight/components/SocialIcons';
+import ThemeSelect from 'virtual:starlight/components/ThemeSelect';
+import Tabs from './Tabs.astro';
+---
+
+<div class="header">
+	<SiteTitle />
+	<div class="tabs"><Tabs /></div>
+	<div class="search print:hidden"><Search /></div>
+	<div class="sl-hidden md:sl-flex print:hidden right"><SocialIcons /><ThemeSelect /><LanguageSelect /></div>
+</div>
+
+<style>
+	.header { display: flex; align-items: center; gap: 1.25rem; height: 100%; }
+	.tabs { display: none; margin-inline-start: 1.5rem; }
+	.search { margin-inline-start: auto; }
+	.right { gap: 1rem; align-items: center; }
+	@media (min-width: 72rem) { .tabs { display: block; } }
+</style>

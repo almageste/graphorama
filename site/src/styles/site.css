@@ -1,11 +1,20 @@
 /* Colors and font of Graphorama. The font is served by the site itself. */
 @font-face { font-family: "Instrument Sans"; src: url("../../../themes/default/static/fonts/instrument-sans.woff2") format("woff2"); font-weight: 400 700; font-display: swap; }
+@font-face { font-family: "Instrument Serif"; src: url("../../../themes/default/static/fonts/instrument-serif.woff2") format("woff2"); font-display: swap; }
 :root {
   --sl-font: "Instrument Sans";
   --sl-color-accent-low: #3d1410;
   --sl-color-accent: #d7372b;
   --sl-color-accent-high: #ffb8ae;
   --sl-color-bg: #16161a;
+  --sl-color-bg-nav: #16161a;
+  --sl-color-bg-sidebar: #16161a;
+  --sl-color-gray-1: #ededea;
+  --sl-color-gray-2: #c4c4c0;
+  --sl-color-gray-3: #92928f;
+  --sl-color-gray-4: #5b5b60;
+  --sl-color-gray-5: #38383e;
+  --sl-color-gray-6: #26262b;
 }
 :root[data-theme="light"] {
   --sl-color-accent-low: #fbe3df;
@@ -13,5 +22,25 @@
   --sl-color-accent-high: #6d160f;
   --sl-color-bg: #fafaf7;
   --sl-color-bg-nav: #fafaf7;
+  --sl-color-bg-sidebar: #fafaf7;
+  --sl-color-gray-1: #26262b;
+  --sl-color-gray-2: #3a3a40;
+  --sl-color-gray-3: #5f5f64;
+  --sl-color-gray-4: #92928f;
+  --sl-color-gray-5: #c9c9c3;
+  --sl-color-gray-6: #ecebe6;
+  --sl-color-gray-7: #f2f1ec;
 }
-.hero img { width: 100%; height: auto; border: 1px solid var(--sl-color-gray-5); border-radius: .5rem; }
+/* Page titles, as in the default theme of the gallery. */
+.content-panel h1#_top:not(.home h1) { font-family: "Instrument Serif", Georgia, serif; font-weight: 400; font-size: clamp(2.5rem, 5vw, 3.25rem); line-height: 1.05; }
+.sl-markdown-content img { border: 1px solid var(--sl-color-hairline-light); border-radius: .5rem; }
+/* The home page draws its own bands, from one edge of the window to the other. */
+.content-panel:has(.home) { padding: 0; }
+.content-panel:has(.home) .sl-container { max-width: none; }
+.content-panel:has(+ .content-panel .home), main:has(.home) footer.sl-flex { display: none; }
+/* Banner of the site shown before the code is public: an information notice, not the red of the links. */
+.sl-banner { --banner-text: #123a63; --banner-line: #a9c8e8; background-color: #e3effb; color: var(--banner-text); box-shadow: none; border-bottom: 1px solid var(--banner-line); }
+.sl-banner a { color: inherit; white-space: nowrap; }
+.sl-banner::before { content: "i"; display: inline-grid; place-items: center; width: 1.25rem; height: 1.25rem; margin-inline-end: .5rem; border-radius: 50%; background: #1f5f9e; color: #fff; font-weight: 700; font-size: .8125rem; line-height: 1; }
+:root[data-theme="dark"] .sl-banner { --banner-text: #cfe4fa; --banner-line: #2c4f73; background-color: #14304d; }
+:root[data-theme="dark"] .sl-banner::before { background: #8fc1f2; color: #10263d; }

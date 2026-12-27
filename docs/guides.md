@@ -1,0 +1,25 @@
+# Guides
+
+[Français](fr/guides.md)
+
+One page for each job. If the gallery is not installed yet, begin with the [quick start](quickstart.md).
+
+## Your gallery
+
+| To… | Read |
+| --- | --- |
+| Sign in, publish photos, sort them into series and tags | [Web administration](admin.md) |
+| Change the colors, the fonts, the logo and the texts | [Themes and appearance](themes.md) |
+| Publish a whole folder from your computer | [The `graphorama` command](cli.md) |
+| Sell prints by card, and have them printed | [Sell prints online](sales.md) |
+
+## Your server
+
+| To… | Read |
+| --- | --- |
+| Update, back up, restore, move to another server | [Update, back up and restore](maintain.md) |
+| Host several sites, each with its domain and accounts | [Several sites on one server](portfolios.md) |
+| Keep a web server you already have, or use a subfolder | [Behind your own web server](proxy.md) |
+
+To change Graphorama itself or connect a program of yours, see [Architecture](architecture.md) and the
+[API reference](api.md).

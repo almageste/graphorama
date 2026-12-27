@@ -93,7 +93,7 @@ The updates that follow check the checksum by themselves.
 Open `https://photos.example.com/admin` in your browser, with your own domain name. Type your email
 address and the password, then the 6-digit code of the app.
 
-![The photos in the administration](images/admin-photos.png)
+![The photos in the administration](images/admin-photos.webp)
 
 ## 6. Publish your first photos
 
@@ -109,7 +109,7 @@ address and the password, then the 6-digit code of the app.
 Open **Appearance**: choose a style, then adjust the colors, the fonts, the logo and the texts of the home
 page. The preview shows the result at once, and your visitors see nothing until you press **Publish**.
 
-![The appearance editor](images/appearance.png)
+![The appearance editor](images/appearance.webp)
 
 [More about the appearance](themes.md)
 

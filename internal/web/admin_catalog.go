@@ -49,7 +49,7 @@ var productKindLabels = map[domain.ProductKind]string{
 	domain.ProductPrint: msg("Print"), domain.ProductObject: msg("Object"), domain.ProductBook: msg("Book"),
 }
 
-var printLabLabels = map[string]string{"manual": msg("By hand"), "gelato": "Gelato", "lulu": "Lulu"}
+var printLabLabels = map[string]string{"manual": msg("By hand"), "gelato": "Gelato"}
 
 func (s *server) registerAdminCatalog(admin *http.ServeMux) {
 	if s.opts.Admin.Catalog == nil {

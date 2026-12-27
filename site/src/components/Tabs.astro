@@ -1,0 +1,21 @@
+---
+import { sections } from '../sections.mjs';
+
+const { locale, id } = Astro.locals.starlightRoute;
+const root = locale ? `/${locale}/` : '/';
+const slug = id.replace(/^fr(\/|$)/, '');
+const slugs = (items) => items.flatMap((item) => (item.items ? slugs(item.items) : [item.slug]));
+---
+
+<nav aria-label={locale === 'fr' ? 'Parties de la documentation' : 'Parts of the documentation'}>
+	{sections.map((s) => (
+		<a href={`${root}${s.slug}/`} aria-current={slugs(s.items).includes(slug) ? 'true' : undefined}>{locale === 'fr' ? s.fr : s.label}</a>
+	))}
+</nav>
+
+<style>
+	nav { display: flex; gap: 1.5rem; }
+	a { display: flex; align-items: center; min-height: 2.75rem; color: var(--sl-color-gray-2); text-decoration: none; white-space: nowrap; border-block: 2px solid transparent; }
+	a:hover { color: var(--sl-color-white); }
+	a[aria-current] { color: var(--sl-color-white); font-weight: 600; border-bottom-color: #d7372b; }
+</style>

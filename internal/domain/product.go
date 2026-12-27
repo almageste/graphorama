@@ -22,8 +22,8 @@ var (
 	ErrInvalidPrintLab     = errors.New("unknown print provider")
 )
 
-// PrintLabs are the known print providers: by hand, Gelato (J6), Lulu (J7).
-var PrintLabs = []string{"manual", "gelato", "lulu"}
+// PrintLabs are the known print providers: by hand, or Gelato (J6).
+var PrintLabs = []string{"manual", "gelato"}
 
 // NewProduct checks a product of the catalog. The currency is the euro as long as a portfolio
 // cannot choose another one.

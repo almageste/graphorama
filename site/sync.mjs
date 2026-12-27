@@ -1,14 +1,15 @@
 // Prepares the pages of the site from docs/, the only source of the documentation (F-58): the title
 // of each page becomes its front matter, links between pages follow the addresses of the site, and
-// links to the code go to the repository. Also copies the installer, served at /install.sh.
+// links to the code go to the repository. index.md is the table of contents on GitHub: the home page of
+// the site is src/components/Home.astro. Also copies the installer, served at /install.sh.
 import { cp, mkdir, readdir, readFile, rm, writeFile } from 'node:fs/promises';
 import { dirname, join, relative } from 'node:path';
 import { fileURLToPath } from 'node:url';
+import { repository, soon } from './src/soon.mjs';
 
 const site = dirname(fileURLToPath(import.meta.url));
 const root = dirname(site);
 const docs = join(root, 'docs'), out = join(site, 'src/content/docs');
-const repository = 'https://github.com/almageste/graphorama/blob/main/';
 
 const slug = (name) => (name === 'index.md' ? '' : name.replace(/\.md$/, '') + '/');
 
@@ -23,11 +24,13 @@ function address(link, from) {
   if (page.endsWith('.md') && !page.startsWith('..') && !name.includes('/')) {
     return (page.startsWith('fr/') ? '/fr/' : '/') + slug(name) + (anchor ? '#' + anchor : '');
   }
-  return repository + relative(root, target) + (anchor ? '#' + anchor : '');
+  return repository + '/blob/main/' + relative(root, target) + (anchor ? '#' + anchor : '');
 }
 
 function convert(text, from, file) {
   text = text.replace(/\]\(([^)\s]+)\)/g, (_, link) => `](${address(link, from)})`);
+  // Before the code is public, a link to the repository would lead nowhere: only its text stays.
+  if (soon) text = text.replace(/\[([^\]]+)\]\(([^)\s]+)\)/g, (link, label, to) => (to.startsWith(repository) ? label : link));
   if (text.startsWith('---\n')) return text;
   const heading = text.match(/^# (.+)\n+(?:\[[^\]]+\]\([^)]+\)\n+)?/);
   if (!heading) throw new Error(`${file}: a page starts with its title`);
@@ -41,7 +44,7 @@ await rm(out, { recursive: true, force: true });
 for (const folder of ['', 'fr']) {
   const from = join(docs, folder);
   await mkdir(join(out, folder), { recursive: true });
-  for (const name of (await readdir(from)).filter((n) => n.endsWith('.md'))) {
+  for (const name of (await readdir(from)).filter((n) => n.endsWith('.md') && n !== 'index.md')) {
     await writeFile(join(out, folder, name), convert(await readFile(join(from, name), 'utf8'), from, join(folder, name)));
   }
 }
@@ -50,5 +53,5 @@ await rm(open, { recursive: true, force: true });
 await mkdir(open);
 await cp(join(docs, 'images'), join(open, 'images'), { recursive: true });
 await cp(join(docs, 'fr/images'), join(open, 'fr/images'), { recursive: true });
-await cp(join(root, 'tools/install/install.sh'), join(open, 'install.sh'));
+if (!soon) await cp(join(root, 'tools/install/install.sh'), join(open, 'install.sh'));
 await cp(join(root, 'brand/favicon.svg'), join(open, 'favicon.svg'));

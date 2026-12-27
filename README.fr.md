@@ -6,6 +6,10 @@
 
 > État : en développement. Rien n'est encore utilisable en production.
 
+![Page d'accueil d'une galerie faite avec Graphorama](docs/fr/images/home.webp)
+
+Documentation : <https://graphorama.app/fr/>, ou dans [docs/](docs/fr/index.md).
+
 ## Pourquoi Graphorama
 
 - **Libre** : licence AGPL-3.0. Une instance modifiée et mise en ligne doit partager son code.
@@ -65,31 +69,12 @@ Pour changer l'apparence, copiez `themes/default/static/tokens.css` dans un doss
 
 ## Développer
 
-Prérequis : [Go](https://go.dev/dl/) (dernière version stable) et Docker.
+Le code suit une architecture hexagonale : les règles métier ne dépendent de rien, chaque service extérieur (base, stockage, paiement…) se branche par un adaptateur interchangeable.
 
-```sh
-cp .env.example .env               # renseignez FILE_SIGNING_SECRET (openssl rand -hex 32)
-docker compose up -d db            # PostgreSQL local
-go run ./cmd/server                # serveur sur http://localhost:3000
-go test ./...                      # tous les tests ; -short pour sauter ceux qui lancent Docker
-```
-
-Le code suit une architecture hexagonale : le domaine ne dépend de rien, chaque service extérieur (base, stockage, paiement…) se branche par un adaptateur interchangeable.
-
-```
-cmd/server/            serveur : lit la configuration et branche les adaptateurs
-cmd/graphorama/        commande de publication depuis l'ordinateur du photographe
-internal/domain/       entités et règles métier
-internal/app/          cas d'usage et ports (interfaces)
-internal/adapters/     postgres, s3store, localfs, system…
-internal/web/          routes HTTP
-internal/config/       lecture et validation de la configuration
-internal/demo/         photos de démonstration
-docs/                  documentation, en français et en anglais ; site/ en fait graphorama.app
-themes/default/        gabarits, jetons CSS, styles et traductions du thème par défaut
-```
-
-Le cahier des charges complet est dans [SPEC.md](SPEC.md) (en anglais).
+- [Travailler sur le code](docs/fr/contributing.md) : le lancer, le tester, proposer une modification.
+- [Architecture](docs/fr/architecture.md) : les couches, le parcours d'une photo et d'une commande, l'arborescence.
+- [Référence de l'API](docs/fr/api.md) : publier et gérer les photos depuis un programme.
+- [Cahier des charges](SPEC.md) complet (en anglais).
 
 ## Configuration
 
