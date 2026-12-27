@@ -23,9 +23,9 @@ type RecordPayment struct {
 	Products ProductRepository
 	IDs      IDGenerator
 	Clock    Clock
-	// Editions gives the limited sizes (F-72); nil: every size is free.
 	// Artists gives the author of a limited print (F-74); nil: no artist.
-	Artists  ArtistRepository
+	Artists ArtistRepository
+	// Editions gives the limited sizes (F-72); nil: every size is free.
 	Editions EditionRepository
 }
 
