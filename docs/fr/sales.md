@@ -32,6 +32,22 @@ Le prix vient toujours du catalogue, jamais du formulaire : modifier la page dan
 navigateur ne change pas le montant. Un format à moins de 0,50 € (minimum d'un paiement par
 carte) reste affiché, sans achat en ligne.
 
+## Séries limitées
+
+Sur la page d'une photo dans l'administration, *Séries limitées* fixe le nombre d'exemplaires d'un
+format, par exemple 30 en 20 × 30 cm. Les autres formats restent libres, ou ont leur propre série,
+par exemple 2 en 40 × 60 cm. Le format doit être un tirage coché dans les produits proposés.
+
+- La page publique affiche le nombre d'exemplaires, s'ils sont signés, et combien il en reste. Un
+  format limité ne se commande pas encore en ligne.
+- Le nombre d'exemplaires peut changer jusqu'au premier tirage numéroté. Ensuite, il ne peut que
+  baisser, et des tirages annoncés comme signés le restent : ce sont des promesses aux acheteurs.
+- Terminer une série arrête sa vente pour de bon. Une série ne se supprime que tant qu'aucun tirage
+  n'est numéroté.
+- En France, une photographie n'est une œuvre d'art pour les impôts que dans la limite de 30
+  exemplaires signés et numérotés, tous formats et supports confondus. L'administration le rappelle
+  au-delà de 30, sans rien bloquer.
+
 ## Connecter votre compte Stripe
 
 Chaque site est payé sur son propre compte Stripe, connecté dans son administration.

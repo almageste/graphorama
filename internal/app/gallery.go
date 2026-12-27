@@ -15,6 +15,8 @@ type Gallery struct {
 	Tags   TagRepository
 	// Artists gives the authors of the photos (F-76); nil: none is shown.
 	Artists ArtistRepository
+	// Editions gives the limited sizes (F-71); nil: every size is free.
+	Editions EditionRepository
 }
 
 // SeriesSummary is a series with its number of published photos and its first photo.

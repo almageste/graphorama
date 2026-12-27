@@ -3,6 +3,7 @@ package web
 import (
 	"errors"
 	"net/http"
+	"strings"
 
 	"github.com/almageste/graphorama/internal/app"
 	"github.com/almageste/graphorama/internal/domain"
@@ -185,6 +186,10 @@ func (s *server) photo(w http.ResponseWriter, r *http.Request, p domain.Portfoli
 	for _, pr := range page.Products {
 		view.Products = append(view.Products, ProductView{ID: string(pr.ID), Label: pr.Label, Price: tr.Price(pr.PriceCents, pr.Currency),
 			PriceCents: pr.PriceCents, Online: online && pr.SoldOnline()})
+		if e, ok := page.Editions[pr.ID]; ok {
+			last := &view.Products[len(view.Products)-1]
+			last.Edition, last.Online = editionText(tr, e), false
+		}
 		if last := &view.Products[len(view.Products)-1]; last.Online && !view.CanSell {
 			last.Checked, view.CanSell = true, true
 		}
@@ -207,6 +212,23 @@ func (s *server) photo(w http.ResponseWriter, r *http.Request, p domain.Portfoli
 	s.withOpenGraph(r, &data, p, &ph)
 	data.BodyClass = "page-photo photo-" + string(p.Settings.PhotoLayout)
 	s.render(w, r, http.StatusOK, "photo", data)
+}
+
+// editionText describes a limited size to the visitors (F-71).
+func editionText(tr *translator, e domain.EditionRegister) string {
+	parts := []string{tr.N("Limited edition of %d print|Limited edition of %d prints", e.Size)}
+	if e.Signed {
+		parts = append(parts, tr.N("signed|signed", e.Size))
+	}
+	switch left := e.Left(false); {
+	case left == 0:
+		parts = append(parts, tr.T("sold out"))
+	case e.ClosedAt != nil:
+		parts = append(parts, tr.T("sale ended"))
+	default:
+		parts = append(parts, tr.N("%d left|%d left", left))
+	}
+	return strings.Join(parts, " · ")
 }
 
 func (s *server) notFound(w http.ResponseWriter, r *http.Request, p domain.Portfolio) {

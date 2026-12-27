@@ -39,6 +39,8 @@ type Admin struct {
 	Taxonomy *app.Taxonomy
 	// Catalog: product catalog and products of each photo (F-33); nil: missing.
 	Catalog *app.Catalog
+	// Editions: limited editions (F-70); nil: section missing.
+	Editions *app.Editions
 	// Artists: authors of the photos (F-76); nil: section missing.
 	Artists *app.Artists
 	// Orders: order tracking (F-35); nil: missing.
@@ -69,7 +71,8 @@ func adminPages(tr *translator) map[string]any {
 		"login": LoginView{}, "code": LoginView{}, "authenticator": EnrollView{QRPath: "M0 0", Email: "x"}, "home": nil, "account": AccountView{}, "message": nil,
 		"photos": AdminPhotosView{Photos: []AdminPhotoRow{{Series: []string{"s"}, Tags: []string{"t"}}}, Filters: []StatusFilter{{}}},
 		"photo": AdminPhotoEditView{Series: []SeriesChoice{{}}, StatusList: []StatusFilter{{}},
-			Suggestions: sampleSuggestions(), Vocabulary: []string{"v"}, Products: []ProductChoice{{Active: true}, {}}, Artists: []Option{{}}}, "photo-delete": AdminPhotoEditView{},
+			Suggestions: sampleSuggestions(), Vocabulary: []string{"v"}, Products: []ProductChoice{{Active: true}, {}}, Artists: []Option{{}},
+			Editions: &PhotoEditionsView{Editions: []EditionRow{{Signed: true}, {Closed: true}}, Sizes: []Option{{}}, Total: 31}}, "photo-delete": AdminPhotoEditView{},
 		"upload":        AdminUploadView{Config: "{}", Series: []string{"s"}, Products: []ProductChoice{{}}},
 		"series-list":   AdminSeriesListView{Series: []AdminSeriesRow{{Thumb: "x"}}},
 		"series":        AdminSeriesView{Photos: []AdminSeriesPhoto{{}}, Others: []SeriesOption{{}}},
@@ -77,6 +80,7 @@ func adminPages(tr *translator) map[string]any {
 		"tags":          AdminTagsView{Tags: []AdminTagRow{{}, {}}},
 		"products":      AdminProductsView{Products: []AdminProductRow{{Active: true}, {}}, Form: productForm(tr, domain.Product{}, "")},
 		"product":       productForm(tr, domain.Product{}, ""),
+		"edition":       AdminEditionView{},
 		"artists":       AdminArtistsView{Artists: []AdminArtistRow{{Default: true, HasAddress: true}, {}}},
 		"artist":        ArtistFormView{},
 		"orders":        AdminOrdersView{Orders: []AdminOrderRow{{Thumb: "x"}}, Filters: []StatusFilter{{}}},
@@ -225,6 +229,7 @@ func (s *server) registerAdmin(mux *http.ServeMux) {
 	s.registerAdminSuggestions(admin)
 	s.registerAdminCatalog(admin)
 	s.registerAdminArtists(admin)
+	s.registerAdminEditions(admin)
 	s.registerAdminOrders(admin)
 	s.registerAdminSettings(admin)
 	s.registerAdminAppearance(admin)

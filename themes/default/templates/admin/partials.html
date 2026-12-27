@@ -60,3 +60,9 @@
 <label for="ship-country">{{t "Country (two letters)"}}</label><input id="ship-country" name="country" value="{{.Country}}" maxlength="2">{{end}}
 </fieldset>
 {{end}}
+
+{{define "edition-fields"}}
+<label for="size">{{t "Number of prints"}}</label>
+<input id="size" name="size" type="number" min="1" max="{{.Max}}" step="1" required value="{{.Size}}">
+<label class="admin-check"><input type="checkbox" name="signed" value="1"{{if .Signed}} checked{{end}}> {{t "Announce the prints as signed by hand"}}</label>
+{{end}}

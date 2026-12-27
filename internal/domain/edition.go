@@ -17,6 +17,11 @@ import (
 // MaxEditionSize bounds the number of prints of an edition.
 const MaxEditionSize = 1000
 
+// ArtPrintLimit: in France, a photograph is only a work of art for the tax office within 30 signed
+// and numbered prints, all sizes and media together (CGI, annexe III, art. 98 A). A reminder, never
+// a refusal.
+const ArtPrintLimit = 30
+
 // MaxCopyText bounds the holder and the note of a copy.
 const MaxCopyText = 200
 
@@ -27,6 +32,8 @@ var (
 	ErrEditionGrows = errors.New("an edition never grows once a print is numbered")
 	// ErrEditionTooSmall: a print already has a number above the requested size.
 	ErrEditionTooSmall = errors.New("a print already has a higher number")
+	// ErrEditionSigned: prints announced as signed stay so.
+	ErrEditionSigned = errors.New("prints already numbered were announced as signed")
 	// ErrEditionSoldOut: every number is taken.
 	ErrEditionSoldOut = errors.New("no print left in this edition")
 	// ErrNumberTaken: the requested number is taken, or outside the edition.
@@ -142,6 +149,16 @@ func (r *EditionRegister) Resize(size int) error {
 		}
 	}
 	r.Size = size
+	return nil
+}
+
+// AnnounceSigned tells the buyers whether the prints are signed by hand. Once a print is numbered,
+// the announcement is not withdrawn.
+func (r *EditionRegister) AnnounceSigned(signed bool) error {
+	if r.Signed && !signed && r.Started() {
+		return ErrEditionSigned
+	}
+	r.Signed = signed
 	return nil
 }
 

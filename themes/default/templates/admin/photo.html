@@ -51,6 +51,30 @@
 </div>
 </form>
 </div>
+{{with .Body.Editions}}
+<section class="admin-card" id="editions">
+<h2 class="admin-subtitle">{{t "Limited editions"}}</h2>
+<p class="admin-help">{{t "Fix the number of prints of a size: each one is numbered. The other sizes stay free."}}</p>
+{{if .Editions}}<div class="admin-table-wrap"><table class="admin-table">
+<thead><tr><th scope="col">{{t "Size"}}</th><th scope="col">{{t "Edition"}}</th><th scope="col">{{t "Left"}}</th></tr></thead>
+<tbody>{{range .Editions}}<tr>
+<td><a class="admin-table__title" href="{{base}}/admin/editions/{{.ID}}">{{.Label}}</a></td>
+<td>{{.Size}}{{if .Signed}} <span class="admin-muted">{{t "signed"}}</span>{{end}}</td>
+<td>{{.Left}}{{if .Closed}} <span class="chip chip--hidden">{{t "Closed"}}</span>{{end}}</td>
+</tr>{{end}}</tbody>
+</table></div>{{end}}
+{{if .Total}}<p class="admin-help admin-editions__reminder">{{t "The editions of this photo total %d prints. In France, a photograph only counts as a work of art for taxes up to %d signed and numbered prints, all sizes and media together (CGI, annexe III, art. 98 A)." .Total .Limit}}</p>{{end}}
+{{if .Sizes}}<form class="admin-form" method="post" action="{{base}}/admin/photos/{{$.Body.ID}}/editions">
+<input type="hidden" name="csrf" value="{{$.CSRF}}">
+<label for="edition-product">{{t "Size to limit"}}</label>
+<select id="edition-product" name="product">{{range .Sizes}}<option value="{{.Value}}">{{.Label}}</option>{{end}}</select>
+<label for="size">{{t "Number of prints"}}</label>
+<input id="size" name="size" type="number" min="1" max="1000" step="1" required>
+<label class="admin-check"><input type="checkbox" name="signed" value="1" checked> {{t "Announce the prints as signed by hand"}}</label>
+<div class="admin-actions"><button class="btn btn--secondary" type="submit">{{t "Create the edition"}}</button></div>
+</form>{{end}}
+</section>
+{{end}}
 {{with .Body.Suggestions}}
 <section class="admin-card admin-sugg" id="suggestions">
 <h2 class="admin-subtitle">{{t "Tags suggested by AI, pending"}}</h2>
