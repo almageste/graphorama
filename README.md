@@ -4,7 +4,7 @@
 
 **Free, multi-portfolio photo gallery.** Graphorama puts your photos online without redeploying and lets you sell prints and objects made on demand. It is designed for a photographer first, then for associations that want to show their work simply.
 
-> Status: in development. Nothing is ready for production use yet.
+> Status: version 1.0. The gallery, the administration and the installation are ready to use. Selling prints works, but has not printed a real order yet: try it with a test payment first. The changes of each version are in the [list of versions](https://github.com/almageste/graphorama/releases).
 
 ![Home page of a gallery made with Graphorama](docs/images/home.webp)
 
@@ -43,7 +43,7 @@ Documentation: <https://graphorama.app>, or in [docs/](docs/index.md).
 
 ## Install on a server
 
-Available with the first published version. On a Debian or Ubuntu server whose domain name already points to it:
+On a Debian or Ubuntu server whose domain name already points to it:
 
 ```sh
 curl -fsSL https://graphorama.app/install.sh | sudo bash

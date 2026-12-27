@@ -4,7 +4,7 @@
 
 **Galerie photo libre et multi-portfolio.** Graphorama publie vos photos en ligne sans redéploiement et permet de vendre des tirages et des objets fabriqués à la demande. Il est pensé pour un photographe, puis pour des associations qui veulent montrer leur travail simplement.
 
-> État : en développement. Rien n'est encore utilisable en production.
+> État : version 1.0. La galerie, l'administration et l'installation sont prêtes à l'emploi. La vente de tirages fonctionne, mais n'a pas encore imprimé de vraie commande : essayez-la d'abord avec un paiement de test. Les changements de chaque version sont dans la [liste des versions](https://github.com/almageste/graphorama/releases).
 
 ![Page d'accueil d'une galerie faite avec Graphorama](docs/fr/images/home.webp)
 
@@ -43,7 +43,7 @@ Documentation : <https://graphorama.app/fr/>, ou dans [docs/](docs/fr/index.md).
 
 ## Installer sur un serveur
 
-Disponible avec la première version publiée. Sur un serveur Debian ou Ubuntu vers lequel pointe déjà votre nom de domaine :
+Sur un serveur Debian ou Ubuntu vers lequel pointe déjà votre nom de domaine :
 
 ```sh
 curl -fsSL https://graphorama.app/install.sh | sudo bash
