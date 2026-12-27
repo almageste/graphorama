@@ -44,3 +44,19 @@
 </div>
 <label class="admin-check"><input type="checkbox" name="active" value="1"{{if .Active}} checked{{end}}> {{t "For sale"}}</label>
 {{end}}
+
+{{define "artist-fields"}}
+<label for="name">{{t "Name"}} <span class="admin-muted">{{t "(shown on the site)"}}</span></label>
+<input id="name" name="name" required maxlength="200" value="{{.Name}}" autocomplete="off">
+<label class="admin-check"><input type="checkbox" name="default" value="1"{{if .Default}} checked{{end}}> {{t "Default author of the photos"}}</label>
+<fieldset class="admin-fieldset">
+<legend>{{t "Delivery address"}} <span class="admin-muted">{{t "(optional)"}}</span></legend>
+<p class="admin-help">{{t "Never shown on the site. Limited edition prints will be sent there to be signed."}}</p>
+{{with .Address}}<label for="ship-name">{{t "Recipient"}}</label><input id="ship-name" name="ship_name" value="{{.Name}}" maxlength="200">
+<label for="ship-line1">{{t "Address"}}</label><input id="ship-line1" name="line1" value="{{.Line1}}" maxlength="200">
+<label for="ship-line2">{{t "Address, second line"}}</label><input id="ship-line2" name="line2" value="{{.Line2}}" maxlength="200">
+<label for="ship-postal">{{t "Postcode"}}</label><input id="ship-postal" name="postal_code" value="{{.PostalCode}}" maxlength="200">
+<label for="ship-city">{{t "City"}}</label><input id="ship-city" name="city" value="{{.City}}" maxlength="200">
+<label for="ship-country">{{t "Country (two letters)"}}</label><input id="ship-country" name="country" value="{{.Country}}" maxlength="2">{{end}}
+</fieldset>
+{{end}}

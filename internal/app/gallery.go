@@ -13,6 +13,8 @@ type Gallery struct {
 	Photos PhotoRepository
 	Series SeriesRepository
 	Tags   TagRepository
+	// Artists gives the authors of the photos (F-76); nil: none is shown.
+	Artists ArtistRepository
 }
 
 // SeriesSummary is a series with its number of published photos and its first photo.

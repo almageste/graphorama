@@ -1,0 +1,17 @@
+{{define "content"}}
+<p class="admin-crumbs"><a class="admin-link" href="{{base}}/admin/artists">{{t "Artists"}}</a> / {{.Body.Name}}</p>
+<h1 class="admin-title">{{.Body.Name}}</h1>
+<form class="admin-form admin-form--wide" method="post" action="{{base}}/admin/artists/{{.Body.ID}}">
+<input type="hidden" name="csrf" value="{{.CSRF}}">
+{{template "artist-fields" .Body}}
+<div class="admin-actions"><button class="btn" type="submit">{{t "Save"}}</button></div>
+</form>
+<section class="admin-card admin-card--danger">
+<h2 class="admin-subtitle">{{t "Delete"}}</h2>
+<p class="admin-help">{{t "An artist who is the author of photos cannot be deleted."}}</p>
+<form method="post" action="{{base}}/admin/artists/{{.Body.ID}}/delete">
+<input type="hidden" name="csrf" value="{{.CSRF}}">
+<button class="btn btn--small btn--secondary btn--danger-text" type="submit">{{t "Delete “%s”" .Body.Name}}</button>
+</form>
+</section>
+{{end}}

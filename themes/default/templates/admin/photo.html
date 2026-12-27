@@ -20,7 +20,10 @@
 <input id="title" name="title" required maxlength="200" value="{{.Body.Title}}">
 <label for="caption">{{t "Caption"}} <span class="admin-muted">{{t "(Markdown)"}}</span></label>
 <textarea id="caption" name="caption" rows="5">{{.Body.CaptionMD}}</textarea>
-<label for="tags">{{t "Tags"}} <span class="admin-muted">{{t "(separated by commas; a new tag is created)"}}</span></label>
+{{with .Body.Artists}}<input type="hidden" name="artist_shown" value="1">
+<label for="artist">{{t "Author"}}</label>
+<select id="artist" name="artist">{{range .}}<option value="{{.Value}}"{{if .Selected}} selected{{end}}>{{.Label}}</option>{{end}}</select>
+{{end}}<label for="tags">{{t "Tags"}} <span class="admin-muted">{{t "(separated by commas; a new tag is created)"}}</span></label>
 <input id="tags" name="tags" value="{{.Body.Tags}}" autocomplete="off">{{with .Body.Suggestions}}
 <a class="admin-link admin-sugg__jump" href="#suggestions">{{tn "%d pending suggestion|%d pending suggestions" (len .Suggestions)}} ↓</a>{{end}}
 <fieldset class="admin-fieldset">

@@ -156,6 +156,13 @@ func TestEditionsContract(t *testing.T) {
 	})
 }
 
+func TestArtistsContract(t *testing.T) {
+	contracttest.Artists(t, func(*testing.T) (contracttest.GalleryRepos, app.ArtistRepository) {
+		g := memory.NewGallery()
+		return contracttest.GalleryRepos{Portfolios: &memory.PortfolioRepository{}, Photos: g.Photos, Series: g.Series, Tags: g.Tags, Products: g.Products}, g.Artists
+	})
+}
+
 // paymentSim drives the in-memory payment provider for the contract suite.
 type paymentSim struct{ p *memory.PaymentProvider }
 

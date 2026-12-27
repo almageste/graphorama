@@ -29,6 +29,7 @@ type galleryData struct {
 	holds []checkoutHold
 	// editions: registers of the limited editions, oldest first.
 	editions []domain.EditionRegister
+	artists  map[domain.ArtistID]domain.Artist
 }
 
 // Gallery groups the in-memory gallery repositories, which share their data.
@@ -39,6 +40,7 @@ type Gallery struct {
 	Products *ProductRepository
 	Orders   *OrderRepository
 	Editions *EditionRepository
+	Artists  *ArtistRepository
 }
 
 func NewGallery() Gallery {
@@ -49,8 +51,9 @@ func NewGallery() Gallery {
 		products:      map[domain.ProductID]domain.Product{},
 		photoTags:     map[domain.PhotoID][]domain.TagID{},
 		photoProducts: map[domain.PhotoID][]domain.ProductID{},
+		artists:       map[domain.ArtistID]domain.Artist{},
 	}
-	return Gallery{&PhotoRepository{d}, &SeriesRepository{d}, &TagRepository{d}, &ProductRepository{d}, &OrderRepository{d}, &EditionRepository{d}}
+	return Gallery{&PhotoRepository{d}, &SeriesRepository{d}, &TagRepository{d}, &ProductRepository{d}, &OrderRepository{d}, &EditionRepository{d}, &ArtistRepository{d}}
 }
 
 // ---- Photos -----------------------------------------------------------------------------
@@ -76,6 +79,9 @@ func (r *PhotoRepository) Save(_ context.Context, p domain.Photo) error {
 			(other.WebKeyPrefix == p.WebKeyPrefix || (p.PrintKey != "" && other.PrintKey == p.PrintKey)) {
 			return fmt.Errorf("photo %s: %w", p.Slug, app.ErrFileKeyInUse)
 		}
+	}
+	if a, ok := r.d.artists[p.ArtistID]; p.ArtistID != "" && (!ok || a.PortfolioID != p.PortfolioID) {
+		return fmt.Errorf("photo %s: %w", p.Slug, app.ErrArtistNotFound)
 	}
 	seen := map[domain.SeriesID]bool{}
 	for _, m := range p.Series {

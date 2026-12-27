@@ -16,6 +16,8 @@ type PhotoPage struct {
 	AllSeries []domain.Series
 	Tags      []domain.Tag
 	Products  []domain.Product
+	// Author is nil if the portfolio has no artist (F-76).
+	Author *domain.Artist
 	// Prev and Next follow the order of the series, or failing that the most recent order (F-05).
 	Prev, Next *domain.Photo
 	// Position (starting at 1) and Total locate the photo in its series; 0 outside series.
@@ -55,6 +57,9 @@ func (uc ShowPhoto) Execute(ctx context.Context, pid domain.PortfolioID, slug, s
 	}
 	page.Tags = tags[p.ID]
 	if page.Products, err = uc.Photos.ActiveProductsOf(ctx, pid, p.ID); err != nil {
+		return PhotoPage{}, err
+	}
+	if page.Author, err = uc.author(ctx, p); err != nil {
 		return PhotoPage{}, err
 	}
 	filter := PhotoFilter{Sort: SortRecent}

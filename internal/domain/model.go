@@ -41,6 +41,8 @@ type Photo struct {
 	PrintKey     string // empty if the photo is not for sale
 	Status       PhotoStatus
 	Featured     bool
+	// ArtistID is the author (F-76); empty: the default artist of the portfolio, see AuthorOf.
+	ArtistID ArtistID
 	// Series lists the series of the photo: a photo can belong to several series, with its own rank
 	// in each (F-10). When read, they follow the order of the series.
 	Series []SeriesMembership

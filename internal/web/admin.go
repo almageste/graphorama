@@ -39,6 +39,8 @@ type Admin struct {
 	Taxonomy *app.Taxonomy
 	// Catalog: product catalog and products of each photo (F-33); nil: missing.
 	Catalog *app.Catalog
+	// Artists: authors of the photos (F-76); nil: section missing.
+	Artists *app.Artists
 	// Orders: order tracking (F-35); nil: missing.
 	Orders *app.ManageOrders
 	// Settings: portfolio settings (F-34); nil: section missing.
@@ -67,7 +69,7 @@ func adminPages(tr *translator) map[string]any {
 		"login": LoginView{}, "code": LoginView{}, "authenticator": EnrollView{QRPath: "M0 0", Email: "x"}, "home": nil, "account": AccountView{}, "message": nil,
 		"photos": AdminPhotosView{Photos: []AdminPhotoRow{{Series: []string{"s"}, Tags: []string{"t"}}}, Filters: []StatusFilter{{}}},
 		"photo": AdminPhotoEditView{Series: []SeriesChoice{{}}, StatusList: []StatusFilter{{}},
-			Suggestions: sampleSuggestions(), Vocabulary: []string{"v"}, Products: []ProductChoice{{Active: true}, {}}}, "photo-delete": AdminPhotoEditView{},
+			Suggestions: sampleSuggestions(), Vocabulary: []string{"v"}, Products: []ProductChoice{{Active: true}, {}}, Artists: []Option{{}}}, "photo-delete": AdminPhotoEditView{},
 		"upload":        AdminUploadView{Config: "{}", Series: []string{"s"}, Products: []ProductChoice{{}}},
 		"series-list":   AdminSeriesListView{Series: []AdminSeriesRow{{Thumb: "x"}}},
 		"series":        AdminSeriesView{Photos: []AdminSeriesPhoto{{}}, Others: []SeriesOption{{}}},
@@ -75,6 +77,8 @@ func adminPages(tr *translator) map[string]any {
 		"tags":          AdminTagsView{Tags: []AdminTagRow{{}, {}}},
 		"products":      AdminProductsView{Products: []AdminProductRow{{Active: true}, {}}, Form: productForm(tr, domain.Product{}, "")},
 		"product":       productForm(tr, domain.Product{}, ""),
+		"artists":       AdminArtistsView{Artists: []AdminArtistRow{{Default: true, HasAddress: true}, {}}},
+		"artist":        ArtistFormView{},
 		"orders":        AdminOrdersView{Orders: []AdminOrderRow{{Thumb: "x"}}, Filters: []StatusFilter{{}}},
 		"order": AdminOrderView{Shipping: []string{"x"}, Steps: []OrderStep{{Done: true}, {}}, Actions: []OrderAction{{}, {Danger: true}},
 			Print: &OrderPrint{Problem: "x", CanSend: true, CanConfirm: true, Address: &AddressForm{}, Shipments: []ShipmentView{{URL: "x"}, {}}},
@@ -138,6 +142,7 @@ func (s *server) menu(tr *translator, nav string, pending, toProcess int) []Menu
 		items[n-1].Badge = pending
 	}
 	add("products", tr.T("Products"), "/admin/products", s.opts.Admin.Catalog != nil)
+	add("artists", tr.T("Artists"), "/admin/artists", s.opts.Admin.Artists != nil)
 	add("orders", tr.T("Orders"), "/admin/orders", s.opts.Admin.Orders != nil)
 	if n := len(items); n > 0 && items[n-1].Key == "orders" {
 		items[n-1].Badge = toProcess
@@ -219,6 +224,7 @@ func (s *server) registerAdmin(mux *http.ServeMux) {
 	s.registerAdminTaxonomy(admin)
 	s.registerAdminSuggestions(admin)
 	s.registerAdminCatalog(admin)
+	s.registerAdminArtists(admin)
 	s.registerAdminOrders(admin)
 	s.registerAdminSettings(admin)
 	s.registerAdminAppearance(admin)

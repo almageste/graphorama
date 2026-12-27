@@ -162,6 +162,14 @@ func TestPostgres(t *testing.T) {
 		})
 	})
 
+	t.Run("artists contract (F-76)", func(t *testing.T) {
+		contracttest.Artists(t, func(t *testing.T) (contracttest.GalleryRepos, app.ArtistRepository) {
+			reset(t)
+			return contracttest.GalleryRepos{Portfolios: PortfolioRepository{Pool: pool}, Photos: PhotoRepository{Pool: pool},
+				Series: SeriesRepository{Pool: pool}, Tags: TagRepository{Pool: pool}, Products: ProductRepository{Pool: pool}}, ArtistRepository{Pool: pool}
+		})
+	})
+
 	t.Run("an ordered product cannot be deleted (F-33)", func(t *testing.T) {
 		reset(t)
 		ctx := context.Background()

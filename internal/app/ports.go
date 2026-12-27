@@ -319,6 +319,29 @@ type OrderRepository interface {
 	ReleaseNotification(ctx context.Context, portfolio domain.PortfolioID, id domain.OrderID, to domain.OrderRecipient) error
 }
 
+// ArtistUsage is an artist and the number of photos that name them.
+type ArtistUsage struct {
+	Artist domain.Artist
+	Photos int
+}
+
+// ArtistRepository stores the artists of the portfolios (F-76).
+type ArtistRepository interface {
+	// Save creates or replaces an artist. A default artist takes the place of the previous one.
+	Save(ctx context.Context, a domain.Artist) error
+	// List returns the artists, the default one first, then by name.
+	List(ctx context.Context, portfolio domain.PortfolioID) ([]ArtistUsage, error)
+	// Delete returns ErrArtistHasPhotos if a photo names the artist, ErrArtistNotFound if missing.
+	Delete(ctx context.Context, portfolio domain.PortfolioID, id domain.ArtistID) error
+}
+
+var (
+	ErrArtistNotFound  = errors.New("artist not found")
+	ErrArtistHasPhotos = errors.New("this artist is the author of photos")
+	// ErrDefaultArtist: the photos that name nobody are theirs.
+	ErrDefaultArtist = errors.New("the default artist cannot be deleted while there are others")
+)
+
 // EditionRepository stores the limited editions and their registers (F-70, F-73).
 type EditionRepository interface {
 	// Create saves a new edition. ErrDuplicateEdition if the photo already has one in this size,

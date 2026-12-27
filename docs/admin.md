@@ -34,6 +34,16 @@ Options: `-portfolio <slug>` for a portfolio other than the first, `-role instan
 address already has an account, it is simply added to the portfolio; without `-role`, it keeps the
 role it had.
 
+## Artists
+
+*Artists* in the menu lists the authors of the photos. Without an artist, the site shows no author.
+The first one you add is the default author: their name appears on the page of every photo that
+names nobody. On a site shared by several photographers, add the others, then choose the author on
+the page of each photo in the administration. A series can mix the photos of several artists.
+
+The delivery address is optional and never public. Payments all go to the Stripe account of the
+site: sharing them between the artists is up to you.
+
 ## Upload photos
 
 *Upload* in the menu: drop a batch of photos, give each a title, choose the series, the tags and

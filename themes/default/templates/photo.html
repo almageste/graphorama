@@ -20,7 +20,8 @@
 <article class="photo-details__text rise">
 <p class="eyebrow">{{range .AllSeries}}<a class="link" href="{{.URL}}">{{.Label}}</a> · {{end}}{{.Year}}</p>
 <h1 class="display display--photo">{{.Title}}</h1>
-{{with .Caption}}<div class="prose lead">{{.}}</div>{{end}}
+{{with .Author}}<p class="photo-details__author">{{t "Photo by %s" .}}</p>
+{{end}}{{with .Caption}}<div class="prose lead">{{.}}</div>{{end}}
 {{with .Tags}}<ul class="chips" role="list" aria-label="{{t "Keywords"}}">{{range .}}<li><a class="chip" href="{{.URL}}">{{.Label}}</a></li>{{end}}</ul>{{end}}
 <h2 class="eyebrow tech-title">{{t "Technical details"}}</h2>
 <dl class="tech">

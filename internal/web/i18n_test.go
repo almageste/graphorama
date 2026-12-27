@@ -90,7 +90,7 @@ func TestCatalogIsComplete(t *testing.T) {
 		used[m] = true
 	}
 	for _, m := range []string{app.FieldTitle, app.FieldCaption, app.FieldVisibility, app.FieldFeatured, app.FieldRank, app.FieldTags, app.FieldSeries,
-		app.FieldProducts, "published", "hidden", "draft", "yes", "no"} {
+		app.FieldProducts, app.FieldArtist, "published", "hidden", "draft", "yes", "no"} {
 		used[m] = true
 	}
 	var desc themeDesc

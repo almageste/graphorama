@@ -26,7 +26,7 @@ var _ app.PhotoRepository = PhotoRepository{}
 
 const photoColumns = `p.id, p.portfolio_id, p.source_hash, p.source_digest, p.slug, p.title, p.caption_md, p.taken_at, p.taken_at_offset,
 	p.camera, p.lens, p.focal_mm, p.aperture, p.shutter, p.iso, p.width, p.height,
-	p.web_key_prefix, p.print_key, p.status, p.featured, p.position, p.created_at, p.updated_at, p.revision, p.push_revision,
+	p.web_key_prefix, p.print_key, p.status, p.featured, p.position, p.created_at, p.updated_at, p.revision, p.push_revision, coalesce(p.artist_id::text, ''),
 	ARRAY(SELECT ps.series_id::text FROM photo_series ps JOIN series s ON s.id = ps.series_id
 		WHERE ps.portfolio_id = p.portfolio_id AND ps.photo_id = p.id ORDER BY s.position, s.title, s.id),
 	ARRAY(SELECT ps.position FROM photo_series ps JOIN series s ON s.id = ps.series_id
@@ -41,7 +41,7 @@ func scanPhoto(row pgx.Row) (domain.Photo, error) {
 	var seriesPositions []int32
 	err := row.Scan(&p.ID, &p.PortfolioID, &p.SourceHash, &digest, &p.Slug, &p.Title, &caption, &p.TakenAt, &takenOffset,
 		&camera, &lens, &focal, &aperture, &shutter, &iso, &p.Width, &p.Height,
-		&p.WebKeyPrefix, &printKey, &p.Status, &p.Featured, &p.Position, &p.CreatedAt, &p.UpdatedAt, &p.Revision, &p.PushRevision,
+		&p.WebKeyPrefix, &printKey, &p.Status, &p.Featured, &p.Position, &p.CreatedAt, &p.UpdatedAt, &p.Revision, &p.PushRevision, &p.ArtistID,
 		&seriesIDs, &seriesPositions)
 	if err != nil {
 		return domain.Photo{}, err
@@ -120,13 +120,16 @@ func nullIfZero[T comparable](v T) *T {
 
 // Save stores the photo and replaces its series, in a single transaction (F-10).
 func (r PhotoRepository) Save(ctx context.Context, p domain.Photo) error {
+	if p.ArtistID != "" && !isUUID(string(p.ArtistID)) {
+		return fmt.Errorf("photo %s: %w", p.Slug, app.ErrArtistNotFound)
+	}
 	t := p.Technical
 	return pgx.BeginFunc(ctx, r.Pool, func(tx pgx.Tx) error {
 		tag, err := tx.Exec(ctx, `
 			INSERT INTO photos (id, portfolio_id, source_hash, slug, title, caption_md, taken_at,
 				camera, lens, focal_mm, aperture, shutter, iso, width, height,
-				web_key_prefix, print_key, status, featured, position, created_at, updated_at, taken_at_offset, source_digest, revision, push_revision)
-			VALUES ($1, $2, $3, $4, $5, $6, $7, $8, $9, $10, $11, $12, $13, $14, $15, $16, $17, $18, $19, $20, $21, $22, $23, $24, $25, $26)
+				web_key_prefix, print_key, status, featured, position, created_at, updated_at, taken_at_offset, source_digest, revision, push_revision, artist_id)
+			VALUES ($1, $2, $3, $4, $5, $6, $7, $8, $9, $10, $11, $12, $13, $14, $15, $16, $17, $18, $19, $20, $21, $22, $23, $24, $25, $26, $27)
 			ON CONFLICT (id) DO UPDATE SET
 				source_hash = EXCLUDED.source_hash, slug = EXCLUDED.slug, title = EXCLUDED.title,
 				caption_md = EXCLUDED.caption_md, taken_at = EXCLUDED.taken_at, taken_at_offset = EXCLUDED.taken_at_offset, source_digest = EXCLUDED.source_digest, camera = EXCLUDED.camera,
@@ -134,17 +137,19 @@ func (r PhotoRepository) Save(ctx context.Context, p domain.Photo) error {
 				shutter = EXCLUDED.shutter, iso = EXCLUDED.iso, width = EXCLUDED.width, height = EXCLUDED.height,
 				web_key_prefix = EXCLUDED.web_key_prefix, print_key = EXCLUDED.print_key, status = EXCLUDED.status,
 				featured = EXCLUDED.featured, position = EXCLUDED.position, updated_at = EXCLUDED.updated_at,
-				revision = EXCLUDED.revision, push_revision = EXCLUDED.push_revision
+				revision = EXCLUDED.revision, push_revision = EXCLUDED.push_revision, artist_id = EXCLUDED.artist_id
 			WHERE photos.portfolio_id = EXCLUDED.portfolio_id`,
 			p.ID, p.PortfolioID, p.SourceHash, p.Slug, p.Title, nullIfZero(p.CaptionMD), p.TakenAt,
 			nullIfZero(t.Camera), nullIfZero(t.Lens), nullIfZero(t.FocalMM), nullIfZero(t.Aperture), nullIfZero(t.Shutter), nullIfZero(t.ISO),
-			p.Width, p.Height, p.WebKeyPrefix, nullIfZero(p.PrintKey), p.Status, p.Featured, p.Position, p.CreatedAt, p.UpdatedAt, takenOffset(p.TakenAt), nullIfZero(p.SourceDigest), p.Revision, p.PushRevision)
+			p.Width, p.Height, p.WebKeyPrefix, nullIfZero(p.PrintKey), p.Status, p.Featured, p.Position, p.CreatedAt, p.UpdatedAt, takenOffset(p.TakenAt), nullIfZero(p.SourceDigest), p.Revision, p.PushRevision, nullIfZero(string(p.ArtistID)))
 		constraint, unique := uniqueConstraint(err)
 		switch {
 		case unique && (constraint == "photos_web_key_prefix_key" || constraint == "photos_print_key_key"):
 			return fmt.Errorf("photo %s: %w", p.Slug, app.ErrFileKeyInUse)
 		case unique:
 			return fmt.Errorf("photo %s: %w", p.Slug, app.ErrDuplicateSlug)
+		case foreignKeyConstraint(err) == "photos_artist_fkey":
+			return fmt.Errorf("photo %s: %w", p.Slug, app.ErrArtistNotFound)
 		case err != nil:
 			return err
 		case tag.RowsAffected() == 0:

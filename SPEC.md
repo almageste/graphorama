@@ -309,7 +309,8 @@ membership(user_id, portfolio_id, role: 'instance_admin'|'portfolio_admin')
 api_token(id, portfolio_id, hash, label, created_at, revoked_at?)
 series(id, portfolio_id, slug, title, description_md, position)
 tag(id, portfolio_id, slug, label)
-photo(id, portfolio_id, source_hash, slug, title, caption_md, taken_at,
+artist(id, portfolio_id, name, address jsonb, is_default)
+photo(id, portfolio_id, artist_id?, source_hash, slug, title, caption_md, taken_at,
       camera, lens, focal_mm, aperture, shutter, iso,
       width, height, web_key_prefix, print_key?, status: 'draft'|'published'|'hidden',
       featured, position, created_at, updated_at)
