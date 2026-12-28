@@ -404,6 +404,8 @@ type EditionRepository interface {
 	// Numbered tells whether a real print of this size, whatever the photo, was ever entered in a
 	// register, or is being paid for at that time. Test sales do not count.
 	Numbered(ctx context.Context, portfolio domain.PortfolioID, product domain.ProductID, at time.Time) (bool, error)
+	// HasProduct tells whether a photo has an edition in this size.
+	HasProduct(ctx context.Context, portfolio domain.PortfolioID, product domain.ProductID) (bool, error)
 	// Delete removes an edition whose register is empty; otherwise ErrEditionInUse.
 	Delete(ctx context.Context, portfolio domain.PortfolioID, id domain.EditionID) error
 }
@@ -413,6 +415,8 @@ var (
 	ErrDuplicateEdition = errors.New("this photo already has an edition in this size")
 	// ErrProductNumbered: the numbered prints and their certificates state the size they were sold in.
 	ErrProductNumbered = errors.New("limited prints are numbered or being paid for in this size: its name and its type stay")
+	// ErrProductLimited: without its type, a size with editions would be sold without a limit.
+	ErrProductLimited = errors.New("a photo has a limited edition in this size: its type stays")
 	// ErrEditionInUse: the register is kept, close the edition instead.
 	ErrEditionInUse = errors.New("the register of this edition is not empty: close the edition instead")
 )

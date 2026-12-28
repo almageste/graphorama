@@ -233,7 +233,7 @@ func (s *server) photoEditView(r *http.Request, a adminRequest, ap app.AdminPhot
 		for _, u := range list {
 			pr := u.Product
 			v.Products = append(v.Products, ProductChoice{ID: string(pr.ID), Label: pr.Label, Price: a.Price(pr.PriceCents, pr.Currency),
-				Active: pr.Active, Checked: slices.Contains(ap.Products, pr.ID)})
+				Active: pr.Active, Checked: slices.Contains(ap.Products, pr.ID), Numbered: pr.Kind == domain.ProductNumbered})
 		}
 		if s.opts.Admin.Editions != nil {
 			if v.Editions, err = s.photoEditions(r, a, p, v.Products, list); err != nil {

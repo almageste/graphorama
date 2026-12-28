@@ -32,9 +32,18 @@ without online purchase.
 
 ## Limited editions
 
-On the page of a photo in the administration, *Limited editions* fixes the number of prints of one
-size, for example 30 in 20 × 30 cm. The other sizes stay free, or have an edition of their own, for
-example 2 in 40 × 60 cm. The size must be a print ticked in *Products on offer*.
+A size sold in limited editions is a product of its own in the catalog, of the type **Numbered art
+print**. The other products stay free, without a limit.
+
+1. In *Products*, add for example "20 × 30 cm, numbered", of the type *Numbered art print*.
+2. On the page of a photo, tick it in *Products on offer* and save. The site does not show it yet.
+3. In *Limited editions*, on the same page, fix its number of prints, for example 30. It is now for
+   sale.
+
+The number of prints and the register belong to the photo: the same size can have 30 prints on one
+photo, 5 on another, and not be offered on a third one. A photo can have several editions, for example
+30 in 20 × 30 cm and 2 in 40 × 60 cm. As long as a photo has an edition in a size, its product stays a
+numbered art print.
 
 - The public page shows the number of prints, whether they are signed, and how many are left. It is
   kept for a minute by the browsers: the payment checks again.
@@ -55,11 +64,13 @@ example 2 in 40 × 60 cm. The size must be a print ticked in *Products on offer*
   numbered apart (AP 1, AP 2…). The register downloads as CSV.
 - Each print has a **certificate of authenticity** to print from the register: photo, author, size,
   number and date of the signature. It does not name the buyer, and states the number of prints
-  announced when it was sold, even if you lowered it since. Sign it by hand.
+  announced when it was sold, even if you lowered it since. Press *Print the certificate*, then sign it
+  by hand.
 - Cancelling an order that was not sent to the lab gives its number back. Once at the lab, the print
   may exist: free or withdraw the number yourself in the register. A damaged print can be replaced by
   a new one with the same number. No line is ever erased.
-- A purchase in Stripe test mode takes no real number.
+- A purchase in Stripe test mode takes no real number: the register shows it as *Test 1*, *Test 2*…, next
+  to the real prints 1, 2…
 - With [automatic printing](#print-automatically-with-gelato), Gelato sends a limited print to the
   **author of the photo**, at the address given in *Artists*. They number it, sign it and ship it to
   the buyer, then you mark the order as shipped. If the author has no address, nothing is sent and the

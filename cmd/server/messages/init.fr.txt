@@ -1,0 +1,18 @@
+{{if .PortfolioCreated}}Site « {{.Portfolio.Name}} » créé.
+{{else}}Le site « {{.Portfolio.Name}} » existe déjà : rien n'a changé.
+{{end}}{{if .AdminCreated}}
+Votre compte. Notez ceci maintenant : ce n'est affiché qu'une seule fois.
+
+  Connexion      {{or .SignIn "<adresse du site>/admin"}}
+  E-mail         {{.Admin.User.Email}}
+  Mot de passe   {{.Admin.Password}}
+
+Sur votre téléphone, ouvrez une application d'authentification (Aegis, FreeOTP, Google Authenticator,
+1Password...), ajoutez un compte et scannez ce code. L'application affiche ensuite le code à 6 chiffres
+demandé à chaque connexion.
+
+{{.QRCode}}
+Pas d'appareil photo ? Saisissez plutôt cette clé dans l'application : {{.Admin.TOTPSecret}}
+{{else if .Admin.User.ID}}Le compte {{.Admin.User.Email}} existait déjà : il gère maintenant ce site aussi, avec son mot de passe habituel.
+{{else}}Il a déjà un compte. Téléphone perdu : graphorama-server user unlock <adresse e-mail> (ajoutez -new-password si le mot de passe est perdu aussi)
+{{end}}

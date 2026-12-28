@@ -15,7 +15,7 @@ func TestAdminRegister(t *testing.T) {
 	f := newAdminFixture(t)
 	f.seedPhotos(t)
 	ctx, now := context.Background(), f.clock.Now()
-	if err := f.gallery.Products.Save(ctx, domain.Product{ID: "pr", PortfolioID: f.alpha.ID, Kind: domain.ProductPrint, Label: "20 × 30", PriceCents: 4000, Currency: "EUR", Active: true}); err != nil {
+	if err := f.gallery.Products.Save(ctx, domain.Product{ID: "pr", PortfolioID: f.alpha.ID, Kind: domain.ProductNumbered, Label: "20 × 30", PriceCents: 4000, Currency: "EUR", Active: true}); err != nil {
 		t.Fatal(err)
 	}
 	if err := f.gallery.Editions.Create(ctx, domain.Edition{ID: "ed", PortfolioID: f.alpha.ID, PhotoID: "ph-lac", ProductID: "pr", Size: 3, CreatedAt: now}); err != nil {
@@ -137,7 +137,7 @@ func TestAdminRegister(t *testing.T) {
 		if held := c.Status == domain.CopyHeld; held != (rec.Code == http.StatusOK) {
 			t.Errorf("certificate of %+v: %d", c, rec.Code)
 		} else if want := map[bool]string{true: "Épreuve d&#39;artiste n° 1", false: "sur 3"}[c.Proof]; held &&
-			(!strings.Contains(got, want) || !strings.Contains(got, "Lou Martin") || strings.Contains(got, "Galerie") || strings.Contains(got, "HYPERLINK")) {
+			(!strings.Contains(got, want) || !strings.Contains(got, "Lou Martin") || !strings.Contains(got, `id="certificate-print"`) || !strings.Contains(got, "/admin-certificate.js") || strings.Contains(got, "Galerie") || strings.Contains(got, "HYPERLINK")) {
 			t.Errorf("certificate of %+v", c)
 		}
 	}
@@ -156,7 +156,7 @@ func TestAdminRegister(t *testing.T) {
 	if rec := beta.do("GET", page+"/register.csv", nil); rec.Code == http.StatusOK {
 		t.Error("register read from another site")
 	}
-	_ = f.gallery.Products.Save(ctx, domain.Product{ID: "pr-beta", PortfolioID: "p-beta", Kind: domain.ProductPrint, Label: "B", PriceCents: 4000, Currency: "EUR", Active: true})
+	_ = f.gallery.Products.Save(ctx, domain.Product{ID: "pr-beta", PortfolioID: "p-beta", Kind: domain.ProductNumbered, Label: "B", PriceCents: 4000, Currency: "EUR", Active: true})
 	if err := f.gallery.Editions.Create(ctx, domain.Edition{ID: "ed-beta", PortfolioID: "p-beta", PhotoID: "ph-beta", ProductID: "pr-beta", Size: 3, CreatedAt: now}); err != nil {
 		t.Fatal(err)
 	}
@@ -168,5 +168,45 @@ func TestAdminRegister(t *testing.T) {
 		if rec := b.do(c.method, c.path, form); rec.Code != http.StatusNotFound {
 			t.Errorf("%s %s: %d", c.method, c.path, rec.Code)
 		}
+	}
+}
+
+// The number of a purchase with a test card stays free for a real print: the register tells them
+// apart, and never shows the same number twice (F-73).
+func TestAdminRegisterTestPurchase(t *testing.T) {
+	f := newAdminFixture(t)
+	f.seedPhotos(t)
+	ctx, now := context.Background(), f.clock.Now()
+	if err := f.gallery.Products.Save(ctx, domain.Product{ID: "pr", PortfolioID: f.alpha.ID, Kind: domain.ProductNumbered, Label: "20 × 30", Provider: "manual", PriceCents: 4000, Currency: "EUR", Active: true}); err != nil {
+		t.Fatal(err)
+	}
+	if err := f.gallery.Editions.Create(ctx, domain.Edition{ID: "ed", PortfolioID: f.alpha.ID, PhotoID: "ph-lac", ProductID: "pr", Size: 3, CreatedAt: now}); err != nil {
+		t.Fatal(err)
+	}
+	b := f.browser(t, "alpha.test")
+	csrf := b.signIn()
+	const page, help = "/admin/editions/ed", "carte de test"
+	add := func() string {
+		return b.do("POST", page+"/copies", url.Values{"csrf": {csrf}, "kind": {"print"}, "number": {"1"}}).Header().Get("Location")
+	}
+	if got := b.do("GET", page, nil).Body.String(); strings.Contains(got, help) {
+		t.Error("test purchases explained without any")
+	}
+	if _, err := f.gallery.Orders.Create(ctx, domain.Order{ID: "o1", PortfolioID: f.alpha.ID, AmountCents: 4000, Currency: "EUR", Status: domain.OrderPaid, Test: true,
+		Items: []domain.OrderItem{{PhotoID: "ph-lac", ProductID: "pr", Quantity: 1, UnitAmountCents: 4000,
+			Edition: &domain.OrderEdition{ID: "ed", CopyID: "c-o1", Size: 3}}},
+		PaymentProvider: "x", PaymentRef: "o1", CustomerName: "Lou", CreatedAt: now}); err != nil {
+		t.Fatal(err)
+	}
+	if loc := add(); !strings.HasSuffix(loc, "ok=register") {
+		t.Fatalf("first print: %s", loc)
+	}
+	got := b.do("GET", page, nil).Body.String()
+	if strings.Count(got, `<td class="admin-num">1</td>`) != 1 || strings.Count(got, `<td class="admin-num">Test 1</td>`) != 1 || !strings.Contains(got, help) {
+		t.Error("the test purchase is not told apart from the real print")
+	}
+	// Two real prints never share a number.
+	if loc := add(); !strings.HasSuffix(loc, "edition=number") {
+		t.Errorf("number given twice: %s", loc)
 	}
 }

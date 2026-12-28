@@ -78,6 +78,14 @@ check "reason of a refused setting" 1 "$("$CTL" restart 2>&1 | grep -c 'sudo gra
 sed -i '/^SMTP_PORT=/d' "$GRAPHORAMA_DIR/settings.env"
 "$CTL" restart
 
+# The messages follow the language of the site.
+check "command in English" 1 "$("$CTL" help | grep -c '^Usage: ')"
+sed -i 's/^SITE_LANGUAGE=.*/SITE_LANGUAGE=fr/' "$GRAPHORAMA_DIR/.env"
+check "update in French" 1 "$("$CTL" update | grep -c '^Graphorama est à jour')"
+check "command in French" 1 "$("$CTL" help | grep -c '^Utilisation : ')"
+check "installer in French" 1 "$(bash "$HERE/install.sh" --language fr --wrong 2>&1 | grep -c 'option inconnue : --wrong' || true)"
+sed -i 's/^SITE_LANGUAGE=.*/SITE_LANGUAGE=en/' "$GRAPHORAMA_DIR/.env"
+
 echo '# altered' >>"$RELEASE/install.sh"
 if "$CTL" update; then echo "FAILED: an installer that does not match its checksum was run" >&2; exit 1; fi
 cp "$HERE/install.sh" "$RELEASE/"

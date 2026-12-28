@@ -27,14 +27,14 @@ func (uc Editions) Find(ctx context.Context, pid domain.PortfolioID, id domain.E
 	return uc.Editions.Find(ctx, pid, id)
 }
 
-// Create limits the prints of a photo in one of the sizes it offers; otherwise ErrProductNotOffered.
-// An object or a book is not a numbered print.
+// Create puts on sale a numbered print offered by a photo; otherwise ErrProductNotOffered. An ordinary
+// print stays free.
 func (uc Editions) Create(ctx context.Context, pid domain.PortfolioID, photo domain.PhotoID, product domain.ProductID, size int, signed bool) (domain.Edition, error) {
 	offered, err := uc.Photos.ActiveProductsOf(ctx, pid, photo)
 	if err != nil {
 		return domain.Edition{}, err
 	}
-	if !slices.ContainsFunc(offered, func(p domain.Product) bool { return p.ID == product && p.Kind == domain.ProductPrint }) {
+	if !slices.ContainsFunc(offered, func(p domain.Product) bool { return p.ID == product && p.Kind == domain.ProductNumbered }) {
 		return domain.Edition{}, ErrProductNotOffered
 	}
 	e, err := domain.NewEdition(domain.Edition{ID: domain.EditionID(uc.IDs.NewID()), PortfolioID: pid, PhotoID: photo, ProductID: product,
@@ -64,7 +64,7 @@ func (uc Editions) Close(ctx context.Context, pid domain.PortfolioID, id domain.
 	})
 }
 
-// Delete frees the size, as long as no print was ever numbered (ErrEditionInUse) and nobody is paying
+// Delete takes the size off the photo, as long as no print was ever numbered (ErrEditionInUse) and nobody is paying
 // for one (domain.ErrEditionReserved).
 func (uc Editions) Delete(ctx context.Context, pid domain.PortfolioID, id domain.EditionID) error {
 	e, err := uc.Editions.Find(ctx, pid, id)

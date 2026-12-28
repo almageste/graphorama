@@ -3,6 +3,7 @@ package domain
 import (
 	"errors"
 	"fmt"
+	"slices"
 	"strings"
 	"unicode/utf8"
 )
@@ -41,7 +42,7 @@ func NewProduct(p Product) (Product, error) {
 		return p, fmt.Errorf("“%s”: %w", p.Label, ErrInvalidProductLabel)
 	case p.PriceCents < 0 || p.PriceCents > MaxPriceCents:
 		return p, fmt.Errorf("%d cents: %w", p.PriceCents, ErrInvalidPrice)
-	case p.Kind != ProductPrint && p.Kind != ProductObject && p.Kind != ProductBook:
+	case !slices.Contains(ProductKinds, p.Kind):
 		return p, fmt.Errorf("%q: %w", p.Kind, ErrInvalidProductKind)
 	case !contains(PrintLabs, p.Provider):
 		return p, fmt.Errorf("%q: %w", p.Provider, ErrInvalidPrintLab)
