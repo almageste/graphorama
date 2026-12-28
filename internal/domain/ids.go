@@ -13,4 +13,11 @@ type (
 	UserID      string
 	// PaymentAccountID identifies the payment account of a portfolio (F-47).
 	PaymentAccountID string
+	// EditionID identifies a limited edition (F-70), CopyID one of its copies.
+	EditionID string
+	CopyID    string
+	// ReservationID identifies the prints held by a payment page (F-72).
+	ReservationID string
+	// ArtistID identifies an artist of a portfolio (F-76).
+	ArtistID string
 )

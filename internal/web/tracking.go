@@ -18,6 +18,8 @@ type TrackingView struct {
 	Steps     []TrackingStep
 	Items     []ThanksItem
 	Shipments []ShipmentView
+	// Signed: a limited print goes through its author before it is shipped (F-74).
+	Signed bool
 }
 
 // TrackingStep is a step of the order.
@@ -67,7 +69,8 @@ func (s *server) tracking(w http.ResponseWriter, r *http.Request, p domain.Portf
 		view.Steps = append(view.Steps, step)
 	}
 	for _, it := range v.Items {
-		item := ThanksItem{Title: it.Title, Product: it.Product, Quantity: copies(tr, it.Quantity)}
+		item := ThanksItem{Title: it.Title, Product: it.Product, Quantity: copies(tr, it.Quantity), Edition: soldEdition(tr, it.Edition)}
+		view.Signed = view.Signed || (item.Edition != "" && v.Status != domain.OrderCancelled && v.Status != domain.OrderShipped)
 		if it.Photo != nil {
 			item.PhotoURL = s.path(photoURL(it.Photo.Slug))
 			if img, err := s.image(*it.Photo, "10rem", 480, true); err == nil {

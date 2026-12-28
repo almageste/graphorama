@@ -189,7 +189,7 @@ code { font-family: ui-monospace, "SF Mono", Menlo, monospace; font-size: .875em
 .admin-tab.is-active { background: var(--color-text); color: var(--color-background); border-color: var(--color-text); }
 .admin-tab__count { font-size: .75rem; opacity: .75; }
 
-.admin-table-wrap { overflow-x: auto; background: var(--color-surface); border: 1px solid var(--color-rule); border-radius: 8px; }
+.admin-table-wrap { position: relative; overflow-x: auto; background: var(--color-surface); border: 1px solid var(--color-rule); border-radius: 8px; }
 .admin-table { border-collapse: collapse; width: 100%; }
 .admin-table th { font-size: .75rem; font-weight: 500; letter-spacing: .06em; text-transform: uppercase; color: var(--color-muted); text-align: left; padding: .75rem 1rem; border-bottom: 1px solid var(--color-rule); background: var(--color-background); white-space: nowrap; }
 .admin-table td { padding: .625rem 1rem; border-bottom: 1px solid var(--color-rule); font-size: .875rem; vertical-align: middle; }
@@ -210,7 +210,7 @@ code { font-family: ui-monospace, "SF Mono", Menlo, monospace; font-size: .875em
 .admin-fieldset { border: 1px solid var(--color-rule); border-radius: 6px; padding: .5rem 1rem .875rem; margin: .875rem 0 0; display: flex; flex-direction: column; gap: .25rem; }
 .admin-fieldset legend { font-size: .8125rem; font-weight: 500; padding: 0 .25rem; }
 .admin-form .admin-check { display: flex; align-items: center; gap: .5rem; font-size: .9375rem; font-weight: 400; margin: 0; min-height: 2rem; }
-.admin-check input { width: 1.125rem; height: 1.125rem; accent-color: var(--color-text); }
+.admin-check input { width: 1.125rem; height: 1.125rem; flex: none; accent-color: var(--color-text); }
 .admin-actions { display: flex; flex-wrap: wrap; align-items: center; gap: 1rem 1.5rem; margin-top: 1.25rem; }
 .admin-actions .btn { margin-top: 0; }
 .admin-link--danger { color: var(--color-alert); }
@@ -292,6 +292,31 @@ code { font-family: ui-monospace, "SF Mono", Menlo, monospace; font-size: .875em
 .admin-settings { max-width: 40rem; }
 .admin-secret { border-color: var(--color-accent, var(--color-text)); }
 .admin-secret__value { width: 100%; font-family: ui-monospace, SFMono-Regular, Menlo, monospace; font-size: .8125rem; padding: .625rem .75rem; border: 1px solid var(--color-border); border-radius: 6px; background: var(--color-background); color: var(--color-text); resize: none; overflow-wrap: anywhere; }
+.admin-split + .admin-card, .admin-table-wrap + .admin-card { margin-top: 1.5rem; }
+.admin-register { margin-bottom: 1.5rem; }
+.admin-table tr.is-off td { color: var(--color-muted); }
+.admin-certificate__help { margin-bottom: 1.5rem; }
+.admin-certificate__help [hidden] { display: none; }
+.admin-certificate { max-width: 40rem; padding: 3rem; background: var(--color-surface); border: 1px solid var(--color-rule); text-align: center; }
+.admin-certificate__site { margin: 0 0 1rem; color: var(--color-muted); }
+.admin-certificate__image img { display: block; width: auto; max-width: 100%; height: auto; max-height: 20rem; margin: 2rem auto 1.5rem; }
+.admin-certificate__photo { margin: 0; font-family: var(--font-headings); font-size: 1.75rem; }
+.admin-certificate__number { margin: .25rem 0 2rem; font-weight: 600; }
+.admin-certificate__facts { display: grid; grid-template-columns: auto 1fr; gap: .75rem 1.5rem; margin: 0; text-align: left; }
+.admin-certificate__facts dt { color: var(--color-muted); }
+.admin-certificate__facts dd { margin: 0; }
+.admin-certificate__line { display: block; height: 1.25rem; border-bottom: 1px solid currentColor; }
+.admin-certificate__line--tall { height: 4rem; }
+@media print {
+  .admin-side, .skip-link, .admin-certificate__help { display: none; }
+  .admin:has(.admin-certificate) { display: block; background: none; }
+  .admin-certificate { margin: 0 auto; border: 0; break-inside: avoid; }
+}
+.admin-copy summary { cursor: pointer; }
+.admin-copy .admin-form { display: flex; flex-direction: column; align-items: flex-start; gap: .5rem; margin-top: .5rem; min-width: 15rem; }
+.admin-copy .btn { margin: 0; text-align: left; white-space: normal; }
+#editions .admin-table-wrap { margin-bottom: 1.25rem; }
+.admin-editions__reminder { border-left: 3px solid var(--color-rule); padding-left: .875rem; }
 .admin-form + .admin-table-wrap { margin-top: 2rem; }
 
 /* Apparence (F-38) */

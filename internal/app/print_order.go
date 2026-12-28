@@ -4,6 +4,8 @@ import (
 	"context"
 	"errors"
 	"fmt"
+	"maps"
+	"slices"
 	"strconv"
 	"strings"
 	"time"
@@ -13,11 +15,14 @@ import (
 
 // Automatic printing of a paid order (F-43).
 
-// PrintRecord is what became of an order at a print provider.
+// PrintRecord is what became of an order at a print provider. An order with limited prints has one
+// record per recipient (F-74).
 type PrintRecord struct {
 	PortfolioID domain.PortfolioID
 	OrderID     domain.OrderID
-	Provider    string
+	// ArtistID is the author who receives the prints to sign; empty: the buyer.
+	ArtistID domain.ArtistID
+	Provider string
 	// Ref is the identifier at the provider, empty until it has accepted the order.
 	Ref           string
 	State         domain.PrintState
@@ -35,7 +40,7 @@ type PrintRecord struct {
 	KeyHint string
 }
 
-// PrintProblem is a cause of failure: “address:city,line1”, “file”, “product”, “key”, “refused”,
+// PrintProblem is a cause of failure: “address:city,line1”, “author” (no address), “file”, “product”, “key”, “refused”,
 // “unavailable” (the order may exist nevertheless), “account” (the same, at another account) or
 // “unstopped” (cancelled here, perhaps not at the provider).
 type PrintProblem string
@@ -49,7 +54,7 @@ func (p PrintProblem) Kind() string {
 // definitive tells whether nothing was created at the provider.
 func (p PrintProblem) definitive() bool {
 	switch p.Kind() {
-	case "address", "file", "product", "key", "refused":
+	case "address", "author", "file", "product", "key", "refused":
 		return true
 	}
 	return false
@@ -70,6 +75,8 @@ func printProblem(err error) PrintProblem {
 		return "account"
 	case errors.As(err, &address):
 		return PrintProblem("address:" + strings.Join(address.Fields, ","))
+	case errors.Is(err, errNoAuthorAddress):
+		return "author"
 	case errors.Is(err, ErrNoPrintFile):
 		return "file"
 	case errors.Is(err, ErrPrintProduct):
@@ -94,10 +101,10 @@ func StateProblem(s domain.PrintState) PrintProblem {
 
 // PrintRecordRepository stores the print records.
 type PrintRecordRepository interface {
-	// Claim atomically takes the sending of an order: true if the provider has not accepted it yet,
+	// Claim atomically takes the sending of an order to a recipient (PrintRecord.ArtistID): true if the provider has not accepted it yet,
 	// it is not cancelled, and no other sending is in progress (or its claim dates from before staleBefore). It creates
 	// the record the first time. ErrOrderNotFound if the order is missing.
-	Claim(ctx context.Context, portfolio domain.PortfolioID, order domain.OrderID, provider string, at, staleBefore time.Time) (PrintRecord, bool, error)
+	Claim(ctx context.Context, portfolio domain.PortfolioID, order domain.OrderID, artist domain.ArtistID, provider string, at, staleBefore time.Time) (PrintRecord, bool, error)
 	// Sending notes, just before the call to the provider, that the order may exist in the account
 	// r.KeyHint: known even if the server stops before Save. It clears the problem of the previous
 	// try. ErrOrderChanged if r no longer holds the claim.
@@ -108,7 +115,9 @@ type PrintRecordRepository interface {
 	// false otherwise: another notification came first.
 	Follow(ctx context.Context, r, seen PrintRecord) (bool, error)
 	// Find returns the record of an order; ErrNoPrintRecord if there is none.
-	Find(ctx context.Context, portfolio domain.PortfolioID, order domain.OrderID, provider string) (PrintRecord, error)
+	Find(ctx context.Context, portfolio domain.PortfolioID, order domain.OrderID, artist domain.ArtistID, provider string) (PrintRecord, error)
+	// List returns the records of an order, one per recipient, the buyer first.
+	List(ctx context.Context, portfolio domain.PortfolioID, order domain.OrderID, provider string) ([]PrintRecord, error)
 }
 
 // ErrNoPrintRecord: the order was never sent to this print provider.
@@ -124,6 +133,8 @@ var (
 	ErrPrintDraftWaiting = errors.New("a draft waits at the print provider")
 	// errOtherAccount: a sending left without a reply was made with another key.
 	errOtherAccount = errors.New("earlier sending unanswered at another print account")
+	// errNoAuthorAddress: nowhere to send a print to sign.
+	errNoAuthorAddress = errors.New("the author of the photo has no delivery address")
 )
 
 // printClaimTTL: past it, a sending is considered interrupted (server stopped) and can be resumed.
@@ -137,35 +148,77 @@ type PrintOrder struct {
 	Portfolios PortfolioRepository
 	Photos     PhotoRepository
 	Products   ProductRepository
+	// Artists and Users give the address and the email of the author of a limited print (F-74).
+	Artists    ArtistRepository
+	Users      UserRepository
 	PrintFiles PrivateFileStore
 	Clock      Clock
 }
 
 // PrintView is the automatic printing of an order for the admin.
 type PrintView struct {
-	// Items is the number of items the provider prints; 0: the order is printed by hand.
-	Items int
+	Parts []PrintPart
+	// ByHand is the number of items the provider does not print. NoAuthor counts, among them, the
+	// limited prints it would have printed if the portfolio had an artist.
+	ByHand, NoAuthor int
 	// Connected: the portfolio has an account at the provider.
 	Connected bool
-	// Record is nil if the order was never sent.
+}
+
+// PrintPart is what the provider prints for one recipient.
+type PrintPart struct {
+	// Artist receives prints to sign; nil: the buyer.
+	Artist *domain.Artist
+	// Items is the number of items the provider prints; 0: the products have changed since.
+	Items int
+	// Record is nil if this part was never sent.
 	Record *PrintRecord
 	// Sending: a sending is in progress.
 	Sending bool
 }
 
 func (uc PrintOrder) View(ctx context.Context, v OrderView) (PrintView, error) {
-	out := PrintView{}
+	var (
+		out   PrintView
+		count = map[domain.ArtistID]int{}
+		to    []domain.ArtistID
+	)
 	for _, it := range v.Items {
-		if it.Product.Provider == uc.Printing.Lab {
-			out.Items++
+		artist, printed := uc.recipient(it.OrderItem, it.Product)
+		if !printed {
+			out.ByHand++
+			if it.Product.Provider == uc.Printing.Lab && it.Edition.Number > 0 {
+				out.NoAuthor++
+			}
+			continue
 		}
+		count[artist]++
+		to = append(to, artist)
 	}
-	rec, err := uc.Records.Find(ctx, v.Order.PortfolioID, v.Order.ID, uc.Printing.Lab)
-	if err == nil {
-		out.Record = &rec
-		out.Sending = rec.ClaimedAt != nil && uc.Clock.Now().Sub(*rec.ClaimedAt) < printClaimTTL
-	} else if !errors.Is(err, ErrNoPrintRecord) {
+	records, err := uc.Records.List(ctx, v.Order.PortfolioID, v.Order.ID, uc.Printing.Lab)
+	if err != nil {
 		return out, err
+	}
+	found := map[domain.ArtistID]*PrintRecord{}
+	for i, r := range records {
+		found[r.ArtistID] = &records[i]
+		to = append(to, r.ArtistID)
+	}
+	slices.Sort(to)
+	artists, err := listArtists(ctx, uc.Artists, v.Order.PortfolioID)
+	if err != nil {
+		return out, err
+	}
+	for _, id := range slices.Compact(to) {
+		p := PrintPart{Items: count[id], Record: found[id]}
+		if id != "" {
+			p.Artist = &domain.Artist{ID: id}
+			if i := slices.IndexFunc(artists, func(a domain.Artist) bool { return a.ID == id }); i >= 0 {
+				p.Artist = &artists[i]
+			}
+		}
+		p.Sending = p.Record != nil && p.Record.ClaimedAt != nil && uc.Clock.Now().Sub(*p.Record.ClaimedAt) < printClaimTTL
+		out.Parts = append(out.Parts, p)
 	}
 	_, err = uc.Printing.Accounts.Find(ctx, v.Order.PortfolioID, uc.Printing.Lab)
 	if err != nil && !errors.Is(err, ErrNoPrintAccount) {
@@ -175,30 +228,66 @@ func (uc PrintOrder) View(ctx context.Context, v OrderView) (PrintView, error) {
 	return out, nil
 }
 
+// recipient tells who the provider ships an item to: the author of a limited print, who signs it
+// (F-74), otherwise the buyer. printed is false for an item handled by hand.
+func (uc PrintOrder) recipient(it domain.OrderItem, p domain.Product) (artist domain.ArtistID, printed bool) {
+	switch {
+	case p.Provider != uc.Printing.Lab:
+		return "", false
+	case it.Edition == nil:
+		return "", true
+	}
+	// Without a number, the item is to be refunded; without an artist, nobody can receive it.
+	return it.Edition.ArtistID, it.Edition.Number > 0 && it.Edition.ArtistID != ""
+}
+
 // labItem is an item for the provider. Its reference is its position in the order.
 type labItem struct {
 	OrderItemView
 	ref string
 }
 
-// items are the items of the order that the provider prints; all tells whether it prints them all. A
-// photo or a product that cannot be read is an error: an order is never sent in part.
-func (uc PrintOrder) items(ctx context.Context, o domain.Order) (items []labItem, all bool, err error) {
+// labParts are the items of an order that the provider prints, by recipient.
+type labParts struct {
+	items map[domain.ArtistID][]labItem
+	// to lists the recipients, the buyer first.
+	to []domain.ArtistID
+	// all: the provider prints the whole order.
+	all bool
+}
+
+// parts reads the items of the order. A photo or a product that cannot be read is an error: an order
+// is never sent in part.
+func (uc PrintOrder) parts(ctx context.Context, o domain.Order) (labParts, error) {
+	out := labParts{items: map[domain.ArtistID][]labItem{}, all: true}
 	for i, it := range o.Items {
 		product, err := uc.Products.FindByID(ctx, o.PortfolioID, it.ProductID)
 		if err != nil {
-			return nil, false, fmt.Errorf("product %s: %w", it.ProductID, err)
+			return out, fmt.Errorf("product %s: %w", it.ProductID, err)
 		}
-		if product.Provider != uc.Printing.Lab {
+		artist, printed := uc.recipient(it, product)
+		if !printed {
+			out.all = false
 			continue
 		}
 		photo, err := uc.Photos.FindByID(ctx, o.PortfolioID, it.PhotoID)
 		if err != nil {
-			return nil, false, fmt.Errorf("photo %s: %w", it.PhotoID, err)
+			return out, fmt.Errorf("photo %s: %w", it.PhotoID, err)
 		}
-		items = append(items, labItem{OrderItemView{OrderItem: it, Photo: photo, Product: product}, strconv.Itoa(i + 1)})
+		out.items[artist] = append(out.items[artist], labItem{OrderItemView{OrderItem: it, Photo: photo, Product: product}, strconv.Itoa(i + 1)})
 	}
-	return items, len(items) == len(o.Items), nil
+	out.to = slices.Sorted(maps.Keys(out.items))
+	return out, nil
+}
+
+// printReference identifies an order at the provider: ours, completed for the author who receives a
+// part of it. It stays short, and a UUID holds no dot.
+func printReference(order domain.OrderID, artist domain.ArtistID) string {
+	if artist == "" {
+		return string(order)
+	}
+	mark := string(artist)
+	return string(order) + "." + mark[max(0, len(mark)-12):]
 }
 
 // file returns an absolute signed link to the print file of an item (S-01).
@@ -213,15 +302,17 @@ func (uc PrintOrder) file(ctx context.Context, it labItem, base string) (string,
 	return AbsoluteURL(base, u), nil // local storage: the link only holds a path
 }
 
-// Execute sends the order if its portfolio has an account, unless it is already sent. It returns
-// the record, nil if there is nothing to send; failed is true if this attempt met a new problem,
-// which the photographer must know about. baseURL gives the public address of a portfolio.
+// Execute sends the order if its portfolio has an account, except the parts already sent. It returns
+// the record of a part, a failed one first, nil if there is nothing to send; failed is true if this
+// attempt met a new problem, which the photographer must know about. baseURL gives the public address
+// of a portfolio.
 func (uc PrintOrder) Execute(ctx context.Context, pid domain.PortfolioID, id domain.OrderID, baseURL func(domain.Portfolio) string) (rec *PrintRecord, failed bool, err error) {
 	o, err := uc.Orders.FindByID(ctx, pid, id)
 	if err != nil || o.Status != domain.OrderPaid {
 		return nil, false, err
 	}
-	if items, _, err := uc.items(ctx, o); err != nil || len(items) == 0 {
+	parts, err := uc.parts(ctx, o)
+	if err != nil || len(parts.to) == 0 {
 		return nil, false, err
 	}
 	if _, err := uc.Printing.Accounts.Find(ctx, pid, uc.Printing.Lab); err != nil {
@@ -234,14 +325,30 @@ func (uc PrintOrder) Execute(ctx context.Context, pid domain.PortfolioID, id dom
 	if err != nil {
 		return nil, false, err
 	}
+	var errs []error
+	for _, artist := range parts.to {
+		r, isNew, err := uc.sendPart(ctx, o, artist, p, baseURL(p))
+		if r != nil && (rec == nil || (isNew && !failed) || (err != nil && len(errs) == 0)) {
+			rec = r
+		}
+		failed = failed || isNew
+		if err != nil {
+			errs = append(errs, err)
+		}
+	}
+	return rec, failed, errors.Join(errs...)
+}
+
+// sendPart sends the items of one recipient; failed as in Execute.
+func (uc PrintOrder) sendPart(ctx context.Context, o domain.Order, artist domain.ArtistID, p domain.Portfolio, base string) (rec *PrintRecord, failed bool, err error) {
 	now := uc.Clock.Now()
-	r, claimed, err := uc.Records.Claim(ctx, pid, id, uc.Printing.Lab, now, now.Add(-printClaimTTL))
+	r, claimed, err := uc.Records.Claim(ctx, o.PortfolioID, o.ID, artist, uc.Printing.Lab, now, now.Add(-printClaimTTL))
 	if err != nil || !claimed {
 		return nil, false, err
 	}
 	// From here on, the claim must be released whatever happens to the request.
 	saveCtx := context.WithoutCancel(ctx)
-	job, sendErr := uc.send(ctx, o, &r, baseURL(p))
+	job, sendErr := uc.send(ctx, p, &r, base)
 	before := r.Problem
 	r.UpdatedAt = uc.Clock.Now().UTC()
 	if errors.Is(sendErr, ErrOrderChanged) {
@@ -263,14 +370,43 @@ func (uc PrintOrder) Execute(ctx context.Context, pid domain.PortfolioID, id dom
 	return &r, false, uc.advance(saveCtx, o, r)
 }
 
+// address gives the recipient of a part and an email for the carrier: never the one of the buyer for a
+// parcel that goes to the author.
+func (uc PrintOrder) address(ctx context.Context, o domain.Order, artist domain.ArtistID, p domain.Portfolio) (to domain.Address, email string, err error) {
+	if artist == "" {
+		to = o.Shipping
+		if to.Name == "" {
+			to.Name = o.CustomerName
+		}
+		return to, o.CustomerEmail, nil
+	}
+	artists, err := listArtists(ctx, uc.Artists, o.PortfolioID)
+	if err != nil {
+		return to, "", err
+	}
+	for _, a := range artists {
+		if a.ID == artist {
+			to = a.Address
+		}
+	}
+	if to.Line1 == "" {
+		return to, "", errNoAuthorAddress
+	}
+	emails, err := adminAddresses(ctx, uc.Users, p)
+	if err != nil {
+		return to, "", err
+	}
+	return to, emails[0], nil
+}
+
 // follow copies the state of the provider into the record.
 func (r *PrintRecord) follow(j PrintJob) {
 	r.Ref, r.State, r.ProviderState, r.Shipments = j.Ref, j.State, clip(j.ProviderState, 60), j.Shipments
 }
 
-func (uc PrintOrder) send(ctx context.Context, before domain.Order, r *PrintRecord, base string) (PrintJob, error) {
+func (uc PrintOrder) send(ctx context.Context, p domain.Portfolio, r *PrintRecord, base string) (PrintJob, error) {
 	// Read again now that the claim holds: the order may have been cancelled, its address corrected.
-	o, err := uc.Orders.FindByID(ctx, before.PortfolioID, before.ID)
+	o, err := uc.Orders.FindByID(ctx, r.PortfolioID, r.OrderID)
 	if err != nil {
 		return PrintJob{}, err
 	}
@@ -281,9 +417,10 @@ func (uc PrintOrder) send(ctx context.Context, before domain.Order, r *PrintReco
 	if err != nil {
 		return PrintJob{}, err
 	}
+	reference := printReference(r.OrderID, r.ArtistID)
 	if r.Attempts > 1 {
 		// The previous reply may have been lost: never print twice.
-		job, err := provider.FindByReference(ctx, string(o.ID))
+		job, err := provider.FindByReference(ctx, reference)
 		switch {
 		case err == nil:
 			r.KeyHint = account.KeyHint
@@ -301,15 +438,15 @@ func (uc PrintOrder) send(ctx context.Context, before domain.Order, r *PrintReco
 	r.KeyHint = "" // nothing exists at the provider
 	// A test payment is a draft whatever the setting: otherwise anyone could have prints made with a
 	// test card, at the expense of the photographer.
-	req := PrintRequest{Reference: string(o.ID), Draft: account.Draft || o.Test, Currency: o.Currency, Shipping: o.Shipping, Email: o.CustomerEmail}
-	if req.Shipping.Name == "" {
-		req.Shipping.Name = o.CustomerName
+	req := PrintRequest{Reference: reference, Draft: account.Draft || o.Test, Currency: o.Currency}
+	if req.Shipping, req.Email, err = uc.address(ctx, o, r.ArtistID, p); err != nil {
+		return PrintJob{}, err
 	}
-	items, _, err := uc.items(ctx, o)
+	parts, err := uc.parts(ctx, o)
 	if err != nil {
 		return PrintJob{}, err
 	}
-	for _, it := range items {
+	for _, it := range parts.items[r.ArtistID] {
 		if it.Product.ProviderRef == "" {
 			return PrintJob{}, fmt.Errorf("product %s: %w", it.ProductID, ErrPrintProduct)
 		}
@@ -332,16 +469,30 @@ func (uc PrintOrder) send(ctx context.Context, before domain.Order, r *PrintReco
 }
 
 // advance moves the order to “sent to the lab”, then “shipped”, with the provider, as long as it takes
-// care of all its items. An item printed by hand keeps the order in the hands of the photographer.
+// care of all its items. An item printed by hand keeps the order in the hands of the photographer, and
+// a print to sign only leaves for the buyer once its author ships it.
 func (uc PrintOrder) advance(ctx context.Context, o domain.Order, r PrintRecord) error {
 	if !r.State.Underway() {
 		return nil
 	}
-	if _, all, err := uc.items(ctx, o); err != nil || !all {
+	parts, err := uc.parts(ctx, o)
+	if err != nil || !parts.all {
 		return err
 	}
+	records, err := uc.Records.List(ctx, o.PortfolioID, o.ID, uc.Printing.Lab)
+	if err != nil {
+		return err
+	}
+	for _, artist := range parts.to {
+		if artist == r.ArtistID {
+			continue
+		}
+		if !slices.ContainsFunc(records, func(x PrintRecord) bool { return x.ArtistID == artist && x.State.Underway() }) {
+			return nil
+		}
+	}
 	steps := []domain.OrderStatus{domain.OrderSentToLab}
-	if r.State.Left() {
+	if r.State.Left() && len(parts.to) == 1 && parts.to[0] == "" {
 		steps = append(steps, domain.OrderShipped)
 	}
 	for _, to := range steps {
@@ -360,14 +511,14 @@ func (uc PrintOrder) advance(ctx context.Context, o domain.Order, r PrintRecord)
 	return nil
 }
 
-// Confirm starts the printing of a draft, with fresh links to its files. The order may already be marked
+// Confirm starts the printing of the draft of a recipient, with fresh links to its files. The order may already be marked
 // as sent to the lab, for its items printed elsewhere.
-func (uc PrintOrder) Confirm(ctx context.Context, pid domain.PortfolioID, id domain.OrderID, baseURL func(domain.Portfolio) string) error {
+func (uc PrintOrder) Confirm(ctx context.Context, pid domain.PortfolioID, id domain.OrderID, artist domain.ArtistID, baseURL func(domain.Portfolio) string) error {
 	o, err := uc.Orders.FindByID(ctx, pid, id)
 	if err != nil {
 		return err
 	}
-	r, err := uc.Records.Find(ctx, pid, id, uc.Printing.Lab)
+	r, err := uc.Records.Find(ctx, pid, id, artist, uc.Printing.Lab)
 	if err != nil {
 		return err
 	}
@@ -383,11 +534,11 @@ func (uc PrintOrder) Confirm(ctx context.Context, pid domain.PortfolioID, id dom
 		return err
 	}
 	files := map[string]string{}
-	items, _, err := uc.items(ctx, o)
+	parts, err := uc.parts(ctx, o)
 	if err != nil {
 		return err
 	}
-	for _, it := range items {
+	for _, it := range parts.items[artist] {
 		if files[it.ref], err = uc.file(ctx, it, baseURL(p)); err != nil {
 			return err
 		}
@@ -409,7 +560,7 @@ func (uc PrintOrder) Confirm(ctx context.Context, pid domain.PortfolioID, id dom
 	}
 	if !done {
 		// Cancelled or notified at the same time: what the provider says now decides.
-		_, err := uc.follow(ctx, pid, id, func() (PrintJob, error) { return provider.Get(ctx, r.Ref) })
+		_, err := uc.follow(ctx, pid, id, artist, func() (PrintJob, error) { return provider.Get(ctx, r.Ref) })
 		return err
 	}
 	return uc.advance(ctx, o, r)
@@ -430,7 +581,7 @@ func (uc PrintOrder) CorrectAddress(ctx context.Context, pid domain.PortfolioID,
 		return &PrintAddressError{Fields: bad}
 	}
 	a.Country = strings.ToUpper(a.Country)
-	r, err := uc.Records.Find(ctx, pid, id, uc.Printing.Lab)
+	r, err := uc.Records.Find(ctx, pid, id, "", uc.Printing.Lab)
 	if err != nil && !errors.Is(err, ErrNoPrintRecord) {
 		return err
 	}
@@ -447,11 +598,11 @@ func countryCode(s string) bool {
 // DraftWaiting returns ErrPrintDraftWaiting if a draft of the order waits at the provider: marked as
 // sent to the lab, the order would never be printed.
 func (uc PrintOrder) DraftWaiting(ctx context.Context, pid domain.PortfolioID, id domain.OrderID) error {
-	r, err := uc.Records.Find(ctx, pid, id, uc.Printing.Lab)
-	if err != nil && !errors.Is(err, ErrNoPrintRecord) {
+	records, err := uc.Records.List(ctx, pid, id, uc.Printing.Lab)
+	if err != nil {
 		return err
 	}
-	if r.State == domain.PrintDraft {
+	if slices.ContainsFunc(records, func(r PrintRecord) bool { return r.State == domain.PrintDraft }) {
 		return ErrPrintDraftWaiting
 	}
 	return nil
@@ -461,20 +612,32 @@ func (uc PrintOrder) DraftWaiting(ctx context.Context, pid domain.PortfolioID, i
 // ErrPrintTooLate if it is already printed, ErrPrintUnavailable if the provider cannot tell or if a
 // sending is in progress. With ErrPrintNotStopped the order can be cancelled, but the provider may
 // still print it: the photographer must stop it there.
-func (uc PrintOrder) Cancel(ctx context.Context, pid domain.PortfolioID, id domain.OrderID) (err error) {
-	known, err := uc.concerned(ctx, pid, id)
-	if err != nil || !known {
+func (uc PrintOrder) Cancel(ctx context.Context, pid domain.PortfolioID, id domain.OrderID) error {
+	to, err := uc.concerned(ctx, pid, id)
+	if err != nil {
 		return err
 	}
+	var notStopped error
+	for _, artist := range to {
+		if err := uc.cancelPart(ctx, pid, id, artist); errors.Is(err, ErrPrintNotStopped) {
+			notStopped = err
+		} else if err != nil {
+			return err
+		}
+	}
+	return notStopped
+}
+
+func (uc PrintOrder) cancelPart(ctx context.Context, pid domain.PortfolioID, id domain.OrderID, artist domain.ArtistID) (err error) {
 	// The same claim as a sending: none can start until the order is cancelled.
 	now := uc.Clock.Now()
-	r, claimed, err := uc.Records.Claim(ctx, pid, id, uc.Printing.Lab, now, now.Add(-printClaimTTL))
+	r, claimed, err := uc.Records.Claim(ctx, pid, id, artist, uc.Printing.Lab, now, now.Add(-printClaimTTL))
 	if err != nil {
 		return err
 	}
 	saveCtx := context.WithoutCancel(ctx)
 	if !claimed {
-		if r, err = uc.Records.Find(ctx, pid, id, uc.Printing.Lab); err != nil {
+		if r, err = uc.Records.Find(ctx, pid, id, artist, uc.Printing.Lab); err != nil {
 			return err
 		}
 		switch {
@@ -503,23 +666,46 @@ func (uc PrintOrder) Cancel(ctx context.Context, pid domain.PortfolioID, id doma
 	return stopErr
 }
 
-// concerned tells whether the provider has, or could receive, something of the order.
-func (uc PrintOrder) concerned(ctx context.Context, pid domain.PortfolioID, id domain.OrderID) (bool, error) {
-	if _, err := uc.Records.Find(ctx, pid, id, uc.Printing.Lab); !errors.Is(err, ErrNoPrintRecord) {
-		return err == nil, err
+// concerned lists the recipients for whom the provider has, or could receive, something of the order.
+// With several, a part already printed stops everything: the others must not be cancelled alone.
+func (uc PrintOrder) concerned(ctx context.Context, pid domain.PortfolioID, id domain.OrderID) ([]domain.ArtistID, error) {
+	records, err := uc.Records.List(ctx, pid, id, uc.Printing.Lab)
+	if err != nil {
+		return nil, err
 	}
-	if _, err := uc.Printing.Accounts.Find(ctx, pid, uc.Printing.Lab); err != nil {
-		if errors.Is(err, ErrNoPrintAccount) {
-			return false, nil
+	var to []domain.ArtistID
+	for _, r := range records {
+		to = append(to, r.ArtistID)
+	}
+	provider, _, err := uc.Printing.For(ctx, pid)
+	if errors.Is(err, ErrNoPrintAccount) {
+		return to, nil
+	}
+	if err == nil && len(records) > 1 {
+		for _, r := range records {
+			if r.Ref == "" {
+				continue
+			}
+			// An error here comes back when the part is cancelled.
+			if job, err := provider.Get(ctx, r.Ref); err == nil && (job.State == domain.PrintInProduction || job.State.Left()) {
+				return nil, ErrPrintTooLate
+			}
 		}
-		return false, err
 	}
 	o, err := uc.Orders.FindByID(ctx, pid, id)
 	if err != nil {
-		return false, err
+		return nil, err
 	}
-	items, _, err := uc.items(ctx, o)
-	return len(items) > 0, err
+	parts, err := uc.parts(ctx, o)
+	if err != nil {
+		if len(records) > 0 {
+			return to, nil // what was sent can be stopped all the same
+		}
+		return nil, err
+	}
+	to = append(to, parts.to...)
+	slices.Sort(to)
+	return slices.Compact(to), nil
 }
 
 // stop cancels the order at the provider. It completes the record with an order found there.
@@ -537,7 +723,7 @@ func (uc PrintOrder) stop(ctx context.Context, r *PrintRecord) error {
 	}
 	sameAccount := r.KeyHint == "" || r.KeyHint == account.KeyHint
 	if r.Ref == "" {
-		job, err := provider.FindByReference(ctx, string(r.OrderID))
+		job, err := provider.FindByReference(ctx, printReference(r.OrderID, r.ArtistID))
 		if errors.Is(err, ErrPrintJobNotFound) {
 			if sameAccount {
 				return nil

@@ -42,5 +42,28 @@
 <div><label for="provider_ref">{{t "Lab reference"}} <span class="admin-muted">{{t "(optional)"}}</span></label>
 <input id="provider_ref" name="provider_ref" maxlength="200" value="{{.ProviderRef}}" autocomplete="off"></div>
 </div>
+<p class="admin-help">{{t "A numbered art print only appears on a photo once you create its edition there: each photo has its own number of prints and its own register."}}</p>
 <label class="admin-check"><input type="checkbox" name="active" value="1"{{if .Active}} checked{{end}}> {{t "For sale"}}</label>
+{{end}}
+
+{{define "artist-fields"}}
+<label for="name">{{t "Name"}} <span class="admin-muted">{{t "(shown on the site)"}}</span></label>
+<input id="name" name="name" required maxlength="200" value="{{.Name}}" autocomplete="off">
+<label class="admin-check"><input type="checkbox" name="default" value="1"{{if .Default}} checked{{end}}> {{t "Default author of the photos"}}</label>
+<fieldset class="admin-fieldset">
+<legend>{{t "Delivery address"}} <span class="admin-muted">{{t "(optional)"}}</span></legend>
+<p class="admin-help">{{t "Never shown on the site. Limited edition prints will be sent there to be signed."}} {{t "The carrier needs a first name and a last name for the recipient."}}</p>
+{{with .Address}}<label for="ship-name">{{t "Recipient"}}</label><input id="ship-name" name="ship_name" value="{{.Name}}" maxlength="200">
+<label for="ship-line1">{{t "Address"}}</label><input id="ship-line1" name="line1" value="{{.Line1}}" maxlength="200">
+<label for="ship-line2">{{t "Address, second line"}}</label><input id="ship-line2" name="line2" value="{{.Line2}}" maxlength="200">
+<label for="ship-postal">{{t "Postcode"}}</label><input id="ship-postal" name="postal_code" value="{{.PostalCode}}" maxlength="200">
+<label for="ship-city">{{t "City"}}</label><input id="ship-city" name="city" value="{{.City}}" maxlength="200">
+<label for="ship-country">{{t "Country (two letters)"}}</label><input id="ship-country" name="country" value="{{.Country}}" maxlength="2">{{end}}
+</fieldset>
+{{end}}
+
+{{define "edition-fields"}}
+<label for="size">{{t "Number of prints"}}</label>
+<input id="size" name="size" type="number" min="1" max="{{.Max}}" step="1" required value="{{.Size}}">
+<label class="admin-check"><input type="checkbox" name="signed" value="1"{{if .Signed}} checked{{end}}> {{t "Announce the prints as signed by hand"}}</label>
 {{end}}

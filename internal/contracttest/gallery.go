@@ -20,6 +20,7 @@ type GalleryRepos struct {
 	Series     app.SeriesRepository
 	Tags       app.TagRepository
 	Products   app.ProductRepository
+	Artists    app.ArtistRepository
 }
 
 // Gallery checks the contract of the gallery repositories, including portfolio isolation (F-51).

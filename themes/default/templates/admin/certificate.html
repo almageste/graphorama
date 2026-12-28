@@ -1,0 +1,22 @@
+{{define "content"}}
+<script src="{{static}}/admin-certificate.js" defer></script>
+{{with .Body}}<div class="admin-certificate__help">
+<p class="admin-crumbs"><a class="admin-link" href="{{base}}/admin/editions/{{.EditionID}}">{{t "Limited edition"}}</a> / {{t "Certificate of authenticity"}}</p>
+<p class="admin-help">{{t "Only the certificate comes out on paper. Sign it by hand, and give it with the print."}}</p>
+<div class="admin-actions"><button class="btn" type="button" id="certificate-print" hidden>{{t "Print the certificate"}}</button></div>
+</div>
+<article class="admin-certificate">
+<p class="admin-certificate__site">{{.Site}}</p>
+<h1 class="admin-title">{{t "Certificate of authenticity"}}</h1>
+{{with .Image}}<p class="admin-certificate__image"><img src="{{.}}" alt=""></p>{{end}}
+<p class="admin-certificate__photo">{{.Photo}}</p>
+<p class="admin-certificate__number">{{.Number}}</p>
+<dl class="admin-certificate__facts">
+{{with .Author}}<dt>{{t "Author"}}</dt><dd>{{.}}</dd>{{end}}
+<dt>{{t "Size"}}</dt><dd>{{.Size}}</dd>
+<dt>{{t "Edition"}}</dt><dd>{{.Edition}}</dd>
+<dt>{{t "Signed on"}}</dt><dd>{{with .Signed}}{{.}}{{else}}<span class="admin-certificate__line"></span>{{end}}</dd>
+<dt>{{t "Signature"}}</dt><dd><span class="admin-certificate__line admin-certificate__line--tall"></span></dd>
+</dl>
+</article>{{end}}
+{{end}}

@@ -44,6 +44,22 @@ func (r *OrderRepository) Create(_ context.Context, o domain.Order) (domain.Orde
 			n = max(n, x.Number)
 		}
 	}
+	for i := range o.Items {
+		it := &o.Items[i]
+		if it.Edition == nil {
+			continue
+		}
+		k := (&EditionRepository{r.d}).index(o.PortfolioID, it.Edition.ID)
+		if k < 0 {
+			return o, app.ErrEditionNotFound
+		}
+		e, x := *it.Edition, cloneRegister(r.d.editions[k])
+		if err := e.Take(&x, o); err != nil {
+			return o, err
+		}
+		domain.SortCopies(x.Copies)
+		it.Edition, r.d.editions[k] = &e, x
+	}
 	o.Number, o.TrackingToken = n+1, rand.Text()
 	r.d.orders = append(r.d.orders, o)
 	return o, nil

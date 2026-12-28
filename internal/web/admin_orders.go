@@ -46,6 +46,9 @@ type AdminOrderItem struct {
 	PhotoID, PhotoTitle, Thumb, Product, Unit string
 	Quantity                                  int
 	HasPrintFile                              bool
+	// Edition is the number of a limited print; Refund: its edition was sold out, there is no print.
+	Edition string
+	Refund  bool
 }
 
 type AdminOrdersView struct {
@@ -75,8 +78,10 @@ type AdminOrderView struct {
 	Steps                              []OrderStep
 	Actions                            []OrderAction
 	Items                              []AdminOrderItem
-	// Print is the automatic printing (F-43); nil: the order is printed by hand.
-	Print *OrderPrint
+	// Prints is the automatic printing (F-43), one per recipient; empty: the order is printed by hand.
+	Prints []OrderPrint
+	// PrintByHand: other items are printed by hand. PrintNoAuthor: a limited print has nobody to go to.
+	PrintByHand, PrintNoAuthor bool
 	// Emails describes the emails of the order (F-41, F-42); empty when email is not configured.
 	Emails []OrderEmail
 	// CanResend offers to send the emails that have not gone out.
@@ -132,6 +137,11 @@ func (s *server) orderRow(tr *translator, v app.OrderView) AdminOrderRow {
 func (s *server) orderItem(tr *translator, i int, it app.OrderItemView) AdminOrderItem {
 	out := AdminOrderItem{Index: i, PhotoTitle: it.PhotoTitle, Product: it.ProductLabel, Quantity: it.Quantity,
 		Unit: tr.Price(it.UnitAmountCents, "EUR"), PhotoID: string(it.Photo.ID), HasPrintFile: it.Photo.PrintKey != ""}
+	if e := it.Edition; e != nil {
+		if out.Refund = e.Number == 0; !out.Refund {
+			out.Edition = tr.T("Limited edition, no. %d of %d", e.Number, e.Size)
+		}
+	}
 	if it.Photo.WebKeyPrefix != "" {
 		out.Thumb = s.thumb(it.Photo.WebKeyPrefix, domain.WebWidths[0])
 	}
@@ -246,7 +256,9 @@ func (s *server) adminOrder(w http.ResponseWriter, r *http.Request, a adminReque
 			s.serverError(w, r, err)
 			return
 		}
-		view.Print = orderPrint(a.translator, v.Order, pv)
+		view.Prints = orderPrints(a.translator, v.Order, pv)
+		view.PrintByHand = len(view.Prints) > 0 && pv.ByHand > 0
+		view.PrintNoAuthor = pv.Connected && pv.NoAuthor > 0 && v.Order.Status == domain.OrderPaid
 	}
 	data := s.adminPage(a, a.T("Order %s", v.Order.Reference()), "orders", view)
 	switch r.URL.Query().Get("ok") {

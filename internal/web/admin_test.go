@@ -55,7 +55,7 @@ func newAdminFixture(t *testing.T, mutate ...func(*Options)) *adminFixture {
 	opts := Options{
 		Theme:      themes.Default(),
 		Portfolios: app.ResolvePortfolio{Portfolios: repo},
-		Gallery:    app.Gallery{Photos: f.gallery.Photos, Series: f.gallery.Series, Tags: f.gallery.Tags},
+		Gallery:    app.Gallery{Photos: f.gallery.Photos, Series: f.gallery.Series, Tags: f.gallery.Tags, Artists: f.gallery.Artists, Editions: f.gallery.Editions},
 		Images:     cdn{},
 		Markdown:   markdownStub{},
 		Admin: &Admin{
@@ -67,7 +67,7 @@ func newAdminFixture(t *testing.T, mutate ...func(*Options)) *adminFixture {
 			ChangePassword: app.ChangePassword{Users: f.users, Sessions: f.sessions, Hasher: hasher, Throttle: memory.NewLoginThrottle(), Clock: f.clock},
 		},
 	}
-	g := app.Gallery{Photos: f.gallery.Photos, Series: f.gallery.Series, Tags: f.gallery.Tags}
+	g := app.Gallery{Photos: f.gallery.Photos, Series: f.gallery.Series, Tags: f.gallery.Tags, Artists: f.gallery.Artists, Editions: f.gallery.Editions}
 	f.webFiles, f.printFiles = &memory.PublicFileStore{}, &memory.PrivateFileStore{}
 	ids := &memory.IDGenerator{}
 	opts.Admin.Photos = &AdminPhotos{
@@ -78,8 +78,10 @@ func newAdminFixture(t *testing.T, mutate ...func(*Options)) *adminFixture {
 	}
 	f.suggestions = &memory.TagSuggestionRepository{Photos: f.gallery.Photos}
 	opts.Admin.Taxonomy = &app.Taxonomy{Gallery: g, IDs: ids, Suggestions: f.suggestions}
-	opts.Admin.Catalog = &app.Catalog{Products: f.gallery.Products, IDs: ids}
-	opts.Admin.Orders = &app.ManageOrders{Orders: f.gallery.Orders, Photos: f.gallery.Photos, Products: f.gallery.Products, PrintFiles: f.printFiles, Clock: f.clock}
+	opts.Admin.Catalog = &app.Catalog{Products: f.gallery.Products, Editions: f.gallery.Editions, Clock: f.clock, IDs: ids}
+	opts.Admin.Editions = &app.Editions{Editions: f.gallery.Editions, Artists: f.gallery.Artists, Orders: f.gallery.Orders, Photos: f.gallery.Photos, IDs: ids, Clock: f.clock}
+	opts.Admin.Artists = &app.Artists{Artists: f.gallery.Artists, IDs: ids}
+	opts.Admin.Orders = &app.ManageOrders{Editions: f.gallery.Editions, Orders: f.gallery.Orders, Photos: f.gallery.Photos, Products: f.gallery.Products, PrintFiles: f.printFiles, Clock: f.clock}
 	opts.Admin.Suggestions = &app.ReviewSuggestions{Gallery: g, Suggestions: f.suggestions, IDs: ids, Clock: f.clock}
 	f.portfolios, f.tokens = repo, memory.NewAPITokenRepository()
 	opts.Admin.Settings = &app.ManageSettings{Portfolios: repo}

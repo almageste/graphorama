@@ -44,14 +44,14 @@ func TestContracts(t *testing.T) {
 func TestGalleryContract(t *testing.T) {
 	contracttest.Gallery(t, func(*testing.T) contracttest.GalleryRepos {
 		g := memory.NewGallery()
-		return contracttest.GalleryRepos{Portfolios: &memory.PortfolioRepository{}, Photos: g.Photos, Series: g.Series, Tags: g.Tags, Products: g.Products}
+		return contracttest.GalleryRepos{Portfolios: &memory.PortfolioRepository{}, Photos: g.Photos, Series: g.Series, Tags: g.Tags, Products: g.Products, Artists: g.Artists}
 	})
 }
 
 func TestTagSuggestionsContract(t *testing.T) {
 	contracttest.TagSuggestions(t, func(*testing.T) (contracttest.GalleryRepos, app.TagSuggestionRepository) {
 		g := memory.NewGallery()
-		return contracttest.GalleryRepos{Portfolios: &memory.PortfolioRepository{}, Photos: g.Photos, Series: g.Series, Tags: g.Tags, Products: g.Products},
+		return contracttest.GalleryRepos{Portfolios: &memory.PortfolioRepository{}, Photos: g.Photos, Series: g.Series, Tags: g.Tags, Products: g.Products, Artists: g.Artists},
 			&memory.TagSuggestionRepository{Photos: g.Photos}
 	})
 }
@@ -116,14 +116,14 @@ func TestLogosContract(t *testing.T) {
 func TestTaxonomyContract(t *testing.T) {
 	contracttest.Taxonomy(t, func(*testing.T) contracttest.GalleryRepos {
 		g := memory.NewGallery()
-		return contracttest.GalleryRepos{Portfolios: &memory.PortfolioRepository{}, Photos: g.Photos, Series: g.Series, Tags: g.Tags, Products: g.Products}
+		return contracttest.GalleryRepos{Portfolios: &memory.PortfolioRepository{}, Photos: g.Photos, Series: g.Series, Tags: g.Tags, Products: g.Products, Artists: g.Artists}
 	})
 }
 
 func TestCatalogContract(t *testing.T) {
 	contracttest.Catalog(t, func(*testing.T) contracttest.GalleryRepos {
 		g := memory.NewGallery()
-		return contracttest.GalleryRepos{Portfolios: &memory.PortfolioRepository{}, Photos: g.Photos, Series: g.Series, Tags: g.Tags, Products: g.Products}
+		return contracttest.GalleryRepos{Portfolios: &memory.PortfolioRepository{}, Photos: g.Photos, Series: g.Series, Tags: g.Tags, Products: g.Products, Artists: g.Artists}
 	})
 }
 
@@ -137,7 +137,7 @@ func TestPaymentAccounts(t *testing.T) {
 func TestPrinting(t *testing.T) {
 	contracttest.Printing(t, func(*testing.T) (contracttest.GalleryRepos, app.OrderRepository, app.PrintAccountRepository, app.PrintRecordRepository) {
 		g, p := memory.NewGallery(), &memory.PortfolioRepository{}
-		return contracttest.GalleryRepos{Portfolios: p, Photos: g.Photos, Series: g.Series, Tags: g.Tags, Products: g.Products}, g.Orders,
+		return contracttest.GalleryRepos{Portfolios: p, Photos: g.Photos, Series: g.Series, Tags: g.Tags, Products: g.Products, Artists: g.Artists}, g.Orders,
 			&memory.PrintAccountRepository{Portfolios: p}, &memory.PrintRecordRepository{Orders: g.Orders}
 	})
 }
@@ -145,7 +145,21 @@ func TestPrinting(t *testing.T) {
 func TestOrdersContract(t *testing.T) {
 	contracttest.Orders(t, func(*testing.T) (contracttest.GalleryRepos, app.OrderRepository) {
 		g := memory.NewGallery()
-		return contracttest.GalleryRepos{Portfolios: &memory.PortfolioRepository{}, Photos: g.Photos, Series: g.Series, Tags: g.Tags, Products: g.Products}, g.Orders
+		return contracttest.GalleryRepos{Portfolios: &memory.PortfolioRepository{}, Photos: g.Photos, Series: g.Series, Tags: g.Tags, Products: g.Products, Artists: g.Artists}, g.Orders
+	})
+}
+
+func TestEditionsContract(t *testing.T) {
+	contracttest.Editions(t, func(*testing.T) (contracttest.GalleryRepos, app.OrderRepository, app.EditionRepository) {
+		g := memory.NewGallery()
+		return contracttest.GalleryRepos{Portfolios: &memory.PortfolioRepository{}, Photos: g.Photos, Series: g.Series, Tags: g.Tags, Products: g.Products, Artists: g.Artists}, g.Orders, g.Editions
+	})
+}
+
+func TestArtistsContract(t *testing.T) {
+	contracttest.Artists(t, func(*testing.T) (contracttest.GalleryRepos, app.ArtistRepository) {
+		g := memory.NewGallery()
+		return contracttest.GalleryRepos{Portfolios: &memory.PortfolioRepository{}, Photos: g.Photos, Series: g.Series, Tags: g.Tags, Products: g.Products, Artists: g.Artists}, g.Artists
 	})
 }
 

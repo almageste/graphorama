@@ -35,6 +35,17 @@ Options : `-portfolio <slug>` pour un autre portfolio que le premier, `-role ins
 Si l'adresse a déjà un compte, elle est simplement ajoutée au portfolio ; sans `-role`,
 elle garde le rôle qu'elle avait.
 
+## Artistes
+
+*Artistes* dans le menu liste les auteurs des photos. Sans artiste, le site n'affiche pas d'auteur.
+Le premier que vous ajoutez est l'auteur par défaut : son nom apparaît sur la page de chaque photo
+qui ne nomme personne. Sur un site partagé par plusieurs photographes, ajoutez les autres, puis
+choisissez l'auteur sur la page de chaque photo dans l'administration. Une série peut mêler les
+photos de plusieurs artistes.
+
+L'adresse de réception est facultative et jamais publique. Les paiements arrivent tous sur le compte
+Stripe du site : le partage entre les artistes vous revient.
+
 ## Envoyer des photos
 
 *Envoi* dans le menu : déposez un lot de photos, donnez un titre à chacune, choisissez la série,

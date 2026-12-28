@@ -151,8 +151,12 @@ func (s *server) printingDone(w http.ResponseWriter, r *http.Request, a adminReq
 // OrderPrint is the automatic printing on the page of an order.
 type OrderPrint struct {
 	State, Chip, Ref, Problem string
-	// Partial: other items are printed by hand.
-	Partial             bool
+	// ArtistID and Artist name the author who receives a limited print to sign (F-74); empty: the buyer.
+	// NoAddress: they have no delivery address yet.
+	ArtistID, Artist string
+	NoAddress        bool
+	// BadAddress: the lab refused their delivery address.
+	BadAddress          bool
 	CanSend, CanConfirm bool
 	// CanRefresh: its state can be read at the provider.
 	CanRefresh bool
@@ -217,6 +221,8 @@ func printProblemText(tr *translator, p app.PrintProblem) string {
 			text += " " + tr.T(addressFields[f])
 		}
 		return text + "."
+	case "author":
+		return tr.T("The author of this photo has no delivery address, to receive the print and sign it. Add it in Artists, then try again.")
 	case "file":
 		return tr.T("A photo of this order has no print file.")
 	case "product":
@@ -229,22 +235,35 @@ func printProblemText(tr *translator, p app.PrintProblem) string {
 	return tr.T("Gelato did not answer, or this server had a passing problem.")
 }
 
-func orderPrint(tr *translator, o domain.Order, v app.PrintView) *OrderPrint {
-	if v.Record == nil && (v.Items == 0 || !v.Connected || o.Status != domain.OrderPaid) {
-		return nil
+func orderPrints(tr *translator, o domain.Order, v app.PrintView) []OrderPrint {
+	var out []OrderPrint
+	for _, p := range v.Parts {
+		if p.Record != nil || (p.Items > 0 && v.Connected && o.Status == domain.OrderPaid) {
+			out = append(out, orderPrint(tr, o, v.Connected, p))
+		}
 	}
+	return out
+}
+
+func orderPrint(tr *translator, o domain.Order, connected bool, v app.PrintPart) OrderPrint {
 	rec := app.PrintRecord{State: domain.PrintPending}
 	if v.Record != nil {
 		rec = *v.Record
 	}
-	out := &OrderPrint{State: tr.T(printStates[rec.State][0]), Chip: printStates[rec.State][1], Ref: rec.Ref, Problem: printProblemText(tr, rec.Problem),
-		Partial: v.Items < len(o.Items)}
+	out := OrderPrint{State: tr.T(printStates[rec.State][0]), Chip: printStates[rec.State][1], Ref: rec.Ref, Problem: printProblemText(tr, rec.Problem)}
+	if v.Artist != nil {
+		out.ArtistID, out.Artist, out.NoAddress = string(v.Artist.ID), v.Artist.Name, v.Artist.Address.Line1 == ""
+		out.BadAddress = rec.Problem.Kind() == "address"
+	}
 	switch {
 	case out.Problem != "":
 	case o.Status != domain.OrderCancelled:
 		out.Problem = printProblemText(tr, app.StateProblem(rec.State))
 	case rec.State == domain.PrintDraft || rec.State.Underway():
 		out.Problem = printProblemText(tr, "unstopped")
+	}
+	if v.Artist != nil && out.Problem != "" && rec.State == domain.PrintReturned {
+		out.Problem = tr.T("The parcel went back to the sender. Check the address of the author.")
 	}
 	for _, x := range rec.Shipments {
 		out.Shipments = append(out.Shipments, shipmentView(tr, x))
@@ -253,11 +272,11 @@ func orderPrint(tr *translator, o domain.Order, v app.PrintView) *OrderPrint {
 		out.State = tr.T("Being sent")
 		return out
 	}
-	out.CanSend = o.Status == domain.OrderPaid && v.Connected && rec.Ref == "" && rec.State == domain.PrintPending && v.Items > 0
-	out.CanRefresh = v.Connected && rec.Ref != ""
-	out.CanConfirm = (o.Status == domain.OrderPaid || o.Status == domain.OrderSentToLab) && v.Connected && rec.State == domain.PrintDraft
+	out.CanSend = o.Status == domain.OrderPaid && connected && rec.Ref == "" && rec.State == domain.PrintPending && v.Items > 0
+	out.CanRefresh = connected && rec.Ref != ""
+	out.CanConfirm = (o.Status == domain.OrderPaid || o.Status == domain.OrderSentToLab) && connected && rec.State == domain.PrintDraft
 	out.TestPayment = o.Test && (out.CanConfirm || out.CanSend)
-	if out.CanSend && rec.Problem.Kind() == "address" {
+	if out.CanSend && v.Artist == nil && rec.Problem.Kind() == "address" {
 		a := o.Shipping
 		out.Address = &AddressForm{Name: a.Name, Line1: a.Line1, Line2: a.Line2, PostalCode: a.PostalCode, City: a.City, Country: a.Country}
 		if a.Name == "" {
@@ -271,15 +290,16 @@ func orderPrint(tr *translator, o domain.Order, v app.PrintView) *OrderPrint {
 // is one, or confirms its draft.
 func (s *server) adminOrderPrint(w http.ResponseWriter, r *http.Request, a adminRequest) {
 	ctx, pid, id := r.Context(), a.Portfolio.ID, domain.OrderID(r.PathValue("id"))
+	artist := domain.ArtistID(r.PostFormValue("artist")) // empty: the parcel of the buyer
 	var err error
 	if do := r.PostFormValue("do"); do == "refresh" {
 		// No email: the photographer is looking at the result.
-		if _, err = s.opts.PrintOrder.Refresh(ctx, pid, id); err == nil {
+		if _, err = s.opts.PrintOrder.Refresh(ctx, pid, id, artist); err == nil {
 			s.redirect(w, r, "/admin/orders/"+string(id)+"?ok=print-state", http.StatusSeeOther)
 			return
 		}
 	} else if do == "confirm" {
-		err = s.opts.PrintOrder.Confirm(ctx, pid, id, s.baseURL)
+		err = s.opts.PrintOrder.Confirm(ctx, pid, id, artist, s.baseURL)
 	} else {
 		if r.PostFormValue("address") != "" {
 			err = s.opts.PrintOrder.CorrectAddress(ctx, pid, id, domain.Address{Name: r.PostFormValue("name"), Line1: r.PostFormValue("line1"),

@@ -8,15 +8,16 @@
 {{with .Image}}<a class="cart__image" href="{{$it.PhotoURL}}" tabindex="-1" aria-hidden="true">{{template "image" .}}</a>{{end}}
 <div class="cart__detail">
 <a class="cart__photo link" href="{{.PhotoURL}}">{{.Title}}</a>
-<span class="cart__meta">{{.Format}} · {{t "%s each" .Unit}}</span>
+<span class="cart__meta">{{.Format}} · {{t "%s each" .Unit}}</span>{{with .Edition}}
+<span class="cart__meta">{{.}}</span>{{end}}
 <div class="cart__actions">
-<form class="cart__form" method="post" action="{{base}}/cart/update" data-cart-quantity>
+{{if not .Edition}}<form class="cart__form" method="post" action="{{base}}/cart/update" data-cart-quantity>
 <input type="hidden" name="photo" value="{{.Photo}}"><input type="hidden" name="product" value="{{.Product}}">
 <label class="cart__quantity"><span class="visually-hidden">{{t "Quantity for %s" .Title}}</span>
 <select name="quantity">{{$q := .Quantity}}{{range $.Body.Quantities}}<option value="{{.}}"{{if eq . $q}} selected{{end}}>{{.}}</option>{{end}}</select></label>
 <button class="link cart__update" type="submit">{{t "Update"}}</button>
 </form>
-<form class="cart__form" method="post" action="{{base}}/cart/update">
+{{end}}<form class="cart__form" method="post" action="{{base}}/cart/update">
 <input type="hidden" name="photo" value="{{.Photo}}"><input type="hidden" name="product" value="{{.Product}}"><input type="hidden" name="quantity" value="0">
 <button class="link cart__remove" type="submit">{{t "Remove"}}<span class="visually-hidden"> {{.Title}}</span></button>
 </form>

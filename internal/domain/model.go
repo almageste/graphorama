@@ -41,6 +41,8 @@ type Photo struct {
 	PrintKey     string // empty if the photo is not for sale
 	Status       PhotoStatus
 	Featured     bool
+	// ArtistID is the author (F-76); empty: the default artist of the portfolio, see AuthorOf.
+	ArtistID ArtistID
 	// Series lists the series of the photo: a photo can belong to several series, with its own rank
 	// in each (F-10). When read, they follow the order of the series.
 	Series []SeriesMembership
@@ -80,10 +82,16 @@ type Tag struct {
 type ProductKind string
 
 const (
-	ProductPrint  ProductKind = "print"
-	ProductObject ProductKind = "object"
-	ProductBook   ProductKind = "book"
+	ProductPrint ProductKind = "print"
+	// ProductNumbered is a print sold only in limited editions (F-70): a photo that offers it shows it
+	// once it has an edition in this size.
+	ProductNumbered ProductKind = "numbered_print"
+	ProductObject   ProductKind = "object"
+	ProductBook     ProductKind = "book"
 )
+
+// ProductKinds are the known types, in the order offered.
+var ProductKinds = []ProductKind{ProductPrint, ProductNumbered, ProductObject, ProductBook}
 
 type Product struct {
 	ID          ProductID
@@ -122,6 +130,8 @@ type Order struct {
 	TrackingToken string
 	// PaymentProvider and PaymentRef identify the payment (S-06: one order per payment).
 	PaymentProvider, PaymentRef string
+	// Reservation is the one of the payment page (F-72); only used when the order is recorded.
+	Reservation ReservationID
 	// Test: paid in the test mode of the provider, without real money.
 	Test                        bool
 	CustomerName, CustomerEmail string
@@ -144,6 +154,21 @@ type OrderItem struct {
 	UnitAmountCents int
 	PhotoTitle      string
 	ProductLabel    string
+	// Edition is set for a print of a limited edition (F-72).
+	Edition *OrderEdition
+}
+
+// OrderEdition is the print of a limited edition sold with an item.
+type OrderEdition struct {
+	ID EditionID
+	// CopyID identifies the line of the register, given when the order is recorded.
+	CopyID CopyID
+	// ArtistID is the author of the photo at the time of the sale, who signs the print (F-74); empty if
+	// the portfolio had no artist.
+	ArtistID ArtistID
+	// Number and Size read “number 3 of 30”, as sold. Number 0: the edition was sold out when the
+	// payment was confirmed, the item is to be refunded.
+	Number, Size int
 }
 
 // Address is a delivery address.

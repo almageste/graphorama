@@ -21,6 +21,8 @@ type PaymentProvider struct {
 	sessions map[string]app.CheckoutRequest
 	// Down makes the provider unreachable.
 	Down bool
+	// Live makes the payments count as real ones.
+	Live bool
 }
 
 var _ app.PaymentProvider = (*PaymentProvider)(nil)
@@ -29,6 +31,8 @@ var _ app.PaymentProvider = (*PaymentProvider)(nil)
 var paymentSecret = []byte("secret-of-the-in-memory-provider")
 
 func (p *PaymentProvider) Name() string { return "memory" }
+
+func (p *PaymentProvider) TestMode() bool { return !p.Live }
 
 func (p *PaymentProvider) CreateCheckout(_ context.Context, req app.CheckoutRequest) (app.CheckoutSession, error) {
 	p.mu.Lock()
@@ -93,10 +97,10 @@ func (p *PaymentProvider) ParseWebhook(payload []byte, signature string) (app.Pa
 		return app.Payment{}, false, nil
 	}
 	r := ev.Request
-	pay := app.Payment{Provider: p.Name(), Ref: ev.Ref, Test: true, Portfolio: r.Portfolio, Currency: r.Currency,
+	pay := app.Payment{Provider: p.Name(), Ref: ev.Ref, Test: !p.Live, Portfolio: r.Portfolio, Reservation: r.Reservation, Currency: r.Currency,
 		CustomerName: ev.Name, CustomerEmail: ev.Email, Shipping: ev.Address}
 	for _, it := range r.Items {
-		pay.Items = append(pay.Items, app.PaymentItem{Photo: it.Photo, Product: it.Product, Quantity: it.Quantity, UnitAmountCents: it.UnitAmountCents})
+		pay.Items = append(pay.Items, app.PaymentItem{Photo: it.Photo, Product: it.Product, Quantity: it.Quantity, UnitAmountCents: it.UnitAmountCents, Limited: it.Limited})
 		pay.AmountCents += it.Quantity * it.UnitAmountCents
 	}
 	return pay, true, nil

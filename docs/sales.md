@@ -30,6 +30,63 @@ The price always comes from the catalog, never from the form: changing the page 
 does not change the amount. A format below €0.50 (minimum of a card payment) stays displayed,
 without online purchase.
 
+## Limited editions
+
+A size sold in limited editions is a product of its own in the catalog, of the type **Numbered art
+print**. The other products stay free, without a limit.
+
+1. In *Products*, add for example "20 × 30 cm, numbered", of the type *Numbered art print*.
+2. On the page of a photo, tick it in *Products on offer* and save. The site does not show it yet.
+3. In *Limited editions*, on the same page, fix its number of prints, for example 30. It is now for
+   sale.
+
+The number of prints and the register belong to the photo: the same size can have 30 prints on one
+photo, 5 on another, and not be offered on a third one. A photo can have several editions, for example
+30 in 20 × 30 cm and 2 in 40 × 60 cm. As long as a photo has an edition in a size, its product stays a
+numbered art print.
+
+- The public page shows the number of prints, whether they are signed, and how many are left. It is
+  kept for a minute by the browsers: the payment checks again.
+- An order holds one print of an edition at most, and a cart with a limited print is paid by card
+  only. Opening the payment page reserves the print for 41 minutes. The number, the lowest free one,
+  is given when the payment is confirmed: it is shown on the "Thank you" page, on the tracking page,
+  in the emails and on the page of the order.
+- Until the reservation ends, a cookie recognizes the browser that opened the payment page, so that
+  a buyer who comes back and starts again is not blocked by their own reservation. It is necessary
+  for the purchase and holds nothing but a random number.
+- In rare cases, a payment is confirmed long after its page expired, and somebody else bought the
+  last print in the meantime. A buyer can also pay twice, from two pages they opened. The order is
+  then recorded without a number: the administration and your email tell you to refund this item,
+  from your Stripe account.
+- **The register**, on the page of the edition, lists every print: number, owner, date, signature and
+  state. The sales of the site add themselves. Enter by hand the prints sold elsewhere, given or
+  kept, and those made before the edition: their numbers are no longer for sale. Artist's proofs are
+  numbered apart (AP 1, AP 2…). The register downloads as CSV.
+- Each print has a **certificate of authenticity** to print from the register: photo, author, size,
+  number and date of the signature. It does not name the buyer, and states the number of prints
+  announced when it was sold, even if you lowered it since. Press *Print the certificate*, then sign it
+  by hand.
+- Cancelling an order that was not sent to the lab gives its number back. Once at the lab, the print
+  may exist: free or withdraw the number yourself in the register. A damaged print can be replaced by
+  a new one with the same number. No line is ever erased.
+- A purchase in Stripe test mode takes no real number: the register shows it as *Test 1*, *Test 2*…, next
+  to the real prints 1, 2…
+- With [automatic printing](#print-automatically-with-gelato), Gelato sends a limited print to the
+  **author of the photo**, at the address given in *Artists*. They number it, sign it and ship it to
+  the buyer, then you mark the order as shipped. If the author has no address, nothing is sent and the
+  order page says so. A cart that also holds free prints gives two orders at Gelato: the free prints go
+  straight to the buyer. The author is the one of the photo at the time of the sale. The tracking page
+  of the buyer never shows the parcel sent to the author.
+- The number of prints can change until the first one is numbered. After that it only goes down,
+  and prints announced as signed stay so: these are promises to the buyers.
+- Once a print is numbered, or being paid for, the product keeps its name and its type in the
+  catalog. Its price and its lab can still change: a new lab reference must be for the same size.
+- Closing an edition ends its sale for good. An edition can only be deleted while no print is
+  numbered.
+- In France, a photograph only counts as a work of art for taxes up to 30 signed and numbered
+  prints, all sizes and media together. The administration reminds you of it above 30, without
+  blocking anything.
+
 ## Connect your Stripe account
 
 Each site is paid on its own Stripe account, connected in its administration.

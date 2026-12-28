@@ -3,6 +3,7 @@ package app
 import (
 	"context"
 	"errors"
+	"slices"
 	"strings"
 	"time"
 
@@ -34,6 +35,8 @@ type TrackedItem struct {
 	Title, Product string
 	Quantity       int
 	Photo          *domain.Photo
+	// Edition is set for a print of a limited edition (F-72).
+	Edition *domain.OrderEdition
 }
 
 const maxTrackingToken = 100
@@ -53,16 +56,18 @@ func (uc TrackOrder) Execute(ctx context.Context, pid domain.PortfolioID, token 
 	out := TrackedOrder{Reference: o.Reference(), Status: o.Status}
 	delivered := false
 	if uc.Records != nil && o.Status != domain.OrderCancelled {
-		r, err := uc.Records.Find(ctx, pid, o.ID, uc.Lab)
+		// The parcel of an author is not the one of the buyer (F-74).
+		r, err := uc.Records.Find(ctx, pid, o.ID, "", uc.Lab)
 		if err != nil && !errors.Is(err, ErrNoPrintRecord) {
 			return TrackedOrder{}, err
 		}
 		out.Shipments = r.Shipments
-		delivered = r.State == domain.PrintDelivered && o.Status == domain.OrderShipped
+		delivered = r.State == domain.PrintDelivered && o.Status == domain.OrderShipped &&
+			!slices.ContainsFunc(o.Items, func(it domain.OrderItem) bool { return it.Edition != nil })
 	}
 	out.Steps = trackedSteps(o, delivered)
 	for _, it := range o.Items {
-		item := TrackedItem{Title: it.PhotoTitle, Product: it.ProductLabel, Quantity: it.Quantity}
+		item := TrackedItem{Title: it.PhotoTitle, Product: it.ProductLabel, Quantity: it.Quantity, Edition: it.Edition}
 		photo, err := uc.Photos.FindByID(ctx, pid, it.PhotoID)
 		if err != nil && !errors.Is(err, ErrPhotoNotFound) {
 			return TrackedOrder{}, err

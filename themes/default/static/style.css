@@ -410,6 +410,7 @@ a.section-head__aside { color: var(--color-text); }
 .photo-details { display: flex; flex-wrap: wrap; gap: 3.5rem clamp(2.5rem, 6vw, 7rem); align-items: flex-start; margin-top: 4.5rem; }
 .photo-details__text { flex: 1 1 28rem; min-width: 0; animation-delay: .1s; }
 .photo-details__text .eyebrow { margin-bottom: .875rem; }
+.photo-details__author { margin: .75rem 0 0; color: var(--color-muted); }
 .photo-details__text .lead { margin-top: 1.5rem; font-size: 1.125rem; max-width: 56ch; }
 .photo-details__text .chips { margin-top: 1.75rem; }
 .tech-title { margin: 3rem 0 .5rem; }
@@ -425,6 +426,7 @@ a.section-head__aside { color: var(--color-text); }
 .formats { display: flex; flex-direction: column; gap: .5rem; }
 .format { display: flex; justify-content: space-between; align-items: center; gap: 1rem; min-height: 4rem; padding: .625rem 1rem; border: 1px solid var(--color-rule); font-size: .9375rem; }
 .format__name { font-weight: 500; }
+.format__edition { display: block; margin-top: .125rem; font-size: .8125rem; font-weight: 400; color: var(--color-muted); }
 .format__price { font-variant-numeric: tabular-nums; white-space: nowrap; }
 /* Online order (F-40): a choice of formats, a quantity. */
 fieldset.formats { margin: 0; padding: 0; border: 0; min-width: 0; }

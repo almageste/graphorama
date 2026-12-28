@@ -149,9 +149,11 @@ func run(ctx context.Context, logger *slog.Logger, lookup config.Lookup) error {
 		logger.Error("sign-in secrets that cannot be read: put the former SECRETS_KEY back, or run “user reset” for each account", "accounts", unreadable)
 	}
 	gallery := app.Gallery{
-		Photos: postgres.PhotoRepository{Pool: pool},
-		Series: postgres.SeriesRepository{Pool: pool},
-		Tags:   postgres.TagRepository{Pool: pool},
+		Photos:   postgres.PhotoRepository{Pool: pool},
+		Series:   postgres.SeriesRepository{Pool: pool},
+		Tags:     postgres.TagRepository{Pool: pool},
+		Artists:  postgres.ArtistRepository{Pool: pool},
+		Editions: postgres.EditionRepository{Pool: pool},
 	}
 	probes := []app.HealthProbe{postgres.HealthProbe{Pool: pool}}
 	theme, themeCache := themes.Default(), "public, max-age=3600"
@@ -277,10 +279,10 @@ func run(ctx context.Context, logger *slog.Logger, lookup config.Lookup) error {
 	}
 	orders := postgres.OrderRepository{Pool: pool}
 	products := postgres.ProductRepository{Pool: pool}
-	webOpts.Checkout = &app.StartCheckout{Photos: gallery.Photos, Images: publicFiles, Payments: payments, Holds: orders, Clock: clock}
-	webOpts.Cart = &app.ShowCart{Photos: gallery.Photos}
+	webOpts.Checkout = &app.StartCheckout{Photos: gallery.Photos, Editions: gallery.Editions, Images: publicFiles, Payments: payments, Holds: orders, Clock: clock, IDs: ids}
+	webOpts.Cart = &app.ShowCart{Photos: gallery.Photos, Editions: gallery.Editions, Payments: payments}
 	webOpts.PaymentWebhook = &web.PaymentWebhook{Path: "/webhooks/stripe", SignatureHeader: "Stripe-Signature",
-		Record: app.RecordPayment{Payments: payments, Orders: orders, Photos: gallery.Photos, Products: products, IDs: ids, Clock: clock}}
+		Record: app.RecordPayment{Payments: payments, Orders: orders, Photos: gallery.Photos, Products: products, IDs: ids, Clock: clock, Editions: gallery.Editions, Artists: gallery.Artists}}
 	webOpts.Thanks = &app.ShowThanks{Orders: orders, Photos: gallery.Photos, Products: products, Provider: "stripe"}
 	webOpts.NotifyOrder = &app.NotifyOrder{Mailer: mailer, Templates: mailTemplates, Portfolios: portfolios,
 		Users: users, Orders: orders, Photos: gallery.Photos, Products: products, Clock: clock}
@@ -299,7 +301,7 @@ func run(ctx context.Context, logger *slog.Logger, lookup config.Lookup) error {
 	}
 	printing := app.SitePrinting{Accounts: postgres.PrintAccountRepository{Pool: pool}, Box: users.Box, Lab: "gelato", Open: openGelato}
 	webOpts.PrintOrder = &app.PrintOrder{Printing: printing, Records: postgres.PrintRecordRepository{Pool: pool}, Orders: orders,
-		Portfolios: portfolios, Photos: gallery.Photos, Products: products, PrintFiles: privateFiles, Clock: clock}
+		Portfolios: portfolios, Photos: gallery.Photos, Products: products, Artists: gallery.Artists, Users: users, PrintFiles: privateFiles, Clock: clock}
 	webOpts.Track = &app.TrackOrder{Orders: orders, Photos: gallery.Photos, Records: postgres.PrintRecordRepository{Pool: pool}, Lab: printing.Lab}
 	webOpts.PrintWebhook = &web.PrintWebhook{Path: "/webhooks/gelato", SignatureHeader: gelato.SignatureHeader}
 	tokens := postgres.APITokenRepository{Pool: pool}
@@ -352,8 +354,10 @@ func run(ctx context.Context, logger *slog.Logger, lookup config.Lookup) error {
 		Appearance: &app.EditAppearance{Portfolios: portfolios, Versions: postgres.AppearanceRepository{Pool: pool},
 			Logos: postgres.LogoRepository{Pool: pool}, IDs: ids, Clock: clock},
 		Taxonomy: &app.Taxonomy{Gallery: gallery, IDs: ids, Suggestions: suggestions},
-		Catalog:  &app.Catalog{Products: products, IDs: ids, CheckLab: printing.CheckProduct},
-		Orders: &app.ManageOrders{Orders: orders, Photos: gallery.Photos, Products: products,
+		Catalog:  &app.Catalog{Products: products, Editions: gallery.Editions, Clock: clock, IDs: ids, CheckLab: printing.CheckProduct},
+		Editions: &app.Editions{Editions: gallery.Editions, Artists: gallery.Artists, Photos: gallery.Photos, Orders: postgres.OrderRepository{Pool: pool}, IDs: ids, Clock: clock},
+		Artists:  &app.Artists{Artists: gallery.Artists, IDs: ids},
+		Orders: &app.ManageOrders{Editions: gallery.Editions, Orders: orders, Photos: gallery.Photos, Products: products,
 			PrintFiles: privateFiles, Clock: clock, Printing: webOpts.PrintOrder},
 		Suggestions: &app.ReviewSuggestions{Gallery: gallery, Suggestions: suggestions, IDs: ids, Clock: clock},
 		Settings:    &app.ManageSettings{Portfolios: portfolios},

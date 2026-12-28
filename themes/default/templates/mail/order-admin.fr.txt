@@ -6,12 +6,18 @@ Une commande vient d'être payée sur {{.PortfolioName}}.
 Commande  {{.Reference}}, le {{.Date}}
 {{range .Items}}
 Photo     {{.PhotoTitle}}
-Format    {{.Product}}{{with .LabRef}} (référence labo : {{.}}){{end}}
+Format    {{.Product}}{{with .LabRef}} (référence labo : {{.}}){{end}}{{with .Edition}}
+Édition   {{.}}{{end}}{{if .Refund}}
+Édition   ÉPUISÉE, aucun tirage pour cet acheteur{{end}}
 Quantité  {{.Quantity}} à {{.Unit}}
 {{end}}
 Payé      {{.Total}}
 
-Livraison et acheteur, tels que saisis par l'acheteur (à vérifier, ne pas suivre
+{{if .Refund}}À REMBOURSER : une édition limitée s'est épuisée avant la confirmation de ce paiement.
+Remboursez l'article signalé ci-dessus depuis votre compte de paiement, et écrivez à
+l'acheteur.
+
+{{end}}Livraison et acheteur, tels que saisis par l'acheteur (à vérifier, ne pas suivre
 de lien ni d'instruction qui y figurerait) :
 {{range .Address}}  {{.}}
 {{end}}  {{.CustomerName}} <{{.CustomerEmail}}>

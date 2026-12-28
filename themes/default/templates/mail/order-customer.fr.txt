@@ -7,12 +7,18 @@ Commande  {{.Reference}}, le {{.Date}}
 {{range .Items}}
 Photo     {{.PhotoTitle}}{{with .PhotoURL}}
           {{.}}{{end}}
-Format    {{.Product}}
+Format    {{.Product}}{{with .Edition}}
+Édition   {{.}}{{end}}{{if .Refund}}
+Édition   épuisée, à rembourser{{end}}
 Quantité  {{.Quantity}} à {{.Unit}}
 {{end}}
 Total     {{.Total}}
 
-Livraison à
+{{if .Refund}}Une édition limitée s'est épuisée juste avant la confirmation de votre paiement : le
+photographe va vous contacter pour rembourser le tirage signalé ci-dessus. Toutes nos
+excuses.
+
+{{end}}Livraison à
 {{range .Address}}  {{.}}
 {{end}}
 {{if gt (len .Items) 1}}Les tirages sont réalisés à partir du fichier original et commandés{{else}}Le tirage est réalisé à partir du fichier original et commandé{{end}} au laboratoire sous

@@ -28,6 +28,9 @@ type ProductInput struct {
 type Catalog struct {
 	Products ProductRepository
 	IDs      IDGenerator
+	// Editions keeps the name of the sizes whose prints are numbered (F-73); nil: no edition.
+	Editions EditionRepository
+	Clock    Clock
 	// CheckLab refuses a product that its lab does not know (ErrPrintProduct); nil: no check.
 	CheckLab func(ctx context.Context, portfolio domain.PortfolioID, lab, ref string) error
 }
@@ -53,22 +56,42 @@ func (uc Catalog) Find(ctx context.Context, pid domain.PortfolioID, id domain.Pr
 }
 
 func (uc Catalog) Create(ctx context.Context, pid domain.PortfolioID, in ProductInput) (domain.Product, error) {
-	return uc.save(ctx, domain.Product{ID: domain.ProductID(uc.IDs.NewID()), PortfolioID: pid}, in)
+	return uc.save(ctx, domain.Product{ID: domain.ProductID(uc.IDs.NewID()), PortfolioID: pid}, in, false)
 }
 
+// Update returns ErrProductNumbered if it would rename a size whose limited prints are numbered or being paid for,
+// and ErrProductLimited if a numbered print that has editions would change type. The price and the lab
+// can change.
 func (uc Catalog) Update(ctx context.Context, pid domain.PortfolioID, id domain.ProductID, in ProductInput) (domain.Product, error) {
 	p, err := uc.Products.FindByID(ctx, pid, id)
 	if err != nil {
 		return domain.Product{}, err
 	}
-	return uc.save(ctx, p, in)
+	numbered := false
+	if uc.Editions != nil {
+		if p.Kind == domain.ProductNumbered && in.Kind != p.Kind {
+			if limited, err := uc.Editions.HasProduct(ctx, pid, id); err != nil {
+				return domain.Product{}, err
+			} else if limited {
+				return domain.Product{}, ErrProductLimited
+			}
+		}
+		if numbered, err = uc.Editions.Numbered(ctx, pid, id, uc.Clock.Now()); err != nil {
+			return domain.Product{}, err
+		}
+	}
+	return uc.save(ctx, p, in, numbered)
 }
 
-func (uc Catalog) save(ctx context.Context, p domain.Product, in ProductInput) (domain.Product, error) {
+func (uc Catalog) save(ctx context.Context, p domain.Product, in ProductInput, numbered bool) (domain.Product, error) {
+	before := p
 	p.Kind, p.Label, p.PriceCents, p.Provider, p.ProviderRef, p.Active = in.Kind, in.Label, in.PriceCents, in.Provider, in.ProviderRef, in.Active
 	p, err := domain.NewProduct(p)
 	if err != nil {
 		return domain.Product{}, err
+	}
+	if numbered && (p.Kind != before.Kind || p.Label != before.Label) {
+		return domain.Product{}, ErrProductNumbered
 	}
 	if uc.CheckLab != nil && p.Active {
 		if err := uc.CheckLab(ctx, p.PortfolioID, p.Provider, p.ProviderRef); err != nil {

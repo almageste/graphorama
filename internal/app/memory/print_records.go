@@ -1,6 +1,7 @@
 package memory
 
 import (
+	"cmp"
 	"context"
 	"slices"
 	"sync"
@@ -58,22 +59,22 @@ type PrintRecordRepository struct {
 
 var _ app.PrintRecordRepository = (*PrintRecordRepository)(nil)
 
-func (r *PrintRecordRepository) index(pid domain.PortfolioID, order domain.OrderID, provider string) int {
+func (r *PrintRecordRepository) index(pid domain.PortfolioID, order domain.OrderID, artist domain.ArtistID, provider string) int {
 	return slices.IndexFunc(r.items, func(x app.PrintRecord) bool {
-		return x.PortfolioID == pid && x.OrderID == order && x.Provider == provider
+		return x.PortfolioID == pid && x.OrderID == order && x.ArtistID == artist && x.Provider == provider
 	})
 }
 
-func (r *PrintRecordRepository) Claim(ctx context.Context, pid domain.PortfolioID, order domain.OrderID, provider string, at, staleBefore time.Time) (app.PrintRecord, bool, error) {
+func (r *PrintRecordRepository) Claim(ctx context.Context, pid domain.PortfolioID, order domain.OrderID, artist domain.ArtistID, provider string, at, staleBefore time.Time) (app.PrintRecord, bool, error) {
 	if _, err := r.Orders.FindByID(ctx, pid, order); err != nil {
 		return app.PrintRecord{}, false, err
 	}
 	r.mu.Lock()
 	defer r.mu.Unlock()
 	at = at.UTC()
-	i := r.index(pid, order, provider)
+	i := r.index(pid, order, artist, provider)
 	if i < 0 {
-		r.items = append(r.items, app.PrintRecord{PortfolioID: pid, OrderID: order, Provider: provider, State: domain.PrintPending, Attempts: 1, ClaimedAt: &at, UpdatedAt: at})
+		r.items = append(r.items, app.PrintRecord{PortfolioID: pid, OrderID: order, ArtistID: artist, Provider: provider, State: domain.PrintPending, Attempts: 1, ClaimedAt: &at, UpdatedAt: at})
 		return r.items[len(r.items)-1], true, nil
 	}
 	x := &r.items[i]
@@ -88,7 +89,7 @@ func (r *PrintRecordRepository) Claim(ctx context.Context, pid domain.PortfolioI
 func (r *PrintRecordRepository) Sending(_ context.Context, x app.PrintRecord) error {
 	r.mu.Lock()
 	defer r.mu.Unlock()
-	i := r.index(x.PortfolioID, x.OrderID, x.Provider)
+	i := r.index(x.PortfolioID, x.OrderID, x.ArtistID, x.Provider)
 	if i < 0 || x.ClaimedAt == nil || r.items[i].ClaimedAt == nil || !r.items[i].ClaimedAt.Equal(*x.ClaimedAt) {
 		return app.ErrOrderChanged
 	}
@@ -99,7 +100,7 @@ func (r *PrintRecordRepository) Sending(_ context.Context, x app.PrintRecord) er
 func (r *PrintRecordRepository) Save(_ context.Context, x app.PrintRecord) error {
 	r.mu.Lock()
 	defer r.mu.Unlock()
-	i := r.index(x.PortfolioID, x.OrderID, x.Provider)
+	i := r.index(x.PortfolioID, x.OrderID, x.ArtistID, x.Provider)
 	if i < 0 {
 		return app.ErrNoPrintRecord
 	}
@@ -111,7 +112,7 @@ func (r *PrintRecordRepository) Save(_ context.Context, x app.PrintRecord) error
 func (r *PrintRecordRepository) Follow(_ context.Context, x, seen app.PrintRecord) (bool, error) {
 	r.mu.Lock()
 	defer r.mu.Unlock()
-	i := r.index(x.PortfolioID, x.OrderID, x.Provider)
+	i := r.index(x.PortfolioID, x.OrderID, x.ArtistID, x.Provider)
 	if i < 0 {
 		return false, nil
 	}
@@ -124,12 +125,25 @@ func (r *PrintRecordRepository) Follow(_ context.Context, x, seen app.PrintRecor
 	return true, nil
 }
 
-func (r *PrintRecordRepository) Find(_ context.Context, pid domain.PortfolioID, order domain.OrderID, provider string) (app.PrintRecord, error) {
+func (r *PrintRecordRepository) Find(_ context.Context, pid domain.PortfolioID, order domain.OrderID, artist domain.ArtistID, provider string) (app.PrintRecord, error) {
 	r.mu.Lock()
 	defer r.mu.Unlock()
-	i := r.index(pid, order, provider)
+	i := r.index(pid, order, artist, provider)
 	if i < 0 {
 		return app.PrintRecord{}, app.ErrNoPrintRecord
 	}
 	return r.items[i], nil
+}
+
+func (r *PrintRecordRepository) List(_ context.Context, pid domain.PortfolioID, order domain.OrderID, provider string) ([]app.PrintRecord, error) {
+	r.mu.Lock()
+	defer r.mu.Unlock()
+	var out []app.PrintRecord
+	for _, x := range r.items {
+		if x.PortfolioID == pid && x.OrderID == order && x.Provider == provider {
+			out = append(out, x)
+		}
+	}
+	slices.SortFunc(out, func(a, b app.PrintRecord) int { return cmp.Compare(a.ArtistID, b.ArtistID) })
+	return out, nil
 }

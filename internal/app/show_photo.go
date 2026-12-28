@@ -16,6 +16,10 @@ type PhotoPage struct {
 	AllSeries []domain.Series
 	Tags      []domain.Tag
 	Products  []domain.Product
+	// Editions are the limited sizes, by product (F-71).
+	Editions map[domain.ProductID]domain.EditionRegister
+	// Author is nil if the portfolio has no artist (F-76).
+	Author *domain.Artist
 	// Prev and Next follow the order of the series, or failing that the most recent order (F-05).
 	Prev, Next *domain.Photo
 	// Position (starting at 1) and Total locate the photo in its series; 0 outside series.
@@ -55,6 +59,23 @@ func (uc ShowPhoto) Execute(ctx context.Context, pid domain.PortfolioID, slug, s
 	}
 	page.Tags = tags[p.ID]
 	if page.Products, err = uc.Photos.ActiveProductsOf(ctx, pid, p.ID); err != nil {
+		return PhotoPage{}, err
+	}
+	if uc.Editions != nil && len(page.Products) > 0 {
+		list, err := uc.Editions.ListByPhoto(ctx, pid, p.ID)
+		if err != nil {
+			return PhotoPage{}, err
+		}
+		page.Editions = map[domain.ProductID]domain.EditionRegister{}
+		for _, e := range list {
+			page.Editions[e.ProductID] = e
+		}
+	}
+	page.Products = slices.DeleteFunc(page.Products, func(pr domain.Product) bool {
+		_, limited := page.Editions[pr.ID]
+		return pr.Kind == domain.ProductNumbered && !limited
+	})
+	if page.Author, err = uc.author(ctx, p); err != nil {
 		return PhotoPage{}, err
 	}
 	filter := PhotoFilter{Sort: SortRecent}

@@ -285,7 +285,8 @@ type ProductRepository interface {
 // OrderRepository stores the orders (F-35; created by the payment since J4).
 type OrderRepository interface {
 	// Create records an order and gives it the next number of the portfolio. ErrDuplicateOrder if
-	// the payment has already produced an order (S-06).
+	// the payment has already produced an order (S-06). In the same step, an item with an Edition gets
+	// its number (domain.EditionRegister.Sell), or number 0 if the edition is sold out.
 	Create(ctx context.Context, o domain.Order) (domain.Order, error)
 	// List returns the orders of the portfolio, most recent first.
 	List(ctx context.Context, portfolio domain.PortfolioID) ([]domain.Order, error)
@@ -319,6 +320,63 @@ type OrderRepository interface {
 	ReleaseNotification(ctx context.Context, portfolio domain.PortfolioID, id domain.OrderID, to domain.OrderRecipient) error
 }
 
+// ArtistUsage is an artist and the number of photos that name them.
+type ArtistUsage struct {
+	Artist domain.Artist
+	Photos int
+}
+
+// ArtistRepository stores the artists of the portfolios (F-76).
+type ArtistRepository interface {
+	// Save creates or replaces an artist. A default artist takes the place of the previous one.
+	Save(ctx context.Context, a domain.Artist) error
+	// List returns the artists, the default one first, then by name.
+	List(ctx context.Context, portfolio domain.PortfolioID) ([]ArtistUsage, error)
+	// Delete returns ErrArtistHasPhotos if a photo or a sold print names the artist, ErrArtistNotFound if missing.
+	Delete(ctx context.Context, portfolio domain.PortfolioID, id domain.ArtistID) error
+}
+
+var (
+	ErrArtistNotFound  = errors.New("artist not found")
+	ErrArtistHasPhotos = errors.New("this artist is the author of photos")
+	// ErrDefaultArtist: the photos that name nobody are theirs.
+	ErrDefaultArtist = errors.New("the default artist cannot be deleted while there are others")
+)
+
+// EditionRepository stores the limited editions and their registers (F-70, F-73).
+type EditionRepository interface {
+	// Create saves a new edition. ErrDuplicateEdition if the photo already has one in this size,
+	// ErrPhotoNotFound or ErrProductNotFound if they are missing.
+	Create(ctx context.Context, e domain.Edition) error
+	// Find returns ErrEditionNotFound if the edition is missing.
+	Find(ctx context.Context, portfolio domain.PortfolioID, id domain.EditionID) (domain.EditionRegister, error)
+	// ListByPhoto returns the editions of a photo, oldest first.
+	ListByPhoto(ctx context.Context, portfolio domain.PortfolioID, photo domain.PhotoID) ([]domain.EditionRegister, error)
+	// Change applies fn to the register and saves the result, or nothing if fn fails. Changes of the
+	// same edition run one after the other: two buyers never get the same number. fn changes the
+	// size, the mention of the signature, the closing date and the copies; it removes no copy and
+	// calls no repository. The reservations are replaced by those of the register.
+	Change(ctx context.Context, portfolio domain.PortfolioID, id domain.EditionID, fn func(*domain.EditionRegister) error) (domain.EditionRegister, error)
+	// Numbered tells whether a real print of this size, whatever the photo, was ever entered in a
+	// register, or is being paid for at that time. Test sales do not count.
+	Numbered(ctx context.Context, portfolio domain.PortfolioID, product domain.ProductID, at time.Time) (bool, error)
+	// HasProduct tells whether a photo has an edition in this size.
+	HasProduct(ctx context.Context, portfolio domain.PortfolioID, product domain.ProductID) (bool, error)
+	// Delete removes an edition whose register is empty; otherwise ErrEditionInUse.
+	Delete(ctx context.Context, portfolio domain.PortfolioID, id domain.EditionID) error
+}
+
+var (
+	ErrEditionNotFound  = errors.New("edition not found")
+	ErrDuplicateEdition = errors.New("this photo already has an edition in this size")
+	// ErrProductNumbered: the numbered prints and their certificates state the size they were sold in.
+	ErrProductNumbered = errors.New("limited prints are numbered or being paid for in this size: its name and its type stay")
+	// ErrProductLimited: without its type, a size with editions would be sold without a limit.
+	ErrProductLimited = errors.New("a photo has a limited edition in this size: its type stays")
+	// ErrEditionInUse: the register is kept, close the edition instead.
+	ErrEditionInUse = errors.New("the register of this edition is not empty: close the edition instead")
+)
+
 // APITokenRepository stores the API tokens (S-04), by their hash only.
 type APITokenRepository interface {
 	Create(ctx context.Context, t domain.APIToken) error
@@ -345,12 +403,12 @@ var (
 	ErrDuplicateOrder  = errors.New("this payment has already produced an order")
 	ErrOrderChanged    = errors.New("the order has changed in the meantime")
 	// ErrProductHasOrders: an ordered product stays in the catalog, for the history.
-	ErrProductHasOrders = errors.New("product present in orders: withdraw it from sale instead")
+	ErrProductHasOrders = errors.New("product present in orders or in the register of an edition: withdraw it from sale instead")
 	ErrDuplicateSlug    = errors.New("identifier already used in this portfolio")
 	// ErrFileKeyInUse: the given files already belong to another photo (S-01).
 	ErrFileKeyInUse     = errors.New("file already used by another photo")
 	ErrAPITokenNotFound = errors.New("API token not found")
-	ErrPhotoHasOrders   = errors.New("photo tied to orders: hide it instead of deleting it")
+	ErrPhotoHasOrders   = errors.New("photo tied to orders or to the register of an edition: hide it instead of deleting it")
 	// ErrCheckoutOpen: a payment can still be settled for this photo or product (payment page
 	// open); the deletion waits for it to expire.
 	ErrCheckoutOpen = errors.New("a payment may be in progress: hide the photo or withdraw the product from sale, then delete it in 40 minutes")
@@ -686,6 +744,8 @@ type CheckoutItem struct {
 	ImageURL        string
 	Quantity        int
 	UnitAmountCents int
+	// Limited: sold as a print of an edition (F-72); it comes back in PaymentItem.
+	Limited bool
 }
 
 // CheckoutRequest describes a purchase: one or more items (cart, Q-03), one currency.
@@ -700,6 +760,10 @@ type CheckoutRequest struct {
 	ExpiresAt time.Time
 	// Locale is the language of the payment page: that of the portfolio (F-55).
 	Locale domain.Locale
+	// CardOnly refuses the delayed payment methods, confirmed after the page expires (F-72).
+	CardOnly bool
+	// Reservation holds the limited prints of the page; it comes back in Payment.
+	Reservation domain.ReservationID
 }
 
 // CheckoutSession is a payment page open at the provider.
@@ -707,6 +771,8 @@ type CheckoutSession struct {
 	// Ref identifies the payment at the provider; the order takes it over (PaymentRef).
 	Ref string
 	URL string
+	// Reserved: the page holds prints of limited editions (set by StartCheckout).
+	Reserved bool
 }
 
 // PaymentItem is a paid item: it comes back as CheckoutItem gave it.
@@ -715,6 +781,7 @@ type PaymentItem struct {
 	Product         domain.ProductID
 	Quantity        int
 	UnitAmountCents int
+	Limited         bool
 }
 
 // Payment is a payment confirmed by the provider, after checking its signature. Portfolio and Items
@@ -729,12 +796,16 @@ type Payment struct {
 	// Test: no real money moved (test mode of the provider).
 	Test     bool
 	Shipping domain.Address
+	// Reservation is the one of the request, empty without a limited print.
+	Reservation domain.ReservationID
 }
 
 // PaymentProvider opens payment pages and reads the provider's notifications.
 type PaymentProvider interface {
 	// Name is the name of the provider, recorded in the order (“stripe”).
 	Name() string
+	// TestMode: no real money moves (test key).
+	TestMode() bool
 	// CreateCheckout opens a payment page; ErrPaymentUnavailable if the provider is unreachable or
 	// refuses the request.
 	CreateCheckout(ctx context.Context, req CheckoutRequest) (CheckoutSession, error)

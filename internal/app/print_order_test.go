@@ -186,7 +186,7 @@ func TestPrintOrder(t *testing.T) {
 }
 
 func rec0(f printFixture) app.PrintRecord {
-	r, _ := f.records.Find(context.Background(), f.pid, f.order.ID, "gelato")
+	r, _ := f.records.Find(context.Background(), f.pid, f.order.ID, "", "gelato")
 	return r
 }
 
@@ -194,7 +194,7 @@ func TestPrintDraft(t *testing.T) {
 	ctx := context.Background()
 	f := newPrintFixture(t)
 	f.connect(t, true)
-	if err := f.print.Confirm(ctx, f.pid, f.order.ID, base); !errors.Is(err, app.ErrNoPrintRecord) {
+	if err := f.print.Confirm(ctx, f.pid, f.order.ID, "", base); !errors.Is(err, app.ErrNoPrintRecord) {
 		t.Errorf("confirmation before the draft: %v", err)
 	}
 	if rec, _, err := f.print.Execute(ctx, f.pid, f.order.ID, base); err != nil || rec.State != domain.PrintDraft || f.status(t) != domain.OrderPaid {
@@ -203,10 +203,10 @@ func TestPrintDraft(t *testing.T) {
 	if err := f.print.CorrectAddress(ctx, f.pid, f.order.ID, camille); !errors.Is(err, app.ErrOrderChanged) {
 		t.Errorf("address changed behind the draft: %v", err)
 	}
-	if err := f.print.Confirm(ctx, f.pid, f.order.ID, base); err != nil || f.status(t) != domain.OrderSentToLab || rec0(f).State != domain.PrintReceived {
+	if err := f.print.Confirm(ctx, f.pid, f.order.ID, "", base); err != nil || f.status(t) != domain.OrderSentToLab || rec0(f).State != domain.PrintReceived {
 		t.Errorf("confirmed: %v, %s", err, f.status(t))
 	}
-	if err := f.print.Confirm(ctx, f.pid, f.order.ID, base); !errors.Is(err, app.ErrOrderChanged) {
+	if err := f.print.Confirm(ctx, f.pid, f.order.ID, "", base); !errors.Is(err, app.ErrOrderChanged) {
 		t.Errorf("second confirmation: %v", err)
 	}
 }
