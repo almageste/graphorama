@@ -362,6 +362,22 @@ code { font-family: ui-monospace, "SF Mono", Menlo, monospace; font-size: .875em
 .admin-upload__row[data-state="working"] .admin-upload__remove { visibility: hidden; }
 .admin-upload__row[data-state="refused"] input, .admin-upload__row[data-state="refused"] .admin-upload__steps { display: none; }
 
+/* Page of a photo book (F-44) */
+.admin-book__pictures { list-style: none; margin: 0 0 1rem; padding: 0; display: grid; grid-template-columns: repeat(auto-fill, minmax(9rem, 1fr)); gap: 1rem; }
+.admin-book__pictures img { display: block; width: 100%; height: 8rem; object-fit: contain; border-radius: 4px; background: var(--color-image); }
+.admin-book__actions { display: flex; flex-wrap: wrap; align-items: center; gap: .25rem .875rem; font-size: .8125rem; }
+.admin-book__actions .admin-link { min-height: 2rem; }
+.admin-book__pictures .admin-book__actions { margin-top: .375rem; justify-content: space-between; }
+.admin-book__pick { position: relative; cursor: pointer; }
+.admin-book__pick:focus-within { outline: 2px solid var(--color-text); outline-offset: 2px; }
+.admin-book__file { margin: 0 0 1rem; overflow-wrap: anywhere; }
+.admin-book__status { margin: .75rem 0 0; font-size: .875rem; }
+.admin-book__status:empty { display: none; }
+.admin-book__status[data-state="failed"] { color: var(--color-alert); }
+[aria-busy="true"] .admin-book__pick, [aria-busy="true"] .admin-book__actions .admin-link { opacity: .5; pointer-events: none; }
+details.admin-card > summary { cursor: pointer; margin: 0; }
+details.admin-card[open] > summary { margin-bottom: .75rem; }
+
 /* Appearance editor (F-65) */
 .editor__head { display: flex; flex-wrap: wrap; align-items: flex-end; justify-content: space-between; gap: 1rem; }
 .editor__head .admin-title { margin-bottom: .625rem; }

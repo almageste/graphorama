@@ -2,6 +2,8 @@
 // reduced sizes, watermark, removal of metadata, and a print file if the photo is for sale. The
 // files then go straight to the storage through signed addresses; the server processes no image.
 import { readMetadata, stripJPEG, isPlainJPEG } from './photo-file.js';
+import { TooLarge, open, draw, reduce, encode, loadFont, webSizes, WEB_QUALITY } from './images.js';
+import { exchanges, send } from './exchanges.js';
 
 const root = document.getElementById('upload');
 const config = JSON.parse(root.dataset.config);
@@ -16,7 +18,8 @@ const button = document.getElementById('upload-publish');
 const count = button.querySelector('span');
 const rowTemplate = document.getElementById('upload-row');
 
-const WEB_QUALITY = 0.8, PRINT_QUALITY = 0.92;
+const PRINT_QUALITY = 0.92;
+const { call } = exchanges(root, form);
 const items = [];
 let working = false;
 let suggesting = 0, suggestions = Promise.resolve(), silent = 0; // tags suggested by AI, after each photo
@@ -81,101 +84,7 @@ async function add(files) {
 
 const size = (bytes) => new Intl.NumberFormat(document.documentElement.lang, { maximumFractionDigits: 1 }).format(bytes / 1e6) + ' ' + text.megabytes;
 
-// ---- Images -----------------------------------------------------------------------------------
-
-/** Decoded image, turned upright and converted to sRGB by the browser. */
-const open = (file) => createImageBitmap(file, { imageOrientation: 'from-image' });
-
-/** Thumbnail filling the canvas, cropped at the center. */
-function draw(image, canvas, w, h) {
-  canvas.width = w; canvas.height = h;
-  const k = Math.max(w / image.width, h / image.height);
-  const ctx = canvas.getContext('2d');
-  ctx.imageSmoothingQuality = 'high';
-  ctx.drawImage(image, (w - image.width * k) / 2, (h - image.height * k) / 2, image.width * k, image.height * k);
-}
-
-/** Reduction by successive halves: a single large step would lose fine details. */
-function reduce(source, w, h) {
-  let current = source, cw = source.width, ch = source.height;
-  do {
-    cw = Math.max(w, Math.ceil(cw / 2)); ch = cw === w ? h : Math.max(h, Math.ceil(ch / 2));
-    const canvas = document.createElement('canvas');
-    canvas.width = cw; canvas.height = ch;
-    const ctx = canvas.getContext('2d');
-    if (!ctx) throw new Error(text.tooLarge);
-    ctx.fillStyle = '#fff'; // transparent PNG: a JPEG has no transparency
-    ctx.fillRect(0, 0, cw, ch);
-    ctx.imageSmoothingQuality = 'high';
-    ctx.drawImage(current, 0, 0, cw, ch);
-    current = canvas;
-  } while (cw > w);
-  return current;
-}
-
-/** Same watermark as the command line: translucent white over a light shadow, 2.2% of the width. */
-function stamp(canvas, mark) {
-  const ctx = canvas.getContext('2d'), w = canvas.width, h = canvas.height;
-  const px = Math.max(11, w * 0.022), margin = Math.max(6, Math.floor(w / 60)), shadow = Math.max(1, Math.floor(px / 18));
-  ctx.font = `500 ${px}px ${getComputedStyle(document.body).fontFamily}`;
-  ctx.textBaseline = 'alphabetic';
-  const m = ctx.measureText(mark.text);
-  const ascent = m.fontBoundingBoxAscent, height = ascent + m.fontBoundingBoxDescent;
-  let x = w - margin - m.width, y = h - margin - height;
-  if (mark.position === 'center') { x = (w - m.width) / 2; y = (h - height) / 2; }
-  if (mark.position.endsWith('left')) x = margin;
-  if (mark.position.startsWith('top')) y = margin;
-  ctx.fillStyle = `rgba(0,0,0,${mark.opacity / 2})`;
-  ctx.fillText(mark.text, x + shadow, y + ascent + shadow);
-  ctx.fillStyle = `rgba(255,255,255,${mark.opacity})`;
-  ctx.fillText(mark.text, x, y + ascent);
-}
-
-async function encode(canvas, quality) {
-  const blob = await new Promise((resolve) => canvas.toBlob(resolve, 'image/jpeg', quality));
-  if (!blob || blob.type !== 'image/jpeg') throw new Error(text.tooLarge);
-  return stripJPEG(new Uint8Array(await blob.arrayBuffer()));
-}
-
 // ---- Exchanges with the server ----------------------------------------------------------------
-
-/** Reads this page again: the visit keeps the session open and, after a new sign-in in another tab,
- * gives the form its new key. False if nobody is signed in. */
-async function renew() {
-  seen = Date.now();
-  const reply = await fetch(root.dataset.action);
-  const field = new DOMParser().parseFromString(await reply.text(), 'text/html').querySelector('#upload-form [name=csrf]');
-  if (!reply.ok || !field) return false;
-  form.elements.csrf.value = field.value;
-  return true;
-}
-// Giving titles to a long list sends nothing to the server, which would close the session.
-let seen = Date.now();
-form.addEventListener('input', () => { if (Date.now() - seen > 5 * 60e3) renew().catch(() => {}); });
-
-async function call(action, payload, file) {
-  const post = () => {
-    const body = file ? new FormData() : new URLSearchParams();
-    body.set('csrf', form.elements.csrf.value);
-    body.set('payload', JSON.stringify(payload));
-    if (file) body.set('file', file);
-    return fetch(`${root.dataset.action}/${action}`, { method: 'POST', body });
-  };
-  let reply = await post();
-  if ((reply.status === 401 || reply.status === 403) && await renew()) reply = await post();
-  if (reply.status === 401 || reply.status === 403) throw Object.assign(new Error(text.expired), { stop: true, signIn: true });
-  const data = await reply.json().catch(() => ({}));
-  if (!reply.ok) {
-    if (data.error) console.warn(data.error); // technical reason, in English
-    throw Object.assign(new Error(text.failed), { existing: data.existing });
-  }
-  return data;
-}
-
-async function send(to, bytes) {
-  const reply = await fetch(to.url, { method: to.method, headers: to.headers, body: bytes });
-  if (!reply.ok) throw new Error(text.failed);
-}
 
 const hex = (buffer) => Array.from(new Uint8Array(buffer), (b) => b.toString(16).padStart(2, '0')).join('');
 const words = (value) => value.split(',').map((s) => s.trim()).filter(Boolean);
@@ -238,18 +147,11 @@ async function publish(item, chosen, withTags) {
 
   setStep(item, 'sizes');
   const files = [];
-  const widths = [...config.widths].sort((a, b) => b - a);
-  let current = image, copy = null;
-  for (const wanted of widths) {
-    const w = Math.min(wanted, width), h = Math.floor((height * w + Math.floor(width / 2)) / width);
-    current = reduce(current, w, h);
-    if (withTags && wanted === 1200) copy = await copyForAI(current).catch(() => null);
-    const marked = document.createElement('canvas'); // the next size starts from an unmarked image
-    marked.width = w; marked.height = h;
-    marked.getContext('2d').drawImage(current, 0, 0);
-    stamp(marked, config.watermark);
-    files.push([plan.web[wanted], await encode(marked, WEB_QUALITY)]);
-  }
+  let copy = null;
+  await webSizes(image, config, async (wanted, canvas, bytes) => {
+    if (withTags && wanted === 1200) copy = await copyForAI(canvas).catch(() => null);
+    files.push([plan.web[wanted], bytes]);
+  });
   if (forSale) {
     setStep(item, 'print');
     files.push([plan.print, isPlainJPEG(source, meta.orientation) ? stripJPEG(source, true) : await encode(reduce(image, width, height), PRINT_QUALITY)]);
@@ -257,7 +159,7 @@ async function publish(item, chosen, withTags) {
   image.close();
 
   setStep(item, 'send');
-  await Promise.all(files.map(([to, bytes]) => send(to, bytes)));
+  await Promise.all(files.map(([to, bytes]) => send(to, bytes, text.failed)));
   const { photo } = await call('publish', { source_hash: digest, source_digest: digest, title: item.title.value.trim() || item.file.name,
     taken_at: meta.takenAt, technical: meta.technical, width, height, web_key_prefix: plan.web_key_prefix, print_key: plan.print_key, ...chosen });
   setStep(item, '');
@@ -285,7 +187,7 @@ form.addEventListener('submit', async (event) => {
   refresh();
   const chosen = settings(), withTags = !!form.elements.suggest?.checked;
   silent = 0;
-  await document.fonts.load(`500 40px ${getComputedStyle(document.body).fontFamily}`, config.watermark.text).catch(() => {});
+  await loadFont(config.watermark.text);
   // One photo at a time: a decoded image takes up to several hundred megabytes of memory.
   for (const item of items.filter((i) => i.state === 'ready' || i.state === 'failed')) {
     try {
@@ -298,7 +200,7 @@ form.addEventListener('submit', async (event) => {
         setStatus(item, 'existing', text.existing);
         link(item, error.existing, text.edit);
       } else {
-        setStatus(item, 'failed', error instanceof TypeError ? text.network : error.message);
+        setStatus(item, 'failed', error instanceof TypeError ? text.network : error instanceof TooLarge ? text.tooLarge : error.message);
       }
       if (error.signIn) show(item, root.dataset.login, text.signIn);
       if (error.stop) break;

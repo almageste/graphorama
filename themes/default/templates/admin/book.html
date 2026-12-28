@@ -1,0 +1,59 @@
+{{define "content"}}
+<p class="admin-crumbs"><a class="admin-link" href="{{base}}/admin/books">{{t "Books"}}</a> / {{.Body.Name}}</p>
+<h1 class="admin-title">{{.Body.Name}}</h1>
+<noscript><p class="admin-error">{{t "This page needs JavaScript to send the pictures and the PDF."}}</p></noscript>
+<div id="book" data-config="{{.Body.Config}}" data-action="{{base}}/admin/books/{{.Body.ID}}" data-max-bytes="{{.Body.MaxBytes}}"
+ data-picture="{{t "Picture %1 of %2…"}}" data-sending="{{t "Sending the PDF: %1%"}}" data-checking="{{t "Checking the PDF…"}}"
+ data-unreadable="{{t "This file is not an image this browser can read. Export it as JPEG."}}" data-too-large="{{t "This photo is too large for this browser. Try from a computer, or export it smaller."}}"
+ data-file-too-large="{{t "This PDF is too large."}}" data-failed="{{t "The upload failed. Try again."}}" data-network="{{t "The connection was lost. Try again."}}"
+ data-expired="{{t "Your session has expired. Sign in again in another tab, then try again here."}}">
+<section class="admin-card">
+<h2 class="admin-subtitle">{{t "Pictures"}}</h2>
+<p class="admin-help">{{t "The cover first, then a few pages. They are reduced and watermarked like your photos."}}</p>
+<div id="book-pictures">
+{{if .Body.Pictures}}<ul class="admin-book__pictures">{{range .Body.Pictures}}
+<li><img src="{{.URL}}" alt="" loading="lazy">
+<form class="admin-book__actions" method="post" action="{{base}}/admin/books/{{$.Body.ID}}/cover">
+<input type="hidden" name="csrf" value="{{$.CSRF}}"><input type="hidden" name="picture" value="{{.Key}}">
+{{if .Cover}}<span class="chip chip--ink">{{t "Cover"}}</span>{{else}}<button class="admin-link" type="submit">{{t "Use as cover"}}</button>{{end}}
+<button class="admin-link" type="submit" formaction="{{base}}/admin/books/{{$.Body.ID}}/remove-picture">{{t "Remove"}}</button>
+</form></li>{{end}}
+</ul>{{end}}
+{{if .Body.CanAddPicture}}<label class="btn btn--small btn--secondary admin-book__pick" for="book-add-pictures">{{t "Add pictures"}}<input id="book-add-pictures" class="visually-hidden" type="file" multiple accept="image/*"></label>{{else}}<p class="admin-help">{{t "A book has %d pictures at most." .Body.MaxPictures}}</p>{{end}}
+</div>
+<p id="pictures-status" class="admin-book__status" role="status"></p>
+</section>
+<section class="admin-card">
+<h2 class="admin-subtitle">{{t "PDF for the printer"}}</h2>
+<p class="admin-help">{{t "The file stays private: visitors never see it. Export it as PDF/X-4, without a password."}}</p>
+<div id="book-file">
+{{with .Body.File}}<p class="admin-book__file"><a class="admin-link" href="{{base}}/admin/books/{{$.Body.ID}}/file">{{or .Name "book.pdf"}}</a> <span class="admin-muted">{{tn "%d page|%d pages" .Pages}} · {{.Size}}</span></p>{{end}}
+<form class="admin-book__actions" method="post" action="{{base}}/admin/books/{{.Body.ID}}/remove-file">
+<input type="hidden" name="csrf" value="{{.CSRF}}">
+<label class="btn btn--small btn--secondary admin-book__pick" for="book-add-file">{{if .Body.File}}{{t "Replace the PDF"}}{{else}}{{t "Choose the PDF"}}{{end}}<input id="book-add-file" class="visually-hidden" type="file" accept="application/pdf,.pdf"></label>
+{{if .Body.File}}<button class="admin-link" type="submit">{{t "Remove"}}</button>{{end}}
+</form>
+</div>
+<p id="file-status" class="admin-book__status" role="status"></p>
+</section>
+</div>
+<section class="admin-card">
+<h2 class="admin-subtitle">{{t "Details"}}</h2>
+<form id="book-form" class="admin-form admin-form--wide" method="post" action="{{base}}/admin/books/{{.Body.ID}}">
+<input type="hidden" name="csrf" value="{{.CSRF}}">
+{{template "book-fields" .Body.Form}}
+<label class="admin-check"><input type="checkbox" name="published" value="1"{{if .Body.Form.Published}} checked{{end}}> {{t "Show the book on the site"}}</label>
+<label class="admin-check"><input type="checkbox" name="for_sale" value="1"{{if .Body.Form.ForSale}} checked{{end}}> {{t "For sale"}}</label>
+<div class="admin-actions"><button class="btn" type="submit">{{t "Save"}}</button></div>
+</form>
+</section>
+<details class="admin-card admin-card--danger">
+<summary class="admin-subtitle">{{t "Delete"}}</summary>
+<p class="admin-help">{{t "The book disappears from the site, along with its pictures and its PDF. This cannot be undone. A book that has been ordered cannot be deleted."}}</p>
+<form method="post" action="{{base}}/admin/books/{{.Body.ID}}/delete">
+<input type="hidden" name="csrf" value="{{.CSRF}}">
+<button class="btn btn--small btn--danger" type="submit">{{t "Delete permanently"}}</button>
+</form>
+</details>
+<script type="module" src="{{static}}/admin-book.js"></script>
+{{end}}

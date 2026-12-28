@@ -12,6 +12,7 @@ import (
 	"fmt"
 	"html"
 	"html/template"
+	"io"
 	"io/fs"
 	"log/slog"
 	"mime"
@@ -35,6 +36,7 @@ type FileReader interface {
 // SignedFileReader reads a private file after checking a signed URL.
 type SignedFileReader interface {
 	FileReader
+	app.RangeReader
 	Verify(key, expires, signature string) bool
 }
 
@@ -300,10 +302,13 @@ func (s *server) withPortfolio(next func(http.ResponseWriter, *http.Request, dom
 // its language (F-55).
 type portfolioKey struct{}
 
-// Local storage only contains JPEGs (web sizes, print files). Serving only those, always as
-// image/jpeg, guarantees that no file dropped in these folders is interpreted as a page or script
+// Local storage only contains JPEGs (web sizes, print files) and the PDFs of the books, in the
+// private folder. Serving only those, with their fixed type, guarantees that no file dropped in these folders is interpreted as a page or script
 // of the gallery's origin (S-05).
-const servedFileExt = ".jpg"
+const (
+	servedFileExt = ".jpg"
+	bookFileExt   = ".pdf"
+)
 
 func (s *server) media(w http.ResponseWriter, r *http.Request) {
 	key := r.PathValue("key")
@@ -322,7 +327,7 @@ func (s *server) media(w http.ResponseWriter, r *http.Request) {
 
 func (s *server) files(w http.ResponseWriter, r *http.Request) {
 	key := r.PathValue("key")
-	if !strings.HasSuffix(key, servedFileExt) {
+	if !strings.HasSuffix(key, servedFileExt) && !strings.HasSuffix(key, bookFileExt) {
 		s.fileError(w, r, app.ErrFileNotFound)
 		return
 	}
@@ -332,14 +337,33 @@ func (s *server) files(w http.ResponseWriter, r *http.Request) {
 		http.Error(w, s.visitorTr(r).T("Invalid or expired link."), http.StatusForbidden)
 		return
 	}
+	// Print file: downloaded (attachment), not shown in a tab.
+	w.Header().Set("Content-Disposition", `attachment; filename="`+path.Base(key)+`"`)
+	if strings.HasSuffix(key, bookFileExt) {
+		s.bookFile(w, r, key)
+		return
+	}
 	body, err := s.opts.PrivateFiles.Get(r.Context(), key)
 	if err != nil {
+		w.Header().Del("Content-Disposition")
 		s.fileError(w, r, err)
 		return
 	}
-	// Print file: downloaded (attachment), not shown in a tab.
-	w.Header().Set("Content-Disposition", `attachment; filename="`+path.Base(key)+`"`)
 	serveJPEG(w, body, "private, no-store")
+}
+
+// bookFile sends the PDF of a book piece by piece: it can weigh a gigabyte.
+func (s *server) bookFile(w http.ResponseWriter, r *http.Request, key string) {
+	f, err := app.OpenStoredFile(r.Context(), s.opts.PrivateFiles, key, 0)
+	if err != nil {
+		w.Header().Del("Content-Disposition")
+		s.fileError(w, r, err)
+		return
+	}
+	_ = http.NewResponseController(w).SetWriteDeadline(time.Now().Add(bookUpload.time))
+	w.Header().Set("Content-Type", bookUpload.contentType)
+	w.Header().Set("Cache-Control", "private, no-store")
+	http.ServeContent(w, r, "", time.Time{}, io.NewSectionReader(f, 0, f.Size))
 }
 
 func serveJPEG(w http.ResponseWriter, body []byte, cacheControl string) {

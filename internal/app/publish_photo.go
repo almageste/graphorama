@@ -327,18 +327,27 @@ func (uc PublishPhoto) slugFor(ctx context.Context, pid domain.PortfolioID, p do
 			wanted = "photo"
 		}
 	}
+	return freeSlug(wanted, func(slug string) (bool, error) {
+		other, err := uc.Photos.FindBySlug(ctx, pid, slug)
+		if errors.Is(err, ErrPhotoNotFound) {
+			return true, nil
+		}
+		return other.ID == p.ID, err
+	})
+}
+
+// freeSlug adds a suffix (-2, -3…) to a slug until it is free.
+func freeSlug(wanted string, free func(slug string) (bool, error)) (string, error) {
 	for i := 1; i <= 100; i++ {
 		candidate := wanted
 		if i > 1 {
 			suffix := "-" + strconv.Itoa(i)
 			candidate = strings.TrimRight(wanted[:min(len(wanted), 80-len(suffix))], "-") + suffix
 		}
-		other, err := uc.Photos.FindBySlug(ctx, pid, candidate)
-		if errors.Is(err, ErrPhotoNotFound) || (err == nil && other.ID == p.ID) {
-			return candidate, nil
-		}
-		if err != nil {
+		if ok, err := free(candidate); err != nil {
 			return "", err
+		} else if ok {
+			return candidate, nil
 		}
 	}
 	return "", fmt.Errorf("%s: %w", wanted, ErrDuplicateSlug)

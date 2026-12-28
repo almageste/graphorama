@@ -53,9 +53,30 @@ type PublicFileStore interface {
 // PrivateFileStore keeps the print files; they are only read through a signed URL.
 type PrivateFileStore interface {
 	FileStore
+	RangeReader
 	// SignedGetURL refuses a duration above MaxSignedURLTTL (S-01).
 	SignedGetURL(ctx context.Context, key string, ttl time.Duration) (string, error)
 }
+
+// RangeReader reads a large file piece by piece: the PDF of a book can weigh a gigabyte (F-44).
+type RangeReader interface {
+	// Size returns the size of a file in bytes (ErrFileNotFound if it does not exist).
+	Size(ctx context.Context, key string) (int64, error)
+	// ReadRange returns at most n bytes from an offset, fewer at the end of the file, none after it.
+	ReadRange(ctx context.Context, key string, offset int64, n int) ([]byte, error)
+}
+
+// BookInspector reads the PDF of a book (F-44) without rendering it.
+type BookInspector interface {
+	// CountPages returns ErrProtectedBookFile for a PDF closed by a password, ErrUnreadableBookFile
+	// for anything that is not a PDF it can read.
+	CountPages(r io.ReaderAt, size int64) (int, error)
+}
+
+var (
+	ErrUnreadableBookFile = errors.New("unreadable book file")
+	ErrProtectedBookFile  = errors.New("password-protected book file")
+)
 
 // SignedUpload is a URL for sending a file directly (PUT), with the headers the client must send as
 // they are: the file does not go through the server (SPEC §9).

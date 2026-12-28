@@ -66,3 +66,16 @@
 <input id="size" name="size" type="number" min="1" max="{{.Max}}" step="1" required value="{{.Size}}">
 <label class="admin-check"><input type="checkbox" name="signed" value="1"{{if .Signed}} checked{{end}}> {{t "Announce the prints as signed by hand"}}</label>
 {{end}}
+
+{{define "book-fields"}}
+<label for="title">{{t "Title"}}</label>
+<input id="title" name="title" required maxlength="200" value="{{.Title}}" autocomplete="off">
+<label for="description">{{t "Text"}} <span class="admin-muted">{{t "(optional, Markdown)"}}</span></label>
+<textarea id="description" name="description" rows="6">{{.Description}}</textarea>
+<div class="admin-row">
+<div><label for="label">{{t "Format"}} <span class="admin-muted">{{t "(as shown on the site)"}}</span></label>
+<input id="label" name="label" required maxlength="120" value="{{.Label}}" placeholder="{{t "Hardcover, 21 × 28 cm, 60 pages"}}"></div>
+<div><label for="price">{{t "Selling price"}} <span class="admin-muted">{{t "(€, tax included)"}}</span></label>
+<input id="price" name="price" required inputmode="decimal" value="{{.Price}}" placeholder="45"></div>
+</div>
+{{end}}

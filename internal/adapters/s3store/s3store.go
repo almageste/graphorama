@@ -112,24 +112,45 @@ func (s store) Get(ctx context.Context, key string) ([]byte, error) {
 
 // GetFirstBytes reads the start of an object with a partial request (Range header).
 func (s store) GetFirstBytes(ctx context.Context, key string, n int) ([]byte, error) {
+	return s.ReadRange(ctx, key, 0, n)
+}
+
+// ReadRange reads a piece of an object with a partial request (Range header).
+func (s store) ReadRange(ctx context.Context, key string, offset int64, n int) ([]byte, error) {
 	if err := app.CheckFileKey(key); err != nil {
 		return nil, err
 	}
 	if n <= 0 {
 		return []byte{}, nil
 	}
+	offset = max(offset, 0)
 	out, err := s.client.GetObject(ctx, &s3.GetObjectInput{Bucket: aws.String(s.bucket), Key: aws.String(key),
-		Range: aws.String(fmt.Sprintf("bytes=0-%d", n-1))})
+		Range: aws.String(fmt.Sprintf("bytes=%d-%d", offset, offset+int64(n)-1))})
 	switch {
 	case isNotFound(err):
 		return nil, fmt.Errorf("%s: %w", key, app.ErrFileNotFound)
-	case isInvalidRange(err): // empty object: no byte to read
+	case isInvalidRange(err): // empty object or offset past the end: no byte to read
 		return []byte{}, nil
 	case err != nil:
 		return nil, err
 	}
 	defer out.Body.Close()
 	return io.ReadAll(io.LimitReader(out.Body, int64(n)))
+}
+
+// Size returns the size of an object in bytes.
+func (s store) Size(ctx context.Context, key string) (int64, error) {
+	if err := app.CheckFileKey(key); err != nil {
+		return 0, err
+	}
+	out, err := s.client.HeadObject(ctx, &s3.HeadObjectInput{Bucket: aws.String(s.bucket), Key: aws.String(key)})
+	if isNotFound(err) {
+		return 0, fmt.Errorf("%s: %w", key, app.ErrFileNotFound)
+	}
+	if err != nil {
+		return 0, err
+	}
+	return aws.ToInt64(out.ContentLength), nil
 }
 
 func (s store) Exists(ctx context.Context, key string) (bool, error) {

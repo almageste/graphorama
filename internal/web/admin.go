@@ -43,6 +43,8 @@ type Admin struct {
 	Editions *app.Editions
 	// Artists: authors of the photos (F-76); nil: section missing.
 	Artists *app.Artists
+	// Books: photo books (F-44); nil: section missing.
+	Books *app.Books
 	// Orders: order tracking (F-35); nil: missing.
 	Orders *app.ManageOrders
 	// Settings: portfolio settings (F-34); nil: section missing.
@@ -84,7 +86,10 @@ func adminPages(tr *translator) map[string]any {
 		"edition":       AdminEditionView{Copies: []CopyRow{{Held: true, CertificateURL: "x", CanRelease: true, OrderURL: "x"}, {Held: true, Signed: "x"}, {Test: true, StatusAt: "x"}}},
 		"artists":       AdminArtistsView{Artists: []AdminArtistRow{{Default: true, HasAddress: true}, {}}},
 		"artist":        ArtistFormView{},
-		"orders":        AdminOrdersView{Orders: []AdminOrderRow{{Thumb: "x"}}, Filters: []StatusFilter{{}}},
+		"books":         AdminBooksView{Books: []AdminBookRow{{Thumb: "x", Published: true, ForSale: true}, {}}},
+		"book": AdminBookView{Config: "{}", CanAddPicture: true, Pictures: []AdminBookPicture{{Cover: true}, {}},
+			File: &AdminBookFile{Pages: 2}},
+		"orders": AdminOrdersView{Orders: []AdminOrderRow{{Thumb: "x"}}, Filters: []StatusFilter{{}}},
 		"order": AdminOrderView{Shipping: []string{"x"}, Steps: []OrderStep{{Done: true}, {}}, Actions: []OrderAction{{}, {Danger: true}},
 			PrintByHand: true, PrintNoAuthor: true, Prints: []OrderPrint{{Problem: "x", Artist: "x", CanSend: true, CanConfirm: true, Address: &AddressForm{}, Shipments: []ShipmentView{{URL: "x"}, {}}}},
 			Items: []AdminOrderItem{{Thumb: "x", PhotoID: "p", HasPrintFile: true}, {Edition: "x"}, {Refund: true}}},
@@ -147,6 +152,7 @@ func (s *server) menu(tr *translator, nav string, pending, toProcess int) []Menu
 		items[n-1].Badge = pending
 	}
 	add("products", tr.T("Products"), "/admin/products", s.opts.Admin.Catalog != nil)
+	add("books", tr.T("Books"), "/admin/books", s.canManageBooks())
 	add("artists", tr.T("Artists"), "/admin/artists", s.opts.Admin.Artists != nil)
 	add("orders", tr.T("Orders"), "/admin/orders", s.opts.Admin.Orders != nil)
 	if n := len(items); n > 0 && items[n-1].Key == "orders" {
@@ -229,6 +235,7 @@ func (s *server) registerAdmin(mux *http.ServeMux) {
 	s.registerAdminTaxonomy(admin)
 	s.registerAdminSuggestions(admin)
 	s.registerAdminCatalog(admin)
+	s.registerAdminBooks(admin)
 	s.registerAdminArtists(admin)
 	s.registerAdminEditions(admin)
 	s.registerAdminOrders(admin)

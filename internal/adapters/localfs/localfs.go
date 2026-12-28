@@ -4,6 +4,7 @@
 package localfs
 
 import (
+	"bytes"
 	"context"
 	"crypto/hmac"
 	"crypto/sha256"
@@ -37,7 +38,13 @@ func openStore(dir string) (store, error) {
 	return store{root: root}, nil
 }
 
-func (s store) Put(_ context.Context, key string, body []byte, _ app.PutOptions) error {
+func (s store) Put(ctx context.Context, key string, body []byte, _ app.PutOptions) error {
+	return s.Receive(ctx, key, bytes.NewReader(body))
+}
+
+// Receive writes a file as it arrives, without holding it in memory. The write is atomic: a reader
+// never sees a half-written file, and an interrupted upload leaves nothing.
+func (s store) Receive(_ context.Context, key string, body io.Reader) error {
 	if err := app.CheckFileKey(key); err != nil {
 		return err
 	}
@@ -46,12 +53,22 @@ func (s store) Put(_ context.Context, key string, body []byte, _ app.PutOptions)
 			return err
 		}
 	}
-	// Atomic write: a reader never sees a half-written file.
 	tmp := fmt.Sprintf("%s.%d.tmp", key, time.Now().UnixNano())
-	if err := s.root.WriteFile(tmp, body, 0o640); err != nil {
+	dst, err := s.root.OpenFile(tmp, os.O_WRONLY|os.O_CREATE|os.O_EXCL, 0o640)
+	if err != nil {
 		return err
 	}
-	return s.root.Rename(tmp, key)
+	_, err = io.Copy(dst, body)
+	if cerr := dst.Close(); err == nil {
+		err = cerr
+	}
+	if err == nil {
+		err = s.root.Rename(tmp, key)
+	}
+	if err != nil {
+		_ = s.root.Remove(tmp)
+	}
+	return err
 }
 
 func (s store) Get(_ context.Context, key string) ([]byte, error) {
@@ -80,6 +97,37 @@ func (s store) GetFirstBytes(_ context.Context, key string, n int) ([]byte, erro
 	return io.ReadAll(io.LimitReader(f, int64(max(n, 0))))
 }
 
+// Size returns the size of a file in bytes.
+func (s store) Size(_ context.Context, key string) (int64, error) {
+	if err := app.CheckFileKey(key); err != nil {
+		return 0, err
+	}
+	info, err := s.root.Stat(key)
+	if errors.Is(err, fs.ErrNotExist) {
+		return 0, fmt.Errorf("%s: %w", key, app.ErrFileNotFound)
+	}
+	if err != nil {
+		return 0, err
+	}
+	return info.Size(), nil
+}
+
+// ReadRange reads a piece of a file.
+func (s store) ReadRange(_ context.Context, key string, offset int64, n int) ([]byte, error) {
+	if err := app.CheckFileKey(key); err != nil {
+		return nil, err
+	}
+	f, err := s.root.Open(key)
+	if errors.Is(err, fs.ErrNotExist) {
+		return nil, fmt.Errorf("%s: %w", key, app.ErrFileNotFound)
+	}
+	if err != nil {
+		return nil, err
+	}
+	defer f.Close()
+	return io.ReadAll(io.NewSectionReader(f, max(offset, 0), int64(max(n, 0))))
+}
+
 func (s store) Exists(_ context.Context, key string) (bool, error) {
 	if err := app.CheckFileKey(key); err != nil {
 		return false, err
@@ -94,7 +142,7 @@ func (s store) Exists(_ context.Context, key string) (bool, error) {
 	return info.Mode().IsRegular(), nil
 }
 
-func (s store) Copy(_ context.Context, from, to string) error {
+func (s store) Copy(ctx context.Context, from, to string) error {
 	for _, key := range []string{from, to} {
 		if err := app.CheckFileKey(key); err != nil {
 			return err
@@ -108,27 +156,7 @@ func (s store) Copy(_ context.Context, from, to string) error {
 		return err
 	}
 	defer src.Close()
-	if dir := filepath.Dir(to); dir != "." {
-		if err := s.root.MkdirAll(dir, 0o750); err != nil {
-			return err
-		}
-	}
-	tmp := fmt.Sprintf("%s.%d.tmp", to, time.Now().UnixNano())
-	dst, err := s.root.OpenFile(tmp, os.O_WRONLY|os.O_CREATE|os.O_EXCL, 0o640)
-	if err != nil {
-		return err
-	}
-	_, err = io.Copy(dst, src)
-	if cerr := dst.Close(); err == nil {
-		err = cerr
-	}
-	if err == nil {
-		err = s.root.Rename(tmp, to)
-	}
-	if err != nil {
-		_ = s.root.Remove(tmp)
-	}
-	return err
+	return s.Receive(ctx, to, src)
 }
 
 func (s store) Delete(_ context.Context, key string) error {

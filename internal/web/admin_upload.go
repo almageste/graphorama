@@ -44,18 +44,19 @@ func (s *server) registerAdminUpload(admin *http.ServeMux) {
 	}
 }
 
-func (s *server) adminUpload(w http.ResponseWriter, r *http.Request, a adminRequest) {
-	wm, err := a.Portfolio.Settings.Watermark.Resolve(a.Portfolio.Name)
+// imageConfig tells the scripts how to prepare an image: sizes to produce and watermark to apply.
+func imageConfig(p domain.Portfolio) string {
+	wm, err := p.Settings.Watermark.Resolve(p.Name)
 	if err != nil {
-		wm, _ = domain.Watermark{}.Resolve(a.Portfolio.Name)
+		wm, _ = domain.Watermark{}.Resolve(p.Name)
 	}
-	config, err := json.Marshal(map[string]any{"widths": domain.WebWidths,
+	config, _ := json.Marshal(map[string]any{"widths": domain.WebWidths,
 		"watermark": map[string]any{"text": wm.Text, "position": wm.Position, "opacity": wm.Opacity}})
-	if err != nil {
-		s.serverError(w, r, err)
-		return
-	}
-	v := AdminUploadView{Config: string(config), SuggestTags: s.opts.API.SuggestTags != nil}
+	return string(config)
+}
+
+func (s *server) adminUpload(w http.ResponseWriter, r *http.Request, a adminRequest) {
+	v := AdminUploadView{Config: imageConfig(a.Portfolio), SuggestTags: s.opts.API.SuggestTags != nil}
 	all, err := s.opts.Admin.Photos.Series.Execute(r.Context(), a.Portfolio.ID)
 	if err != nil {
 		s.serverError(w, r, err)
