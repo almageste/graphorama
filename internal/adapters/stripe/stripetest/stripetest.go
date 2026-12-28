@@ -212,6 +212,16 @@ func (s *Server) createSession(w http.ResponseWriter, r *http.Request) {
 		return
 	}
 	f := r.PostForm
+	// The parameter that restricts the payment methods changed its name with version 2026-09-30;
+	// without a version, a recent account applies the latest one.
+	refused := "payment_method_types[0]"
+	if v := r.Header.Get("Stripe-Version"); v != "" && v < "2026-09-30" {
+		refused = "allowed_payment_method_types[0]"
+	}
+	if f.Has(refused) {
+		stripeError(w, http.StatusBadRequest, "The "+strings.TrimSuffix(refused, "[0]")+" parameter is not supported by this version of the API.")
+		return
+	}
 	total, lines := 0, 0
 	for ; f.Has(fmt.Sprintf("line_items[%d][quantity]", lines)); lines++ {
 		qty, err1 := strconv.Atoi(f.Get(fmt.Sprintf("line_items[%d][quantity]", lines)))
