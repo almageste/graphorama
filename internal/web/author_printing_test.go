@@ -77,10 +77,17 @@ func TestAuthorPrinting(t *testing.T) {
 	if len(lab.Requests()) != 0 {
 		t.Fatal("sent without an address")
 	}
-	if err := f.gallery.Artists.Save(ctx, domain.Artist{ID: "ar-lou", PortfolioID: f.alpha.ID, Name: "Lou Martin", Default: true,
-		Address: domain.Address{Name: "Lou Martin", Line1: "2 quai Vert", City: "Brest", Country: "FR"}}); err != nil {
-		t.Fatal(err)
+	lives := func(line string) {
+		t.Helper()
+		if err := f.gallery.Artists.Save(ctx, domain.Artist{ID: "ar-lou", PortfolioID: f.alpha.ID, Name: "Lou Martin", Default: true,
+			Address: domain.Address{Name: "Lou Martin", Line1: line, City: "Brest", Country: "FR"}}); err != nil {
+			t.Fatal(err)
+		}
 	}
+	lives(strings.Repeat("long ", 40))
+	act(url.Values{"do": {"send"}})
+	shows(order, "Gelato ne peut pas", "Corriger l&#39;adresse : Lou Martin", `href="/admin/artists/ar-lou"`)
+	lives("2 quai Vert")
 	act(url.Values{"do": {"send"}})
 	shows(order, "Brouillon à confirmer", `name="artist" value="ar-lou"`)
 	act(url.Values{"do": {"confirm"}, "artist": {"ar-lou"}})

@@ -91,7 +91,7 @@ func (s *server) adminCopyRecord(w http.ResponseWriter, r *http.Request, a admin
 	s.redirect(w, r, "/admin/editions/"+r.PathValue("id")+"?ok=register", http.StatusSeeOther)
 }
 
-// errSignatureDate: missing or future date.
+// errSignatureDate: missing or future date, or a year typed by mistake.
 var errSignatureDate = errors.New("invalid signature date")
 
 func (s *server) adminCopyChange(w http.ResponseWriter, r *http.Request, a adminRequest) {
@@ -101,7 +101,7 @@ func (s *server) adminCopyChange(w http.ResponseWriter, r *http.Request, a admin
 	switch r.PostFormValue("do") {
 	case "sign":
 		at, perr := time.ParseInLocation(time.DateOnly, r.PostFormValue("date"), adminZone)
-		if perr != nil || at.After(uc.Clock.Now()) {
+		if perr != nil || at.Year() < 1900 || at.After(uc.Clock.Now()) {
 			err = errSignatureDate
 			break
 		}

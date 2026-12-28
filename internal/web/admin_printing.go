@@ -153,8 +153,10 @@ type OrderPrint struct {
 	State, Chip, Ref, Problem string
 	// ArtistID and Artist name the author who receives a limited print to sign (F-74); empty: the buyer.
 	// NoAddress: they have no delivery address yet.
-	ArtistID, Artist    string
-	NoAddress           bool
+	ArtistID, Artist string
+	NoAddress        bool
+	// BadAddress: the lab refused their delivery address.
+	BadAddress          bool
 	CanSend, CanConfirm bool
 	// CanRefresh: its state can be read at the provider.
 	CanRefresh bool
@@ -251,6 +253,7 @@ func orderPrint(tr *translator, o domain.Order, connected bool, v app.PrintPart)
 	out := OrderPrint{State: tr.T(printStates[rec.State][0]), Chip: printStates[rec.State][1], Ref: rec.Ref, Problem: printProblemText(tr, rec.Problem)}
 	if v.Artist != nil {
 		out.ArtistID, out.Artist, out.NoAddress = string(v.Artist.ID), v.Artist.Name, v.Artist.Address.Line1 == ""
+		out.BadAddress = rec.Problem.Kind() == "address"
 	}
 	switch {
 	case out.Problem != "":

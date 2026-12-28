@@ -158,6 +158,17 @@ func changeEdition(ctx context.Context, tx pgx.Tx, pid domain.PortfolioID, id do
 	return out, nil
 }
 
+func (r EditionRepository) Numbered(ctx context.Context, pid domain.PortfolioID, product domain.ProductID) (bool, error) {
+	if !isUUID(string(product)) {
+		return false, nil
+	}
+	var numbered bool
+	err := r.Pool.QueryRow(ctx, `SELECT EXISTS (SELECT 1 FROM editions e
+		JOIN edition_copies c ON c.portfolio_id = e.portfolio_id AND c.edition_id = e.id
+		WHERE e.portfolio_id = $1 AND e.product_id = $2 AND NOT c.test)`, pid, product).Scan(&numbered)
+	return numbered, err
+}
+
 func (r EditionRepository) Delete(ctx context.Context, pid domain.PortfolioID, id domain.EditionID) error {
 	if !isUUID(string(id)) {
 		return app.ErrEditionNotFound
