@@ -210,7 +210,7 @@ func (s *server) adminProductForm(w http.ResponseWriter, r *http.Request, a admi
 	}
 	var msg string
 	if r.URL.Query().Get("error") == "orders" {
-		msg = a.T("This product is part of orders: it stays in the catalog for the record. Untick “For sale” to remove it from the photos.")
+		msg = a.T("This product is part of orders, or has numbered prints: it stays in the catalog for the record. Untick “For sale” to remove it from the photos.")
 	}
 	if r.URL.Query().Get("error") == "payment" {
 		msg = a.T("A visitor opened the payment of this product less than 40 minutes ago: untick “For sale” now and delete it later.")

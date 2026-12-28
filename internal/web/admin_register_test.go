@@ -86,7 +86,7 @@ func TestAdminRegister(t *testing.T) {
 	if loc := post(line, url.Values{"do": {"release"}}); !strings.HasSuffix(loc, "edition=ordered") {
 		t.Errorf("release of an ordered print: %s", loc)
 	}
-	for _, date := range []string{"", "2026-13-01", "2027-01-01"} {
+	for _, date := range []string{"", "2026-13-01", "0001-01-01", "2027-01-01"} {
 		if loc := post(line, url.Values{"do": {"sign"}, "date": {date}}); !strings.HasSuffix(loc, "edition=date") {
 			t.Errorf("signature on %q: %s", date, loc)
 		}

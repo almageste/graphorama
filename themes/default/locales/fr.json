@@ -542,11 +542,11 @@
   "This photo does not exist or has been deleted.": "Cette photo n'existe pas ou a été supprimée.",
   "This photo has no print file: publish it again with products from the command line, or delete it and upload it again with products, to put it on sale.": "Cette photo n'a pas de fichier d'impression : republiez-la avec des produits depuis la ligne de commande, ou supprimez-la et envoyez-la de nouveau avec des produits, pour la mettre en vente.",
   "This photo is not in the series.": "Cette photo n'est pas dans la série.",
-  "This photo is part of orders: hide it instead of deleting it.": "Cette photo est liée à des commandes : masquez-la plutôt que de la supprimer.",
+  "This photo is part of orders, or has numbered prints: hide it instead of deleting it.": "Cette photo est liée à des commandes, ou a des tirages numérotés : masquez-la plutôt que de la supprimer.",
   "This photo no longer has a print file.": "Cette photo n'a plus de fichier d'impression.",
   "This photo was changed elsewhere (command line or another tab) after you opened this page. Saving would replace the values below: check them, then confirm.": "Cette photo a été modifiée ailleurs (envoi du CLI ou autre onglet) depuis l'ouverture de la fiche. Enregistrer remplacerait les valeurs ci-dessous : vérifiez, puis confirmez.",
   "This product does not exist or has been deleted.": "Ce produit n'existe pas ou a été supprimé.",
-  "This product is part of orders: it stays in the catalog for the record. Untick “For sale” to remove it from the photos.": "Ce produit figure dans des commandes : il reste au catalogue pour l'historique. Décochez « En vente » pour le retirer des photos.",
+  "This product is part of orders, or has numbered prints: it stays in the catalog for the record. Untick “For sale” to remove it from the photos.": "Ce produit figure dans des commandes, ou a des tirages numérotés : il reste au catalogue pour l'historique. Décochez « En vente » pour le retirer des photos.",
   "This series does not exist or has been deleted.": "Cette série n'existe pas ou a été supprimée.",
   "This server can no longer read the key: orders are not sent. Enter the key again.": "Ce serveur ne peut plus lire la clé : les commandes ne partent pas. Saisissez la clé à nouveau.",
   "This server can no longer read the key: orders are suspended. Enter the key again.": "Ce serveur ne peut plus lire la clé : les commandes sont suspendues. Saisissez la clé à nouveau.",
@@ -937,5 +937,5 @@
   "This print changed in the meantime: here is its current state.": "Ce tirage a changé entre-temps : voici son état actuel.",
   "This print is not in the register.": "Ce tirage n'est pas dans le registre.",
   "This print belongs to a buyer: cancel the order first.": "Ce tirage appartient à un acheteur : annulez d'abord la commande.",
-  "Enter the date of the signature, today at the latest.": "Indiquez la date de la signature, aujourd'hui au plus tard."
+  "Enter the date of the signature, from 1900 to today.": "Indiquez la date de la signature, de 1900 à aujourd'hui."
 }

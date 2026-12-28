@@ -105,7 +105,7 @@ var editionErrors = map[string]struct {
 	"copy":      {domain.ErrCopyState, msg("This print changed in the meantime: here is its current state.")},
 	"missing":   {domain.ErrCopyNotFound, msg("This print is not in the register.")},
 	"ordered":   {app.ErrCopyOrdered, msg("This print belongs to a buyer: cancel the order first.")},
-	"date":      {errSignatureDate, msg("Enter the date of the signature, today at the latest.")},
+	"date":      {errSignatureDate, msg("Enter the date of the signature, from 1900 to today.")},
 	"product":   {app.ErrProductNotOffered, msg("This photo does not offer this size: tick the product on its page and save first.")},
 	"used":      {app.ErrEditionInUse, msg("The register of this edition is not empty: close the edition instead.")},
 	"confirm":   {errors.New("not confirmed"), msg("Tick the box to confirm the end of the sale.")},
