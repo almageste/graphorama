@@ -22,6 +22,10 @@ page and no installer (`src/soon.mjs`).
 - **Draw a diagram**: an SVG image in `docs/images/` and its translation in `docs/fr/images/`, at most 360
   units wide to stay readable on a phone. The site puts it inside the page, without its `<style>`, so that
   `currentColor` follows the theme.
+- **Show a video**: a picture that links to an `.mp4` file of `docs/images/`,
+  `[![What it shows](images/tour.webp)](images/tour.mp4)`. The site shows a player, GitHub the picture and the
+  link. The video tour has one file per language, without sound, about 6 MB: every version stays in the
+  history of the repository, so replace it only when a feature it shows has changed.
 - **Menu**: `src/sections.mjs`. Its three parts are the tabs of the header.
 - **Home page**: `src/components/Home.astro`, its texts in `src/home/` and its pictures, one set per language,
   in `src/assets/home/`. `docs/index.md` is only the table of contents on GitHub.
