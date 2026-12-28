@@ -78,7 +78,7 @@ func newAdminFixture(t *testing.T, mutate ...func(*Options)) *adminFixture {
 	}
 	f.suggestions = &memory.TagSuggestionRepository{Photos: f.gallery.Photos}
 	opts.Admin.Taxonomy = &app.Taxonomy{Gallery: g, IDs: ids, Suggestions: f.suggestions}
-	opts.Admin.Catalog = &app.Catalog{Products: f.gallery.Products, IDs: ids}
+	opts.Admin.Catalog = &app.Catalog{Products: f.gallery.Products, Editions: f.gallery.Editions, IDs: ids}
 	opts.Admin.Editions = &app.Editions{Editions: f.gallery.Editions, Photos: f.gallery.Photos, IDs: ids, Clock: f.clock}
 	opts.Admin.Artists = &app.Artists{Artists: f.gallery.Artists, IDs: ids}
 	opts.Admin.Orders = &app.ManageOrders{Orders: f.gallery.Orders, Photos: f.gallery.Photos, Products: f.gallery.Products, PrintFiles: f.printFiles, Clock: f.clock}

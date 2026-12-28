@@ -194,6 +194,18 @@ func Editions(t *testing.T, newRepos func(t *testing.T) (GalleryRepos, app.Order
 	}); err != nil {
 		t.Fatal(err)
 	}
+	for name, c := range map[string]struct {
+		pid     domain.PortfolioID
+		product domain.ProductID
+		want    bool
+	}{
+		"numbered": {a, product(2), true}, "edition without copies": {a, product(3), false},
+		"other portfolio (F-51)": {b, product(2), false}, "invalid": {a, "x", false},
+	} {
+		if got, err := repo.Numbered(ctx, c.pid, c.product); err != nil || got != c.want {
+			t.Errorf("numbered, %s: %v, %v", name, got, err)
+		}
+	}
 	if err := g.Photos.Delete(ctx, a, photo(2)); !errors.Is(err, app.ErrPhotoHasOrders) {
 		t.Errorf("deletion of a photo with a register: %v", err)
 	}
