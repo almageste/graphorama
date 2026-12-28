@@ -42,25 +42,25 @@ marquez la commande comme expédiée. L'impression automatique vous laisse les l
 
 Un livre commandé ne se supprime pas : masquez-le, ou retirez-le de la vente.
 
-## Séries limitées
+## Éditions limitées
 
-Un format vendu en série limitée est un produit à part dans le catalogue, du type **Tirage d'art
+Un format vendu en édition limitée est un produit à part dans le catalogue, du type **Tirage d'art
 numéroté**. Les autres produits restent libres, sans limite.
 
 1. Dans *Produits*, ajoutez par exemple « 20 × 30 cm, numéroté », du type *Tirage d'art numéroté*.
 2. Sur la page d'une photo, cochez-le dans les produits proposés et enregistrez. Le site ne l'affiche
    pas encore.
-3. Dans *Séries limitées*, sur la même page, fixez son nombre d'exemplaires, par exemple 30. Il est
+3. Dans *Éditions limitées*, sur la même page, fixez son nombre d'exemplaires, par exemple 30. Il est
    maintenant en vente.
 
 Le nombre d'exemplaires et le registre appartiennent à la photo : le même format peut avoir
 30 exemplaires sur une photo, 5 sur une autre, et ne pas être proposé sur une troisième. Une photo peut
-avoir plusieurs séries, par exemple 30 en 20 × 30 cm et 2 en 40 × 60 cm. Tant qu'une photo a une série
+avoir plusieurs éditions, par exemple 30 en 20 × 30 cm et 2 en 40 × 60 cm. Tant qu'une photo a une édition
 dans un format, son produit reste un tirage d'art numéroté.
 
 - La page publique affiche le nombre d'exemplaires, s'ils sont signés, et combien il en reste. Les
   navigateurs la gardent une minute : le paiement vérifie de nouveau.
-- Une commande contient au plus un exemplaire d'une série, et un panier avec un tirage limité se
+- Une commande contient au plus un exemplaire d'une édition, et un panier avec un tirage limité se
   paie seulement par carte. L'ouverture de la page de paiement réserve l'exemplaire pendant
   41 minutes. Le numéro, le plus petit encore libre, est donné à la confirmation du paiement : il
   figure sur la page « Merci », sur la page de suivi, dans les e-mails et sur la page de la commande.
@@ -72,9 +72,9 @@ dans un format, son produit reste un tirage d'art numéroté.
   pages qu'il a ouvertes. La commande est alors enregistrée sans numéro :
   l'administration et votre e-mail vous demandent de rembourser cet article, depuis votre compte
   Stripe.
-- **Le registre**, sur la page de la série, liste chaque tirage : numéro, propriétaire, date,
+- **Le registre**, sur la page de l'édition, liste chaque tirage : numéro, propriétaire, date,
   signature et état. Les ventes du site s'ajoutent toutes seules. Ajoutez à la main les tirages vendus
-  ailleurs, offerts ou gardés, et ceux réalisés avant la série : leurs numéros ne sont plus en vente.
+  ailleurs, offerts ou gardés, et ceux réalisés avant l'édition : leurs numéros ne sont plus en vente.
   Les épreuves d'artiste sont numérotées à part (EA 1, EA 2…). Le registre se télécharge en CSV.
 - Chaque tirage a un **certificat d'authenticité** à imprimer depuis le registre : photo, auteur,
   format, numéro et date de la signature. Il ne nomme pas l'acheteur, et reprend le nombre
@@ -97,7 +97,7 @@ dans un format, son produit reste un tirage d'art numéroté.
 - Dès qu'un tirage est numéroté, ou en cours d'achat, le produit garde son nom et son type dans
   le catalogue. Son prix et son laboratoire peuvent encore changer : une nouvelle référence doit
   correspondre au même format.
-- Terminer une série arrête sa vente pour de bon. Une série ne se supprime que tant qu'aucun tirage
+- Terminer une édition arrête sa vente pour de bon. Une édition ne se supprime que tant qu'aucun tirage
   n'est numéroté.
 - En France, une photographie n'est une œuvre d'art pour les impôts que dans la limite de 30
   exemplaires signés et numérotés, tous formats et supports confondus. L'administration le rappelle

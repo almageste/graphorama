@@ -8,13 +8,13 @@ Commande  {{.Reference}}, le {{.Date}}
 {{if .Book}}Livre{{else}}Photo{{end}}     {{.PhotoTitle}}{{with .PhotoURL}}
           {{.}}{{end}}
 Format    {{.Product}}{{with .Edition}}
-Série     {{.}}{{end}}{{if .Refund}}
-Série     épuisée, à rembourser{{end}}
+Édition   {{.}}{{end}}{{if .Refund}}
+Édition   épuisée, à rembourser{{end}}
 Quantité  {{.Quantity}} à {{.Unit}}
 {{end}}
 Total     {{.Total}}
 
-{{if .Refund}}Une série limitée s'est épuisée juste avant la confirmation de votre paiement : le
+{{if .Refund}}Une édition limitée s'est épuisée juste avant la confirmation de votre paiement : le
 photographe va vous contacter pour rembourser le tirage signalé ci-dessus. Toutes nos
 excuses.
 
