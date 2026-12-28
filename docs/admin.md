@@ -89,7 +89,9 @@ holds what visitors see and what the printer needs.
 3. Add the PDF, 1 GB at most. The site checks that it opens and counts its pages. Prefer PDF/X-4, without a
    password. It goes to the private storage: visitors never see it, and you can download it again from this page.
 4. Choose who prints it: you, or [Gelato](sales.md#photo-books).
-5. Tick *Show the book on the site*, then *For sale*, and save. *Books* appears in the menu of the site as
+5. Link it to a series, if it tells one: the page of the series then shows the book and leads to its
+   purchase. A series can have several books, for example a softcover and a hardcover.
+6. Tick *Show the book on the site*, then *For sale*, and save. *Books* appears in the menu of the site as
    soon as one book is shown. A book that is not for sale shows no price. See [how a book is sold](sales.md#photo-books).
 
 With S3 buckets, the PDF needs the same CORS rule as the print files, on the private bucket.

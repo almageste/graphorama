@@ -41,6 +41,18 @@ func TestAdminBooks(t *testing.T) {
 		t.Fatalf("page: %d %s", first.Code, first.Header())
 	}
 	details := url.Values{"csrf": {csrf}, "title": {"Nord"}, "label": {"Rigide, 21 × 28 cm"}, "price": {"45"}, "description": {"Un texte"}, "published": {"1"}}
+	// F-79: the series of the book.
+	if err := f.gallery.Series.Save(ctx, domain.Series{ID: "s-nord", PortfolioID: f.alpha.ID, Slug: "nord", Title: "Côte <nord>"}); err != nil {
+		t.Fatal(err)
+	}
+	for id, code := range map[string]int{"gone": http.StatusUnprocessableEntity, "s-nord": http.StatusSeeOther} {
+		if rec := b.do("POST", path, url.Values{"csrf": {csrf}, "title": {"Nord"}, "label": {"Rigide, 21 × 28 cm"}, "price": {"45"}, "series": {id}}); rec.Code != code {
+			t.Errorf("series %s: %d", id, rec.Code)
+		}
+	}
+	if !strings.Contains(page(path), `<option value="s-nord" selected>Côte &lt;nord&gt;</option>`) {
+		t.Error("the series of the book is not selected")
+	}
 	lab := url.Values{"csrf": {csrf}, "title": {"Nord"}, "label": {"Souple"}, "price": {"45"}, "for_sale": {"1"}, "provider": {"gelato"}, "provider_ref": {"book_200"}}
 	if rec := b.do("POST", path, lab); rec.Code != http.StatusUnprocessableEntity || !strings.Contains(rec.Body.String(), `<option value="gelato" selected>`) ||
 		!strings.Contains(rec.Body.String(), `value="book_200"`) {

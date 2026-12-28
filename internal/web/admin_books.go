@@ -1,6 +1,7 @@
 package web
 
 import (
+	"context"
 	"encoding/json"
 	"errors"
 	"net/http"
@@ -27,6 +28,9 @@ type BookFormView struct {
 	Published, ForSale               bool
 	ProviderRef                      string
 	Providers                        []Option
+	// SeriesID is the series chosen, among Series (F-79).
+	SeriesID string
+	Series   []Option
 }
 
 type AdminBooksView struct {
@@ -98,6 +102,8 @@ func bookError(tr *translator, err error) string {
 		return tr.T("Gelato does not know this lab reference: copy the product UID from your Gelato account.")
 	case errors.Is(err, domain.ErrInvalidPrintLab):
 		return tr.T("Unknown print provider.")
+	case errors.Is(err, app.ErrSeriesNotFound):
+		return tr.T("This series no longer exists: choose another one.")
 	case errors.Is(err, domain.ErrTooManyPictures):
 		return tr.T("A book has %d pictures at most.", domain.MaxBookPictures)
 	case errors.Is(err, app.ErrBookHasOrders):
@@ -124,10 +130,24 @@ func bookError(tr *translator, err error) string {
 func bookInput(tr *translator, r *http.Request) (app.BookInput, BookFormView, error) {
 	f := BookFormView{Title: r.PostFormValue("title"), Description: r.PostFormValue("description"), Label: r.PostFormValue("label"),
 		Price: strings.TrimSpace(r.PostFormValue("price")), Published: r.PostFormValue("published") == "1", ForSale: r.PostFormValue("for_sale") == "1",
-		ProviderRef: r.PostFormValue("provider_ref"), Providers: printLabOptions(tr, r.PostFormValue("provider"))}
+		ProviderRef: r.PostFormValue("provider_ref"), Providers: printLabOptions(tr, r.PostFormValue("provider")),
+		SeriesID: r.PostFormValue("series")}
 	cents, err := domain.ParsePrice(f.Price)
 	return app.BookInput{Title: f.Title, DescriptionMD: f.Description, Label: f.Label, PriceCents: cents, Published: f.Published, ForSale: f.ForSale,
-		Provider: r.PostFormValue("provider"), ProviderRef: f.ProviderRef}, f, err
+		Provider: r.PostFormValue("provider"), ProviderRef: f.ProviderRef, SeriesID: domain.SeriesID(f.SeriesID)}, f, err
+}
+
+// bookSeries lists the series a book can be linked to (F-79).
+func (s *server) bookSeries(ctx context.Context, a adminRequest, selected string) ([]Option, error) {
+	all, err := s.opts.Admin.Photos.Series.Execute(ctx, a.Portfolio.ID)
+	if err != nil {
+		return nil, err
+	}
+	out := []Option{{Label: a.T("No series"), Selected: selected == ""}}
+	for _, se := range all {
+		out = append(out, Option{Value: string(se.ID), Label: se.Title, Selected: string(se.ID) == selected})
+	}
+	return out, nil
 }
 
 // ---- List and creation ----
@@ -135,6 +155,10 @@ func bookInput(tr *translator, r *http.Request) (app.BookInput, BookFormView, er
 func (s *server) booksPage(w http.ResponseWriter, r *http.Request, a adminRequest, status int, f BookFormView, notice, msg string) {
 	list, err := s.opts.Admin.Books.List(r.Context(), a.Portfolio.ID)
 	if err != nil {
+		s.serverError(w, r, err)
+		return
+	}
+	if f.Series, err = s.bookSeries(r.Context(), a, f.SeriesID); err != nil {
 		s.serverError(w, r, err)
 		return
 	}
@@ -196,9 +220,13 @@ func (s *server) bookPage(w http.ResponseWriter, r *http.Request, a adminRequest
 		CanAddPicture: len(b.Pictures) < domain.MaxBookPictures,
 		Form: BookFormView{Title: b.Title, Description: b.DescriptionMD, Label: b.Product.Label, Price: priceInput(a.translator, b.Product.PriceCents),
 			Published: b.Published, ForSale: b.Product.Active,
-			ProviderRef: b.Product.ProviderRef, Providers: printLabOptions(a.translator, b.Product.Provider)}}
+			ProviderRef: b.Product.ProviderRef, Providers: printLabOptions(a.translator, b.Product.Provider), SeriesID: string(b.SeriesID)}}
 	if f != nil {
 		v.Form = *f
+	}
+	if v.Form.Series, err = s.bookSeries(r.Context(), a, v.Form.SeriesID); err != nil {
+		s.serverError(w, r, err)
+		return
 	}
 	for i, p := range b.Pictures {
 		v.Pictures = append(v.Pictures, AdminBookPicture{Key: p.WebKeyPrefix, URL: s.thumb(p.WebKeyPrefix, domain.WebWidths[0]), Cover: i == 0})

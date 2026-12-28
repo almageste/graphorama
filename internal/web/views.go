@@ -150,6 +150,19 @@ type SeriesView struct {
 	Photos     []PhotoCard
 	Prev       *Link
 	Next       *Link
+	// Books are the books of the series (F-79). BookLink announces them at the top of the page; nil: none.
+	Books    []SeriesBook
+	BookLink *Link
+}
+
+// SeriesBook is a book offered on the page of its series.
+type SeriesBook struct {
+	URL, Title, Format string
+	// Price is empty for a book that is only shown.
+	Price string
+	// CanBuy: the book can be ordered online.
+	CanBuy bool
+	Image  ImageView
 }
 
 type PhotoView struct {

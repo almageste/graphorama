@@ -451,6 +451,15 @@ fieldset.formats { margin: 0; padding: 0; border: 0; min-width: 0; }
 .purchase__title + .format { margin-block: 1.5rem 0; }
 ul.book-pages { display: grid; grid-template-columns: repeat(auto-fill, minmax(min(var(--column-min), 100%), 1fr)); gap: var(--gutter); align-items: start; margin-top: 2rem; }
 .book-pages img { display: block; width: 100%; height: auto; }
+.book-series { margin: 1.5rem 0 0; font-size: .9375rem; color: var(--color-muted); }
+.book-series .link { color: var(--color-text); }
+.toolbar__book.link { display: inline-flex; align-items: center; min-height: 44px; color: var(--color-text); font-weight: 500; background-size: 100% 2px; }
+@media (min-width: 48rem) { .toolbar__book.link { margin-left: auto; } }
+.series-book { display: flex; flex-wrap: wrap; align-items: center; gap: 2rem 4rem; margin-top: 2rem; padding: clamp(1.5rem, 4vw, 3rem); background: var(--color-band); }
+.series-book__cover { flex: 0 1 18rem; }
+.series-book__cover img { display: block; width: 100%; height: auto; max-height: 24rem; object-fit: contain; }
+.series-book__text { flex: 1 1 16rem; min-width: 0; overflow-wrap: anywhere; }
+.series-book__text .button { margin-top: 1.5rem; }
 
 /* Full-screen viewer (progressive enhancement: without JavaScript, the link opens the image). */
 .viewer {

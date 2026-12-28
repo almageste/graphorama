@@ -7,6 +7,8 @@ import (
 	"testing"
 	"time"
 
+	"github.com/almageste/graphorama/internal/app"
+	"github.com/almageste/graphorama/internal/app/memory"
 	"github.com/almageste/graphorama/internal/domain"
 )
 
@@ -82,5 +84,56 @@ func TestPublicBooks(t *testing.T) {
 	_, sitemap := page(host, "/sitemap.xml")
 	if !strings.Contains(sitemap, "https://photos.alex.example/books/north") || !strings.Contains(sitemap, "/books</loc>") || strings.Contains(sitemap, "hidden") {
 		t.Error("sitemap: only the shown books are expected")
+	}
+}
+
+// F-79: the page of a series offers its shown books, and they lead back to it.
+func TestBookOfSeries(t *testing.T) {
+	ctx := context.Background()
+	const host = "photos.alex.example"
+	for name, sells := range map[string]bool{"with online sale": true, "without": false} {
+		t.Run(name, func(t *testing.T) {
+			f := newFixtureWith(t, func(o *Options, g memory.Gallery) {
+				if sells {
+					o.Checkout = &app.StartCheckout{Photos: g.Photos, Books: g.Books, Payments: memory.Payments{Provider: &memory.PaymentProvider{}}}
+				}
+			}, portfolio(t, "p1", "alex", "Alex", host))
+			seedGallery(t, f)
+			if err := f.gallery.Series.Save(ctx, domain.Series{ID: "s-empty", PortfolioID: "p1", Slug: "empty", Title: "Empty"}); err != nil {
+				t.Fatal(err)
+			}
+			save := func(slug string, change func(*domain.Book)) {
+				t.Helper()
+				if err := f.gallery.Books.Save(ctx, testBook(t, "p1", slug, change)); err != nil {
+					t.Fatal(err)
+				}
+			}
+			page := func(path string) string { return get(f.handler, host, path).Body.String() }
+			save("unlinked", nil)
+			save("hidden", func(b *domain.Book) { b.SeriesID, b.Published = "s1", false })
+			save("other", func(b *domain.Book) { b.SeriesID = "s-empty" })
+			if body := page("/series/alpes"); strings.Contains(body, "/books/") || strings.Contains(body, "series-book") {
+				t.Error("a book that is hidden or of no series is offered")
+			}
+			if strings.Contains(page("/books/other"), "/series/empty") {
+				t.Error("link to a series that visitors cannot see")
+			}
+			save("soft", func(b *domain.Book) { b.SeriesID = "s1" })
+			label := "Voir le livre de la série"
+			if sells {
+				label = "Acheter le livre de la série"
+			}
+			price := `<p class="format__price">`
+			if body := page("/series/alpes"); !strings.Contains(body, `href="/books/soft">`+label) || strings.Count(body, price) != 1 || !strings.Contains(body, "Hardcover &lt;60&gt;") {
+				t.Error("book of the series missing")
+			}
+			if !strings.Contains(page("/books/soft"), `href="/series/alpes">Alpes</a>`) {
+				t.Error("the book does not lead back to its series")
+			}
+			save("shown", func(b *domain.Book) { b.SeriesID, b.Product.Active = "s1", false })
+			if body := page("/series/alpes"); strings.Count(body, `<article class="series-book`) != 2 || !strings.Contains(body, `href="#books">`+label) || strings.Count(body, price) != 1 {
+				t.Error("two books expected, only one with a price")
+			}
+		})
 	}
 }

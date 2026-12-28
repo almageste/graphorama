@@ -2,6 +2,7 @@ package app
 
 import (
 	"context"
+	"errors"
 	"slices"
 
 	"github.com/almageste/graphorama/internal/domain"
@@ -26,4 +27,23 @@ func (g Gallery) PublishedBook(ctx context.Context, pid domain.PortfolioID, slug
 		return domain.Book{}, ErrBookNotFound
 	}
 	return b, err
+}
+
+// SeriesOfBook returns the series of a book (F-79); nil without one, or if visitors cannot see it.
+func (g Gallery) SeriesOfBook(ctx context.Context, b domain.Book) (*domain.Series, error) {
+	if b.SeriesID == "" {
+		return nil, nil
+	}
+	photos, err := g.Photos.ListPublished(ctx, b.PortfolioID, PhotoFilter{SeriesID: &b.SeriesID, Limit: 1})
+	if err != nil || len(photos) == 0 {
+		return nil, err
+	}
+	s, err := g.Series.FindByID(ctx, b.PortfolioID, b.SeriesID)
+	if errors.Is(err, ErrSeriesNotFound) {
+		return nil, nil
+	}
+	if err != nil {
+		return nil, err
+	}
+	return &s, nil
 }

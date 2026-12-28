@@ -67,6 +67,9 @@ func (r SeriesRepository) Merge(ctx context.Context, pid domain.PortfolioID, fro
 		if err != nil {
 			return fmt.Errorf("series merge: %w", err)
 		}
+		if _, err = tx.Exec(ctx, `UPDATE books SET series_id = $3 WHERE portfolio_id = $1 AND series_id = $2`, pid, from, into); err != nil {
+			return fmt.Errorf("series merge: %w", err)
+		}
 		_, err = tx.Exec(ctx, `DELETE FROM series WHERE portfolio_id = $1 AND id = $2`, pid, from)
 		return err
 	})
