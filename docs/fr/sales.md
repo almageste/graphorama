@@ -44,9 +44,19 @@ Un livre commandé ne se supprime pas : masquez-le, ou retirez-le de la vente.
 
 ## Séries limitées
 
-Sur la page d'une photo dans l'administration, *Séries limitées* fixe le nombre d'exemplaires d'un
-format, par exemple 30 en 20 × 30 cm. Les autres formats restent libres, ou ont leur propre série,
-par exemple 2 en 40 × 60 cm. Le format doit être un tirage coché dans les produits proposés.
+Un format vendu en série limitée est un produit à part dans le catalogue, du type **Tirage d'art
+numéroté**. Les autres produits restent libres, sans limite.
+
+1. Dans *Produits*, ajoutez par exemple « 20 × 30 cm, numéroté », du type *Tirage d'art numéroté*.
+2. Sur la page d'une photo, cochez-le dans les produits proposés et enregistrez. Le site ne l'affiche
+   pas encore.
+3. Dans *Séries limitées*, sur la même page, fixez son nombre d'exemplaires, par exemple 30. Il est
+   maintenant en vente.
+
+Le nombre d'exemplaires et le registre appartiennent à la photo : le même format peut avoir
+30 exemplaires sur une photo, 5 sur une autre, et ne pas être proposé sur une troisième. Une photo peut
+avoir plusieurs séries, par exemple 30 en 20 × 30 cm et 2 en 40 × 60 cm. Tant qu'une photo a une série
+dans un format, son produit reste un tirage d'art numéroté.
 
 - La page publique affiche le nombre d'exemplaires, s'ils sont signés, et combien il en reste. Les
   navigateurs la gardent une minute : le paiement vérifie de nouveau.
@@ -68,11 +78,13 @@ par exemple 2 en 40 × 60 cm. Le format doit être un tirage coché dans les pro
   Les épreuves d'artiste sont numérotées à part (EA 1, EA 2…). Le registre se télécharge en CSV.
 - Chaque tirage a un **certificat d'authenticité** à imprimer depuis le registre : photo, auteur,
   format, numéro et date de la signature. Il ne nomme pas l'acheteur, et reprend le nombre
-  d'exemplaires annoncé à la vente, même si vous l'avez baissé depuis. Signez-le à la main.
+  d'exemplaires annoncé à la vente, même si vous l'avez baissé depuis. Appuyez sur *Imprimer le
+  certificat*, puis signez-le à la main.
 - Annuler une commande qui n'est pas partie au labo rend son numéro. Une fois au labo, le tirage
   existe peut-être : libérez ou retirez le numéro vous-même dans le registre. Un tirage abîmé peut être
   remplacé par un nouveau avec le même numéro. Aucune ligne n'est jamais effacée.
-- Un achat en mode test de Stripe ne prend pas de vrai numéro.
+- Un achat en mode test de Stripe ne prend pas de vrai numéro : le registre l'affiche *Test 1*, *Test 2*…,
+  à côté des vrais tirages 1, 2…
 - Avec l'[impression automatique](#imprimer-automatiquement-avec-gelato), Gelato envoie un tirage limité
   à l'**auteur de la photo**, à l'adresse indiquée dans *Artistes*. Il le numérote, le signe et
   l'expédie à l'acheteur, puis vous marquez la commande comme expédiée. Si l'auteur n'a pas d'adresse,

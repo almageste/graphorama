@@ -31,6 +31,10 @@ const (
 	DefaultTolerance = 5 * time.Minute
 )
 
+// checkoutAPIVersion freezes the parameters of the payment pages, whatever the default version of the
+// account: this one replaces payment_method_types with allowed_payment_method_types.
+const checkoutAPIVersion = "2026-09-30.endive"
+
 // Keys of the metadata put on the session: they come back in the webhook. Each item has its key,
 // graphorama_item_0, graphorama_item_1…: “photo product quantity unit_price” (Stripe: at most 50
 // keys and 500 characters per value). “book” takes the place of the photo for a book.
@@ -152,7 +156,7 @@ func (p *Provider) CreateCheckout(ctx context.Context, req app.CheckoutRequest) 
 		f.Set("expires_at", strconv.FormatInt(req.ExpiresAt.Unix(), 10))
 	}
 	if req.CardOnly {
-		f.Set("payment_method_types[0]", "card")
+		f.Set("allowed_payment_method_types[0]", "card")
 	}
 	f.Set("success_url", req.SuccessURL)
 	f.Set("cancel_url", req.CancelURL)
@@ -197,6 +201,7 @@ func (p *Provider) CreateCheckout(ctx context.Context, req app.CheckoutRequest) 
 		return app.CheckoutSession{}, err
 	}
 	httpReq.Header.Set("Authorization", "Bearer "+p.o.SecretKey)
+	httpReq.Header.Set("Stripe-Version", checkoutAPIVersion)
 	httpReq.Header.Set("Content-Type", "application/x-www-form-urlencoded")
 	resp, err := p.o.HTTPClient.Do(httpReq)
 	if err != nil {

@@ -71,6 +71,10 @@ func (uc ShowPhoto) Execute(ctx context.Context, pid domain.PortfolioID, slug, s
 			page.Editions[e.ProductID] = e
 		}
 	}
+	page.Products = slices.DeleteFunc(page.Products, func(pr domain.Product) bool {
+		_, limited := page.Editions[pr.ID]
+		return pr.Kind == domain.ProductNumbered && !limited
+	})
 	if page.Author, err = uc.author(ctx, p); err != nil {
 		return PhotoPage{}, err
 	}

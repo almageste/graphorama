@@ -82,10 +82,16 @@ type Tag struct {
 type ProductKind string
 
 const (
-	ProductPrint  ProductKind = "print"
-	ProductObject ProductKind = "object"
-	ProductBook   ProductKind = "book"
+	ProductPrint ProductKind = "print"
+	// ProductNumbered is a print sold only in limited editions (F-70): a photo that offers it shows it
+	// once it has an edition in this size.
+	ProductNumbered ProductKind = "numbered_print"
+	ProductObject   ProductKind = "object"
+	ProductBook     ProductKind = "book"
 )
+
+// ProductKinds are the known types, in the order offered.
+var ProductKinds = []ProductKind{ProductPrint, ProductNumbered, ProductObject, ProductBook}
 
 type Product struct {
 	ID          ProductID

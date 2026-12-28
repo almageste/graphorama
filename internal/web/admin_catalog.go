@@ -16,6 +16,8 @@ import (
 type ProductChoice struct {
 	ID, Label, Price string
 	Active, Checked  bool
+	// Numbered: sold only in limited editions. Waiting: offered, but hidden until its edition exists.
+	Numbered, Waiting bool
 }
 
 // AdminProductRow is a product of the catalog.
@@ -46,7 +48,7 @@ type AdminProductsView struct {
 
 // productKindLabels and printLabLabels are message keys.
 var productKindLabels = map[domain.ProductKind]string{
-	domain.ProductPrint: msg("Print"), domain.ProductObject: msg("Object"), domain.ProductBook: msg("Book"),
+	domain.ProductPrint: msg("Print"), domain.ProductNumbered: msg("Numbered art print"), domain.ProductObject: msg("Object"), domain.ProductBook: msg("Book"),
 }
 
 var printLabLabels = map[string]string{"manual": msg("By hand"), "gelato": "Gelato"}
@@ -64,12 +66,11 @@ func (s *server) registerAdminCatalog(admin *http.ServeMux) {
 
 func productForm(tr *translator, p domain.Product, price string) ProductFormView {
 	f := ProductFormView{ID: string(p.ID), Label: p.Label, Price: price, ProviderRef: p.ProviderRef, Active: p.Active}
-	kinds := []domain.ProductKind{domain.ProductPrint, domain.ProductObject}
-	if p.Kind == domain.ProductBook {
+	for _, k := range domain.ProductKinds {
 		// Older catalogs could offer a “book” on a photo; new ones have their own page (F-44).
-		kinds = append(kinds, domain.ProductBook)
-	}
-	for _, k := range kinds {
+		if k == domain.ProductBook && p.Kind != k {
+			continue
+		}
 		f.Kinds = append(f.Kinds, Option{Value: string(k), Label: tr.T(productKindLabels[k]), Selected: k == p.Kind})
 	}
 	for _, l := range domain.PrintLabs {
@@ -144,6 +145,8 @@ func productError(tr *translator, err error) string {
 		return tr.T("Unknown product type.")
 	case errors.Is(err, app.ErrProductNumbered):
 		return tr.T("Limited prints are already numbered or being paid for in this size: its name and its type can no longer change. Add another product instead.")
+	case errors.Is(err, app.ErrProductLimited):
+		return tr.T("A photo has a limited edition in this size: its type can no longer change. Add another product instead.")
 	case errors.Is(err, app.ErrPrintProduct):
 		return tr.T("Gelato does not know this lab reference: copy the product UID from your Gelato account.")
 	case errors.Is(err, domain.ErrInvalidPrintLab):

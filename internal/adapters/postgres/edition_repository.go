@@ -173,6 +173,15 @@ func (r EditionRepository) Numbered(ctx context.Context, pid domain.PortfolioID,
 	return numbered, err
 }
 
+func (r EditionRepository) HasProduct(ctx context.Context, pid domain.PortfolioID, product domain.ProductID) (bool, error) {
+	if !isUUID(string(product)) {
+		return false, nil
+	}
+	var found bool
+	err := r.Pool.QueryRow(ctx, `SELECT EXISTS (SELECT 1 FROM editions WHERE portfolio_id = $1 AND product_id = $2)`, pid, product).Scan(&found)
+	return found, err
+}
+
 func (r EditionRepository) Delete(ctx context.Context, pid domain.PortfolioID, id domain.EditionID) error {
 	if !isUUID(string(id)) {
 		return app.ErrEditionNotFound
