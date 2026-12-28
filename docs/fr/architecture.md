@@ -10,8 +10,8 @@ configurés.
 
 ![Les trois couches : les entrées appellent les cas d'usage, qui contiennent les règles métier et ne joignent les services extérieurs que par des ports. Un adaptateur branche chaque service sur son port.](images/layers.svg)
 
-- **Règles métier** (`internal/domain`) : photos, séries, tags, produits, commandes, sites. Ce paquet
-  n'importe que la bibliothèque standard.
+- **Règles métier** (`internal/domain`) : photos, artistes, séries, tags, produits, éditions limitées,
+  commandes, sites. Ce paquet n'importe que la bibliothèque standard.
 - **Cas d'usage** (`internal/app`) : publier une photo, passer une commande, accepter un tag suggéré… Un
   fichier chacun. Ils ne connaissent que les règles métier et les **ports** : des interfaces Go, toutes dans
   [`internal/app/ports.go`](../../internal/app/ports.go) et les fichiers voisins.
@@ -55,12 +55,14 @@ Le serveur ne redimensionne jamais une image : c'est ce qui lui permet de tourne
 
 ## Ce qui se passe quand un tirage est commandé
 
-1. Le serveur calcule le montant d'après son propre catalogue et ouvre une page de paiement chez Stripe.
+1. Le serveur calcule le montant d'après son propre catalogue et ouvre une page de paiement chez Stripe. Un
+   tirage en édition limitée est réservé jusqu'à l'expiration de cette page.
 2. Stripe appelle le webhook. Le serveur vérifie la signature et enregistre la commande. Le même appel reçu
-   deux fois ne donne qu'une commande.
+   deux fois ne donne qu'une commande. Un tirage limité reçoit son numéro à ce moment, le plus petit
+   disponible : la base refuse de donner deux fois le même.
 3. Si Gelato est connecté, la commande lui est envoyée avec une adresse signée du fichier d'impression,
    comme brouillon à confirmer, sauf si le photographe en a décidé autrement. Ses notifications font ensuite
-   avancer la commande.
+   avancer la commande. Un tirage limité part chez l'auteur de la photo, qui le signe et l'expédie.
 
 ## Les règles qui protègent les photos
 
