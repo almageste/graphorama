@@ -7,13 +7,13 @@ Commande  {{.Reference}}, le {{.Date}}
 {{range .Items}}
 Photo     {{.PhotoTitle}}
 Format    {{.Product}}{{with .LabRef}} (référence labo : {{.}}){{end}}{{with .Edition}}
-Série     {{.}}{{end}}{{if .Refund}}
-Série     ÉPUISÉE, aucun tirage pour cet acheteur{{end}}
+Édition   {{.}}{{end}}{{if .Refund}}
+Édition   ÉPUISÉE, aucun tirage pour cet acheteur{{end}}
 Quantité  {{.Quantity}} à {{.Unit}}
 {{end}}
 Payé      {{.Total}}
 
-{{if .Refund}}À REMBOURSER : une série limitée s'est épuisée avant la confirmation de ce paiement.
+{{if .Refund}}À REMBOURSER : une édition limitée s'est épuisée avant la confirmation de ce paiement.
 Remboursez l'article signalé ci-dessus depuis votre compte de paiement, et écrivez à
 l'acheteur.
 

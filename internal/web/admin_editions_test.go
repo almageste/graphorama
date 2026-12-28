@@ -15,8 +15,8 @@ func TestAdminEditions(t *testing.T) {
 	f.seedPhotos(t)
 	ctx := context.Background()
 	for _, p := range []domain.Product{
-		{ID: "pr-small", PortfolioID: f.alpha.ID, Kind: domain.ProductPrint, Label: "20 × 30", PriceCents: 4000, Currency: "EUR", Active: true},
-		{ID: "pr-large", PortfolioID: f.alpha.ID, Kind: domain.ProductPrint, Label: "40 × 60", PriceCents: 9000, Currency: "EUR", Active: true},
+		{ID: "pr-small", PortfolioID: f.alpha.ID, Kind: domain.ProductNumbered, Label: "20 × 30", PriceCents: 4000, Currency: "EUR", Active: true},
+		{ID: "pr-large", PortfolioID: f.alpha.ID, Kind: domain.ProductNumbered, Label: "40 × 60", PriceCents: 9000, Currency: "EUR", Active: true},
 		{ID: "pr-free", PortfolioID: f.alpha.ID, Kind: domain.ProductPrint, Label: "A4", PriceCents: 3000, Currency: "EUR", Active: true},
 		{ID: "pr-mug", PortfolioID: f.alpha.ID, Kind: domain.ProductObject, Label: "Mug", PriceCents: 1800, Currency: "EUR", Active: true},
 	} {
@@ -43,8 +43,12 @@ func TestAdminEditions(t *testing.T) {
 	if err := f.gallery.Photos.SetProducts(ctx, f.alpha.ID, "ph-lac", []domain.ProductID{"pr-small", "pr-large", "pr-free", "pr-mug"}); err != nil {
 		t.Fatal(err)
 	}
-	if body := page(photo); !strings.Contains(body, `<option value="pr-small">`) || strings.Contains(body, `<option value="pr-mug">`) {
-		t.Error("the free prints are expected in the list, not the objects")
+	if body := page(photo); !strings.Contains(body, `<option value="pr-small">`) || strings.Contains(body, `<option value="pr-mug">`) || strings.Contains(body, `<option value="pr-free">`) ||
+		strings.Count(body, "caché tant que") != 2 {
+		t.Error("only the numbered prints are expected in the list, and said to be hidden")
+	}
+	if body := page(public); strings.Contains(body, "20 × 30") || !strings.Contains(body, "A4") {
+		t.Error("a numbered print is shown without an edition")
 	}
 	for want, form := range map[string]url.Values{
 		"edition=size":    {"product": {"pr-small"}, "size": {"many"}},
@@ -66,12 +70,12 @@ func TestAdminEditions(t *testing.T) {
 		t.Error("30 + 2 prints: reminder missing")
 	}
 	body := page(public)
-	for _, want := range []string{"Série limitée à 30 exemplaires · signés · 30 restants", "Série limitée à 2 exemplaires · 2 restants"} {
+	for _, want := range []string{"Édition limitée à 30 exemplaires · signés · 30 restants", "Édition limitée à 2 exemplaires · 2 restants"} {
 		if !strings.Contains(body, want) {
 			t.Errorf("public page: missing %q", want)
 		}
 	}
-	if n := strings.Count(body, "Série limitée"); n != 2 {
+	if n := strings.Count(body, "Édition limitée"); n != 2 {
 		t.Errorf("%d limited sizes, want 2: A4 and the mug stay free", n)
 	}
 
@@ -104,7 +108,7 @@ func TestAdminEditions(t *testing.T) {
 	}
 	post(small+"/close", url.Values{"confirm": {"1"}})
 	body = page(public)
-	for _, want := range []string{"Série limitée à 12 exemplaires · signés · vente terminée", "Série limitée à 2 exemplaires · épuisée"} {
+	for _, want := range []string{"Édition limitée à 12 exemplaires · signés · vente terminée", "Édition limitée à 2 exemplaires · épuisée"} {
 		if !strings.Contains(body, want) {
 			t.Errorf("public page: missing %q", want)
 		}

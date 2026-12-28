@@ -85,6 +85,14 @@ func (r *EditionRepository) Numbered(_ context.Context, pid domain.PortfolioID, 
 	}), nil
 }
 
+func (r *EditionRepository) HasProduct(_ context.Context, pid domain.PortfolioID, product domain.ProductID) (bool, error) {
+	r.d.mu.Lock()
+	defer r.d.mu.Unlock()
+	return slices.ContainsFunc(r.d.editions, func(x domain.EditionRegister) bool {
+		return x.PortfolioID == pid && x.ProductID == product
+	}), nil
+}
+
 func (r *EditionRepository) Delete(_ context.Context, pid domain.PortfolioID, id domain.EditionID) error {
 	r.d.mu.Lock()
 	defer r.d.mu.Unlock()

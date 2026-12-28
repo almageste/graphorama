@@ -24,7 +24,7 @@ type EditionRow struct {
 // PhotoEditionsView is the section of the editions on the page of a photo.
 type PhotoEditionsView struct {
 	Editions []EditionRow
-	// Sizes are the prints offered by the photo that are still free.
+	// Sizes are the numbered prints offered by the photo that wait for their edition.
 	Sizes []Option
 	// Total is set when the editions exceed domain.ArtPrintLimit together.
 	Total int
@@ -60,7 +60,8 @@ func (s *server) registerAdminEditions(admin *http.ServeMux) {
 	admin.HandleFunc("POST /admin/editions/{id}/delete", s.withAdmin(s.adminEditionDelete))
 }
 
-// photoEditions is nil when the photo has no print to limit.
+// photoEditions is nil when the photo offers no numbered print. It marks the products that wait for
+// their edition.
 func (s *server) photoEditions(r *http.Request, a adminRequest, p domain.Photo, products []ProductChoice, catalog []app.ProductUsage) (*PhotoEditionsView, error) {
 	list, err := s.opts.Admin.Editions.ListByPhoto(r.Context(), a.Portfolio.ID, p.ID)
 	if err != nil {
@@ -81,7 +82,8 @@ func (s *server) photoEditions(r *http.Request, a adminRequest, p domain.Photo, 
 		v.Total = total
 	}
 	for i, u := range catalog {
-		if products[i].Checked && u.Product.Active && u.Product.Kind == domain.ProductPrint && !limited[u.Product.ID] {
+		if products[i].Checked && u.Product.Active && products[i].Numbered && !limited[u.Product.ID] {
+			products[i].Waiting = true
 			v.Sizes = append(v.Sizes, Option{Value: string(u.Product.ID), Label: u.Product.Label})
 		}
 	}
@@ -109,7 +111,7 @@ var editionErrors = map[string]struct {
 	"missing":   {domain.ErrCopyNotFound, msg("This print is not in the register.")},
 	"ordered":   {app.ErrCopyOrdered, msg("This print belongs to a buyer: cancel the order first.")},
 	"date":      {errSignatureDate, msg("Enter the date of the signature, from 1900 to today.")},
-	"product":   {app.ErrProductNotOffered, msg("This photo does not offer this size: tick the product on its page and save first.")},
+	"product":   {app.ErrProductNotOffered, msg("This photo does not offer this numbered art print: tick it on its page and save first.")},
 	"used":      {app.ErrEditionInUse, msg("The register of this edition is not empty: close the edition instead.")},
 	"confirm":   {errors.New("not confirmed"), msg("Tick the box to confirm the end of the sale.")},
 }
@@ -134,7 +136,7 @@ func editionMessage(tr *translator, r *http.Request) (notice, errMsg string) {
 	case "edition-closed":
 		notice = tr.T("Edition closed: no more prints will be sold.")
 	case "edition-deleted":
-		notice = tr.T("Edition deleted: this size is free again.")
+		notice = tr.T("Edition deleted: this photo no longer offers this size.")
 	}
 	if e, ok := editionErrors[r.URL.Query().Get("edition")]; ok {
 		errMsg = tr.T(e.msg)

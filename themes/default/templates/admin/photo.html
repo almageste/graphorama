@@ -38,7 +38,7 @@
 {{if .Body.Products}}<fieldset class="admin-fieldset">
 <legend>{{t "Products on offer"}}</legend>
 <input type="hidden" name="products_shown" value="1">
-{{if .Body.ForSale}}{{range .Body.Products}}<label class="admin-check"><input type="checkbox" name="products" value="{{.ID}}"{{if .Checked}} checked{{end}}> {{.Label}} <span class="admin-muted">· {{.Price}}{{if not .Active}} · {{t "withdrawn from sale"}}{{end}}</span></label>{{end}}
+{{if .Body.ForSale}}{{range .Body.Products}}<label class="admin-check"><input type="checkbox" name="products" value="{{.ID}}"{{if .Checked}} checked{{end}}> <span>{{.Label}} <span class="admin-muted">· {{.Price}}{{if .Numbered}} · {{t "numbered art print"}}{{if .Waiting}}, <a class="admin-link" href="#editions">{{t "hidden until you create its edition"}}</a>{{end}}{{end}}{{if not .Active}} · {{t "withdrawn from sale"}}{{end}}</span></span></label>{{end}}
 {{else}}<p class="admin-muted">{{t "No print file for this photo. To put it on sale, publish it again with products from the command line, or delete it and upload it again with products."}}</p>
 {{range .Body.Products}}{{if .Checked}}<input type="hidden" name="products" value="{{.ID}}">{{end}}{{end}}{{end}}
 </fieldset>{{end}}
@@ -54,7 +54,7 @@
 {{with .Body.Editions}}
 <section class="admin-card" id="editions">
 <h2 class="admin-subtitle">{{t "Limited editions"}}</h2>
-<p class="admin-help">{{t "Fix the number of prints of a size: each one is numbered. The other sizes stay free."}}</p>
+<p class="admin-help">{{t "A numbered art print is only sold in an edition of this photo: fix its number of prints here."}}</p>
 {{if .Editions}}<div class="admin-table-wrap"><table class="admin-table">
 <thead><tr><th scope="col">{{t "Size"}}</th><th scope="col">{{t "Edition"}}</th><th scope="col">{{t "Left"}}</th></tr></thead>
 <tbody>{{range .Editions}}<tr>
@@ -66,7 +66,7 @@
 {{if .Total}}<p class="admin-help admin-editions__reminder">{{t "The editions of this photo total %d prints. In France, a photograph only counts as a work of art for taxes up to %d signed and numbered prints, all sizes and media together (CGI, annexe III, art. 98 A)." .Total .Limit}}</p>{{end}}
 {{if .Sizes}}<form class="admin-form" method="post" action="{{base}}/admin/photos/{{$.Body.ID}}/editions">
 <input type="hidden" name="csrf" value="{{$.CSRF}}">
-<label for="edition-product">{{t "Size to limit"}}</label>
+<label for="edition-product">{{t "Numbered art print"}}</label>
 <select id="edition-product" name="product">{{range .Sizes}}<option value="{{.Value}}">{{.Label}}</option>{{end}}</select>
 <label for="size">{{t "Number of prints"}}</label>
 <input id="size" name="size" type="number" min="1" max="1000" step="1" required>
