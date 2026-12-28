@@ -4,6 +4,7 @@ import (
 	"context"
 	"errors"
 	"fmt"
+	"slices"
 	"time"
 
 	"github.com/almageste/graphorama/internal/domain"
@@ -22,6 +23,8 @@ var (
 	ErrCartTooLarge = errors.New("the cart holds too many items")
 	// ErrOneCopy: an order holds one print of an edition at most (F-72).
 	ErrOneCopy = errors.New("an order holds one print of a limited edition at most")
+	// ErrTooManyReservations: the visitor already holds too many prints of the edition (F-72).
+	ErrTooManyReservations = errors.New("too many prints of this edition held by the same visitor")
 )
 
 // CheckoutSuccessPath is the return page after payment; {CHECKOUT_SESSION_ID} is replaced with the
@@ -171,6 +174,8 @@ type CheckoutInput struct {
 	// Buyer is a random identifier of the browser: all its payment pages
 	// together hold one copy of a limited print.
 	Buyer string
+	// MayReserve tells whether this visitor can hold one more print of an edition; nil: no bound.
+	MayReserve func(domain.EditionID) bool
 }
 
 // StartCheckout opens the payment page for items offered for published photos.
@@ -218,7 +223,8 @@ const ReservationTime = CheckoutLifetime + checkoutHoldMargin
 
 // Execute returns ErrEmptyCart, ErrCartTooLarge, or the error of the first refused item
 // (ErrPhotoNotFound, ErrProductNotOffered, domain.ErrInvalidQuantity, ErrOneCopy, and for a limited
-// edition domain.ErrEditionSoldOut, ErrEditionReserved or ErrEditionClosed).
+// edition domain.ErrEditionSoldOut, ErrEditionReserved, ErrEditionClosed or
+// ErrTooManyReservations).
 func (uc StartCheckout) Execute(ctx context.Context, pid domain.PortfolioID, in CheckoutInput) (CheckoutSession, error) {
 	if uc.Payments == nil {
 		return CheckoutSession{}, ErrSalesClosed
@@ -271,25 +277,34 @@ func (uc StartCheckout) Execute(ctx context.Context, pid domain.PortfolioID, in 
 	if uc.Clock != nil {
 		req.ExpiresAt = uc.Clock.Now().Add(CheckoutLifetime)
 	}
-	// Hold before opening the payment: a photo deleted during the payment would leave money
-	// collected with no possible order.
-	if uc.Holds != nil && !req.ExpiresAt.IsZero() {
-		for _, it := range req.Items {
-			if err := uc.Holds.HoldForCheckout(ctx, pid, it.Photo, it.Product, req.ExpiresAt.Add(checkoutHoldMargin)); err != nil {
-				return CheckoutSession{}, err
-			}
-		}
-	}
 	if len(editions) == 0 {
+		if err := uc.hold(ctx, req); err != nil {
+			return CheckoutSession{}, err
+		}
 		return provider.CreateCheckout(ctx, req)
 	}
 	// A delayed payment could be confirmed long after the reservation: card only (F-72).
 	req.CardOnly, req.Reservation = true, domain.ReservationID(uc.IDs.NewID())
 	x := domain.EditionReservation{ID: req.Reservation, Buyer: in.Buyer, Test: provider.TestMode(), ExpiresAt: req.ExpiresAt.Add(checkoutHoldMargin)}
 	for i, id := range editions {
-		if _, err := uc.Editions.Change(ctx, pid, id, func(r *domain.EditionRegister) error { return r.Reserve(x, uc.Clock.Now()) }); err != nil {
+		if _, err := uc.Editions.Change(ctx, pid, id, func(r *domain.EditionRegister) error {
+			now := uc.Clock.Now()
+			again := slices.ContainsFunc(r.Reservations, func(o domain.EditionReservation) bool {
+				return o.Buyer != "" && o.Buyer == x.Buyer && o.ExpiresAt.After(now)
+			})
+			if err := r.Reserve(x, now); err != nil {
+				return err
+			}
+			if !again && in.MayReserve != nil && !in.MayReserve(id) {
+				return ErrTooManyReservations
+			}
+			return nil
+		}); err != nil {
 			return CheckoutSession{}, errors.Join(err, uc.cancelReservation(ctx, pid, editions[:i], x.ID))
 		}
+	}
+	if err := uc.hold(ctx, req); err != nil {
+		return CheckoutSession{}, errors.Join(err, uc.cancelReservation(ctx, pid, editions, x.ID))
 	}
 	session, err := provider.CreateCheckout(ctx, req)
 	if err != nil {
@@ -297,6 +312,20 @@ func (uc StartCheckout) Execute(ctx context.Context, pid domain.PortfolioID, in 
 	}
 	session.Reserved = true
 	return session, nil
+}
+
+// hold protects the photos and the products before the payment opens: a photo deleted during the
+// payment would leave money collected with no possible order. A refused purchase holds nothing.
+func (uc StartCheckout) hold(ctx context.Context, req CheckoutRequest) error {
+	if uc.Holds == nil || req.ExpiresAt.IsZero() {
+		return nil
+	}
+	for _, it := range req.Items {
+		if err := uc.Holds.HoldForCheckout(ctx, req.Portfolio, it.Photo, it.Product, req.ExpiresAt.Add(checkoutHoldMargin)); err != nil {
+			return err
+		}
+	}
+	return nil
 }
 
 // cancelReservation frees the prints of a payment page that did not open, even if the visitor left.

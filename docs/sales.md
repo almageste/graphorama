@@ -46,8 +46,9 @@ example 2 in 40 × 60 cm. The size must be a print ticked in *Products on offer*
   a buyer who comes back and starts again is not blocked by their own reservation. It is necessary
   for the purchase and holds nothing but a random number.
 - In rare cases, a payment is confirmed long after its page expired, and somebody else bought the
-  last print in the meantime. A buyer can also pay twice, from two pages they opened. The order is then recorded without a number: the administration and
-  your email tell you to refund this item, from your Stripe account.
+  last print in the meantime. A buyer can also pay twice, from two pages they opened. The order is
+  then recorded without a number: the administration and your email tell you to refund this item,
+  from your Stripe account.
 - **The register**, on the page of the edition, lists every print: number, owner, date, signature and
   state. The sales of the site add themselves. Enter by hand the prints sold elsewhere, given or
   kept, and those made before the edition: their numbers are no longer for sale. Artist's proofs are
@@ -64,6 +65,8 @@ example 2 in 40 × 60 cm. The size must be a print ticked in *Products on offer*
   of the buyer never shows the parcel sent to the author.
 - The number of prints can change until the first one is numbered. After that it only goes down,
   and prints announced as signed stay so: these are promises to the buyers.
+- Once a print is numbered, the product keeps its name and its type in the catalog. Its price and
+  its lab can still change: a new lab reference must be for the same size.
 - Closing an edition ends its sale for good. An edition can only be deleted while no print is
   numbered.
 - In France, a photograph only counts as a work of art for taxes up to 30 signed and numbered
