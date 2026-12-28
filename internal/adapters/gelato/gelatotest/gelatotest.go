@@ -70,9 +70,6 @@ type Server struct {
 	Products []string
 	// WebhookURL receives the notifications, signed with WebhookSecret; empty: none is sent.
 	WebhookURL, WebhookSecret string
-	// PrintsIn gives the country where a product is printed; nil: France, or Germany for a product whose
-	// name holds “hardcover”.
-	PrintsIn func(product string) string
 	// Download fetches the files of the orders, to check that their links work.
 	Download bool
 	// LoseReplies: an order is created, but its reply is lost (503).
@@ -143,8 +140,6 @@ func (s *Server) ServeHTTP(w http.ResponseWriter, r *http.Request) {
 	switch {
 	case path == "/v4/orders" && r.Method == http.MethodPost:
 		s.create(w, body)
-	case path == "/v4/orders:quote" && r.Method == http.MethodPost:
-		s.quote(w, body)
 	case path == "/v4/orders:search" && r.Method == http.MethodPost:
 		s.search(w, body)
 	case strings.HasPrefix(path, "/v3/products/") && r.Method == http.MethodGet:
@@ -255,50 +250,6 @@ func (s *Server) create(w http.ResponseWriter, body []byte) {
 		return
 	}
 	reply(w, http.StatusOK, o)
-}
-
-// country is where a product is printed.
-func (s *Server) country(product string) string {
-	switch {
-	case s.PrintsIn != nil:
-		return s.PrintsIn(product)
-	case strings.Contains(product, "hardcover"):
-		return "DE"
-	}
-	return "FR"
-}
-
-// quote answers with one quote per country. A product whose name holds “undelivered” has no carrier.
-func (s *Server) quote(w http.ResponseWriter, body []byte) {
-	var in struct {
-		OrderReferenceID string            `json:"orderReferenceId"`
-		Recipient        map[string]string `json:"recipient"`
-		Products         []Item            `json:"products"`
-	}
-	if err := json.Unmarshal(body, &in); err != nil || in.OrderReferenceID == "" || in.Recipient["country"] == "" || len(in.Products) == 0 {
-		fail(w, http.StatusBadRequest, "invalid", "", "Invalid quote")
-		return
-	}
-	quotes, at := []map[string]any{}, map[string]int{}
-	for i, it := range in.Products {
-		if !s.known(it.ProductUID) {
-			fail(w, http.StatusBadRequest, "invalid", fmt.Sprintf("products[%d]", i), "Invalid item")
-			return
-		}
-		country, methods := s.country(it.ProductUID), []map[string]any{{"name": "Colissimo", "type": "normal", "price": 5.82, "currency": "EUR"}}
-		if strings.Contains(it.ProductUID, "undelivered") {
-			methods = methods[:0]
-		}
-		key := fmt.Sprint(country, len(methods))
-		n, ok := at[key]
-		if !ok {
-			n = len(quotes)
-			at[key] = n
-			quotes = append(quotes, map[string]any{"id": rand.Text(), "itemReferenceIds": []string{}, "fulfillmentCountry": country, "shipmentMethods": methods})
-		}
-		quotes[n]["itemReferenceIds"] = append(quotes[n]["itemReferenceIds"].([]string), it.ItemReferenceID)
-	}
-	reply(w, http.StatusOK, map[string]any{"orderReferenceId": in.OrderReferenceID, "quotes": quotes})
 }
 
 // download fetches the files; an order whose file cannot be read fails.

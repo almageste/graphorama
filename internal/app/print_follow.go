@@ -109,10 +109,7 @@ func (uc PrintOrder) follow(ctx context.Context, pid domain.PortfolioID, id doma
 		next.follow(job)
 		out.Changed = !samePrint(seen, next)
 		if out.Changed {
-			next.UpdatedAt = uc.Clock.Now().UTC()
-			if seen.State != domain.PrintDraft || next.State != domain.PrintDraft {
-				next.Problem = "" // a draft still waits for the decision it was waiting for
-			}
+			next.Problem, next.UpdatedAt = "", uc.Clock.Now().UTC()
 			done, err := uc.Records.Follow(ctx, next, seen)
 			if err != nil {
 				return PrintFollowed{}, err

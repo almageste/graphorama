@@ -93,7 +93,7 @@ func (r *PrintRecordRepository) Sending(_ context.Context, x app.PrintRecord) er
 	if i < 0 || x.ClaimedAt == nil || r.items[i].ClaimedAt == nil || !r.items[i].ClaimedAt.Equal(*x.ClaimedAt) {
 		return app.ErrOrderChanged
 	}
-	r.items[i].KeyHint, r.items[i].Problem, r.items[i].Country = x.KeyHint, "", x.Country
+	r.items[i].KeyHint, r.items[i].Problem = x.KeyHint, ""
 	return nil
 }
 

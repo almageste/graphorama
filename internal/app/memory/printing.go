@@ -1,7 +1,6 @@
 package memory
 
 import (
-	"cmp"
 	"context"
 	"encoding/json"
 	"fmt"
@@ -22,8 +21,6 @@ type PrintProvider struct {
 	Down, LoseReplies bool
 	// KeyRefused: the key is no longer valid.
 	KeyRefused bool
-	// PrintsIn is the country where everything is printed; empty: France.
-	PrintsIn string
 }
 
 type memoryPrint struct {
@@ -61,22 +58,6 @@ func (p *PrintProvider) CheckProduct(_ context.Context, product string) error {
 		return app.ErrPrintProduct
 	}
 	return nil
-}
-
-func (p *PrintProvider) Countries(_ context.Context, req app.PrintRequest) (map[string]string, error) {
-	p.mu.Lock()
-	defer p.mu.Unlock()
-	if err := p.up(); err != nil {
-		return nil, err
-	}
-	out := map[string]string{}
-	for _, it := range req.Items {
-		if strings.HasPrefix(it.Product, "unknown") || it.Product == "" {
-			return nil, app.ErrPrintRefused
-		}
-		out[it.Reference] = cmp.Or(p.PrintsIn, "FR")
-	}
-	return out, nil
 }
 
 func (p *PrintProvider) Create(_ context.Context, req app.PrintRequest) (app.PrintJob, error) {

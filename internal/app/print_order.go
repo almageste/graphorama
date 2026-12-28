@@ -29,10 +29,7 @@ type PrintRecord struct {
 	ProviderState string
 	Shipments     []domain.Shipment
 	// Problem says why the order could not be sent; empty if all is well.
-	Problem PrintProblem
-	// Country is where the provider said it would print the books of the order, two letters (F-77); the
-	// first one abroad if there are several. Empty: no book, or not asked yet.
-	Country  string
+	Problem  PrintProblem
 	Attempts int
 	// ClaimedAt: a sending is in progress since then.
 	ClaimedAt *time.Time
@@ -44,9 +41,8 @@ type PrintRecord struct {
 }
 
 // PrintProblem is a cause of failure: “address:city,line1”, “author” (no address), “file”, “product”, “key”, “refused”,
-// “unavailable” (the order may exist nevertheless), “account” (the same, at another account),
-// “unstopped” (cancelled here, perhaps not at the provider) or “country:DE” (accepted as a draft, but a
-// book would be printed there and not in France: the photographer decides, F-77).
+// “unavailable” (the order may exist nevertheless), “account” (the same, at another account) or
+// “unstopped” (cancelled here, perhaps not at the provider).
 type PrintProblem string
 
 // Kind is the cause without its details.
@@ -110,7 +106,7 @@ type PrintRecordRepository interface {
 	// the record the first time. ErrOrderNotFound if the order is missing.
 	Claim(ctx context.Context, portfolio domain.PortfolioID, order domain.OrderID, artist domain.ArtistID, provider string, at, staleBefore time.Time) (PrintRecord, bool, error)
 	// Sending notes, just before the call to the provider, that the order may exist in the account
-	// r.KeyHint, printed in r.Country: known even if the server stops before Save. It clears the problem of the previous
+	// r.KeyHint: known even if the server stops before Save. It clears the problem of the previous
 	// try. ErrOrderChanged if r no longer holds the claim.
 	Sending(ctx context.Context, r PrintRecord) error
 	// Save updates a record and releases its claim.
@@ -377,9 +373,6 @@ func (uc PrintOrder) sendPart(ctx context.Context, o domain.Order, artist domain
 		r.Problem = printProblem(sendErr)
 	} else {
 		r.follow(job)
-		if job.State == domain.PrintDraft && r.abroad() {
-			r.Problem = PrintProblem("country:" + r.Country)
-		}
 	}
 	if err := uc.Records.Save(saveCtx, r); err != nil {
 		return nil, false, errors.Join(sendErr, err)
@@ -387,7 +380,7 @@ func (uc PrintOrder) sendPart(ctx context.Context, o domain.Order, artist domain
 	if sendErr != nil {
 		return &r, r.Problem != before, sendErr
 	}
-	return &r, r.Problem != "" && r.Problem != before, uc.advance(saveCtx, o, r)
+	return &r, false, uc.advance(saveCtx, o, r)
 }
 
 // address gives the recipient of a part and an email for the carrier: never the one of the buyer for a
@@ -418,9 +411,6 @@ func (uc PrintOrder) address(ctx context.Context, o domain.Order, artist domain.
 	}
 	return to, emails[0], nil
 }
-
-// abroad tells whether a book of the order would not be printed in France.
-func (r PrintRecord) abroad() bool { return r.Country != "" && r.Country != domain.BooksPrintedIn }
 
 // follow copies the state of the provider into the record.
 func (r *PrintRecord) follow(j PrintJob) {
@@ -469,7 +459,6 @@ func (uc PrintOrder) send(ctx context.Context, p domain.Portfolio, r *PrintRecor
 	if err != nil {
 		return PrintJob{}, err
 	}
-	var books []string
 	for _, it := range parts.items[r.ArtistID] {
 		if it.Product.ProviderRef == "" {
 			return PrintJob{}, fmt.Errorf("product %s: %w", it.ProductID, ErrPrintProduct)
@@ -481,24 +470,8 @@ func (uc PrintOrder) send(ctx context.Context, p domain.Portfolio, r *PrintRecor
 		item := PrintItem{Reference: it.ref, Product: it.Product.ProviderRef, Quantity: it.Quantity, FileURL: file}
 		if it.Book != nil {
 			item.Pages = it.Book.File.Pages
-			books = append(books, it.ref)
 		}
 		req.Items = append(req.Items, item)
-	}
-	if len(books) > 0 {
-		// The country can change from one order to the next: it is asked just before each sending (F-77).
-		countries, err := provider.Countries(ctx, req)
-		if err != nil {
-			return PrintJob{}, err
-		}
-		r.Country = domain.BooksPrintedIn
-		for _, ref := range books {
-			if c := countries[ref]; c != domain.BooksPrintedIn {
-				r.Country = c
-				break
-			}
-		}
-		req.Draft = req.Draft || r.abroad()
 	}
 	r.KeyHint = account.KeyHint
 	if err := uc.Records.Sending(ctx, *r); err != nil {
@@ -597,7 +570,6 @@ func (uc PrintOrder) Confirm(ctx context.Context, pid domain.PortfolioID, id dom
 	ctx = context.WithoutCancel(ctx)
 	seen := r
 	r.follow(job)
-	r.Problem = "" // the photographer has decided
 	r.UpdatedAt = uc.Clock.Now().UTC()
 	done, err := uc.Records.Follow(ctx, r, seen)
 	if err != nil {

@@ -151,8 +151,6 @@ func (s *server) printingDone(w http.ResponseWriter, r *http.Request, a adminReq
 // OrderPrint is the automatic printing on the page of an order.
 type OrderPrint struct {
 	State, Chip, Ref, Problem string
-	// Country is where the books of the order would be printed (F-77); empty: no book.
-	Country string
 	// ArtistID and Artist name the author who receives a limited print to sign (F-74); empty: the buyer.
 	// NoAddress: they have no delivery address yet.
 	ArtistID, Artist string
@@ -203,21 +201,6 @@ var stateProblems = map[domain.PrintState]string{
 	domain.PrintCancelled: msg("The order was cancelled at Gelato: nothing will be printed. Have it printed by hand, or cancel it here and refund the buyer."),
 }
 
-// countryNames are message keys, for the countries where a lab may print a book.
-var countryNames = map[string]string{
-	"AT": msg("Austria"), "BE": msg("Belgium"), "CH": msg("Switzerland"), "CZ": msg("the Czech Republic"), "DE": msg("Germany"),
-	"DK": msg("Denmark"), "ES": msg("Spain"), "FR": msg("France"), "GB": msg("the United Kingdom"), "IT": msg("Italy"),
-	"NL": msg("the Netherlands"), "NO": msg("Norway"), "PL": msg("Poland"), "PT": msg("Portugal"), "SE": msg("Sweden"), "US": msg("the United States"),
-}
-
-// countryName names a country; one that is not in the list keeps its code.
-func countryName(tr *translator, code string) string {
-	if name, ok := countryNames[code]; ok {
-		return tr.T(name)
-	}
-	return code
-}
-
 // printProblemText explains why an order could not be sent, or why it is stopped.
 func printProblemText(tr *translator, p app.PrintProblem) string {
 	switch p.Kind() {
@@ -238,8 +221,6 @@ func printProblemText(tr *translator, p app.PrintProblem) string {
 			text += " " + tr.T(addressFields[f])
 		}
 		return text + "."
-	case "country":
-		return tr.T("Gelato would not print the book of this order in France. Country: %s. The order waits as a draft: print it all the same, or cancel it.", countryName(tr, p.Fields()[0]))
 	case "author":
 		return tr.T("The author of this photo has no delivery address, to receive the print and sign it. Add it in Artists, then try again.")
 	case "file":
@@ -270,9 +251,6 @@ func orderPrint(tr *translator, o domain.Order, connected bool, v app.PrintPart)
 		rec = *v.Record
 	}
 	out := OrderPrint{State: tr.T(printStates[rec.State][0]), Chip: printStates[rec.State][1], Ref: rec.Ref, Problem: printProblemText(tr, rec.Problem)}
-	if rec.Country != "" {
-		out.Country = countryName(tr, rec.Country)
-	}
 	if v.Artist != nil {
 		out.ArtistID, out.Artist, out.NoAddress = string(v.Artist.ID), v.Artist.Name, v.Artist.Address.Line1 == ""
 		out.BadAddress = rec.Problem.Kind() == "address"

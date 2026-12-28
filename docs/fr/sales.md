@@ -49,10 +49,9 @@ blanche, les pages intérieures une par une, puis une page blanche. Un livre de 
 donc un PDF de 33 pages. Graphorama compte les pages mais ne vérifie pas leurs dimensions : ouvrez chez
 Gelato le brouillon de la première commande avant de l'imprimer.
 
-Les livres sont prévus pour être imprimés en France, mais Gelato choisit le pays et peut en changer.
-Graphorama le demande à Gelato avant chaque envoi, et la page de la commande affiche la réponse. Si un
-livre devait être imprimé ailleurs, toute la commande attend en brouillon, même si vous avez choisi
-d'imprimer sans attendre. Vous recevez un e-mail, puis vous l'imprimez quand même ou vous l'annulez.
+Vous choisissez la reliure de chaque livre, souple ou rigide, avec sa référence du labo ; les visiteurs ne
+choisissent pas. Gelato décide du lieu d'impression. En décembre 2026, ses livres souples destinés à la
+France y étaient imprimés, et ses livres rigides en Allemagne.
 
 Un livre commandé ne se supprime pas : masquez-le, ou retirez-le de la vente.
 

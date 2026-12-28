@@ -24,8 +24,6 @@ type PrintSimulator interface {
 	SetLoseReplies(lose bool)
 	// Files returns the links of an order, by item reference.
 	Files(reference string) map[string]string
-	// PrintIn changes the country where everything is printed, France at first.
-	PrintIn(country string)
 }
 
 // PrintProvider checks the contract of app.PrintProvider (F-43, F-45, S-06).
@@ -55,24 +53,6 @@ func PrintProvider(t *testing.T, newProvider func(t *testing.T) (app.PrintProvid
 	}
 	is("unknown product", p.CheckProduct(ctx, "unknown_product"), app.ErrPrintProduct)
 	is("empty product", p.CheckProduct(ctx, ""), app.ErrPrintProduct)
-
-	// Country of printing (F-77): asked without creating anything.
-	quote := request("order-0", false)
-	quote.Items[1].Pages = 33
-	for _, country := range []string{"FR", "DE"} {
-		sim.PrintIn(country)
-		if got, err := p.Countries(ctx, quote); err != nil || !reflect.DeepEqual(got, map[string]string{"1": country, "2": country}) {
-			t.Errorf("printed in %s: %v, %v", country, got, err)
-		}
-	}
-	sim.PrintIn("FR")
-	quote.Items[1].Product = "unknown_product"
-	_, err := p.Countries(ctx, quote)
-	is("country of an unknown product", err, app.ErrPrintRefused)
-	sim.SetDown(true)
-	_, err = p.Countries(ctx, request("order-0", false))
-	is("country during an outage", err, app.ErrPrintUnavailable)
-	sim.SetDown(false)
 
 	// Order, then production, shipping.
 	job, err := p.Create(ctx, request("order-1", false))

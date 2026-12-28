@@ -15,7 +15,6 @@ import (
 	"io"
 	"net/http"
 	"net/url"
-	"slices"
 	"strings"
 	"time"
 	"unicode/utf8"
@@ -287,58 +286,6 @@ func newItem(it app.PrintItem) item {
 		out.PageCount = it.Pages + 1
 	}
 	return out
-}
-
-func (p *Provider) Countries(ctx context.Context, req app.PrintRequest) (map[string]string, error) {
-	to, err := shippingAddress(req.Shipping, req.Email)
-	if err != nil {
-		return nil, err
-	}
-	in := struct {
-		OrderReferenceID    string  `json:"orderReferenceId"`
-		CustomerReferenceID string  `json:"customerReferenceId"`
-		Currency            string  `json:"currency"`
-		AllowMultipleQuotes bool    `json:"allowMultipleQuotes"` // one per country, not only the first
-		Recipient           address `json:"recipient"`
-		Products            []item  `json:"products"`
-	}{req.Reference, req.Reference, req.Currency, true, to, nil}
-	for _, it := range req.Items {
-		in.Products = append(in.Products, newItem(it))
-	}
-	var out struct {
-		Quotes []struct {
-			ItemReferenceIDs   []string                           `json:"itemReferenceIds"`
-			FulfillmentCountry string                             `json:"fulfillmentCountry"`
-			ShipmentMethods    []struct{ Type string }            `json:"shipmentMethods"`
-			Products           []struct{ ItemReferenceID string } `json:"products"`
-		} `json:"quotes"`
-	}
-	err = p.call(ctx, http.MethodPost, p.orderAPI+"/v4/orders:quote", in, &out)
-	if errors.Is(err, app.ErrPrintJobNotFound) || errors.Is(err, app.ErrPrintTooLate) {
-		return nil, fmt.Errorf("%w: %v", app.ErrPrintRefused, err)
-	}
-	if err != nil {
-		return nil, err
-	}
-	countries := map[string]string{}
-	for _, q := range out.Quotes {
-		// Some books have a price, but no carrier for the country of the buyer.
-		if len(q.FulfillmentCountry) != 2 || !slices.ContainsFunc(q.ShipmentMethods, func(m struct{ Type string }) bool { return m.Type != "pick_up" }) {
-			continue
-		}
-		for _, ref := range q.ItemReferenceIDs {
-			countries[ref] = strings.ToUpper(q.FulfillmentCountry)
-		}
-		for _, x := range q.Products {
-			countries[x.ItemReferenceID] = strings.ToUpper(q.FulfillmentCountry)
-		}
-	}
-	for _, it := range req.Items {
-		if countries[it.Reference] == "" {
-			return nil, fmt.Errorf("%w: Gelato does not deliver %q there", app.ErrPrintRefused, it.Product)
-		}
-	}
-	return countries, nil
 }
 
 func (p *Provider) Create(ctx context.Context, req app.PrintRequest) (app.PrintJob, error) {

@@ -148,7 +148,7 @@ func TestAdminPrinting(t *testing.T) {
 		t.Errorf("outage: %d, the provider must repeat", code)
 	}
 	lab.Down = false
-	// A book printed abroad waits for the photographer (F-77).
+	// A book is sent like a print (F-44).
 	book := testBook(t, f.alpha.ID, "north", func(b *domain.Book) {
 		b.File = domain.BookFile{Key: "p/north.pdf", Bytes: 10, Pages: 33}
 		b.Product.Provider, b.Product.ProviderRef = "gelato", "book"
@@ -162,11 +162,10 @@ func TestAdminPrinting(t *testing.T) {
 		Shipping: domain.Address{Name: "Camille Rivière", Line1: "12 rue des Lilas", PostalCode: "35000", City: "Rennes", Country: "FR"}}); err != nil {
 		t.Fatal(err)
 	}
-	lab.PrintsIn = "DE"
 	if _, to := post("/admin/orders/o2/print", url.Values{"do": {"send"}}); !strings.Contains(to, "ok=print") {
 		t.Errorf("book: %s", to)
 	}
-	shows("book abroad", page("/admin/orders/o2"), "Brouillon à confirmer", "Pays : Allemagne.", "Pays d&#39;impression du livre : Allemagne", "Imprimer la commande")
+	shows("book", page("/admin/orders/o2"), "Brouillon à confirmer", "Imprimer la commande")
 	if code, _ := post("/admin/printing/disconnect", url.Values{}); code != http.StatusUnprocessableEntity {
 		t.Errorf("disconnection without the password: %d", code)
 	}

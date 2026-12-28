@@ -45,10 +45,9 @@ Gelato wants a single PDF: the whole cover on one wide page (back, spine, front)
 pages one by one, then a blank page. A book of 30 inner pages is thus a PDF of 33 pages. Graphorama counts
 the pages but does not check their size: open the draft of the first order at Gelato before you print it.
 
-Books are meant to be printed in France, but Gelato chooses the country and can change it. Graphorama asks
-Gelato before each sending, and the page of the order shows the answer. If a book would be printed
-elsewhere, the whole order waits as a draft, even if you chose to print without waiting. You receive an
-email, then you print it all the same or cancel it.
+You choose the binding of each book, softcover or hardcover, with its lab reference; visitors do not choose.
+Gelato decides where it prints. In December 2026, its softcover books for France were printed in France, and
+its hardcover ones in Germany.
 
 An ordered book cannot be deleted: hide it, or withdraw it from sale.
 
