@@ -271,7 +271,8 @@ type TagRepository interface {
 
 type ProductRepository interface {
 	Save(ctx context.Context, p domain.Product) error
-	// List returns the catalog of the portfolio, by ascending price then label.
+	// List returns the catalog of the portfolio, by ascending price then label. The product of a book
+	// (domain.Book) is not part of it.
 	List(ctx context.Context, portfolio domain.PortfolioID) ([]domain.Product, error)
 	// FindByID returns a product; ErrProductNotFound if it is missing.
 	FindByID(ctx context.Context, portfolio domain.PortfolioID, id domain.ProductID) (domain.Product, error)
@@ -281,6 +282,28 @@ type ProductRepository interface {
 	// appears in an order: it must then be withdrawn from sale (Active = false).
 	Delete(ctx context.Context, portfolio domain.PortfolioID, id domain.ProductID) error
 }
+
+// BookRepository stores the photo books (F-44), each with its product.
+type BookRepository interface {
+	// Save creates or replaces a book (identity: ID) and its product. ErrDuplicateSlug if another
+	// book of the portfolio has this slug, ErrFileKeyInUse if it has this PDF.
+	Save(ctx context.Context, b domain.Book) error
+	// FindByID and FindBySlug find a book, published or not, or return ErrBookNotFound.
+	FindByID(ctx context.Context, portfolio domain.PortfolioID, id domain.BookID) (domain.Book, error)
+	FindBySlug(ctx context.Context, portfolio domain.PortfolioID, slug string) (domain.Book, error)
+	// FindByProduct finds the book sold as this product, or returns ErrBookNotFound.
+	FindByProduct(ctx context.Context, portfolio domain.PortfolioID, product domain.ProductID) (domain.Book, error)
+	// List returns every book, published or not, most recent first.
+	List(ctx context.Context, portfolio domain.PortfolioID) ([]domain.Book, error)
+	// Delete deletes a book and its product. ErrBookHasOrders if it was ordered.
+	Delete(ctx context.Context, portfolio domain.PortfolioID, id domain.BookID) error
+}
+
+var (
+	ErrBookNotFound = errors.New("book not found")
+	// ErrBookHasOrders: an ordered book stays, for the history.
+	ErrBookHasOrders = errors.New("book present in orders: hide it instead of deleting it")
+)
 
 // OrderRepository stores the orders (F-35; created by the payment since J4).
 type OrderRepository interface {
@@ -401,8 +424,8 @@ var (
 	// ErrProductHasOrders: an ordered product stays in the catalog, for the history.
 	ErrProductHasOrders = errors.New("product present in orders or in the register of an edition: withdraw it from sale instead")
 	ErrDuplicateSlug    = errors.New("identifier already used in this portfolio")
-	// ErrFileKeyInUse: the given files already belong to another photo (S-01).
-	ErrFileKeyInUse     = errors.New("file already used by another photo")
+	// ErrFileKeyInUse: the given files already belong to another photo or book (S-01).
+	ErrFileKeyInUse     = errors.New("file already used by another photo or book")
 	ErrAPITokenNotFound = errors.New("API token not found")
 	ErrPhotoHasOrders   = errors.New("photo tied to orders or to the register of an edition: hide it instead of deleting it")
 	// ErrCheckoutOpen: a payment can still be settled for this photo or product (payment page

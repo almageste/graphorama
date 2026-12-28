@@ -30,6 +30,8 @@ type galleryData struct {
 	// editions: registers of the limited editions, oldest first.
 	editions []domain.EditionRegister
 	artists  map[domain.ArtistID]domain.Artist
+	// books: without their product, which is in products.
+	books map[domain.BookID]domain.Book
 }
 
 // Gallery groups the in-memory gallery repositories, which share their data.
@@ -41,6 +43,7 @@ type Gallery struct {
 	Orders   *OrderRepository
 	Editions *EditionRepository
 	Artists  *ArtistRepository
+	Books    *BookRepository
 }
 
 func NewGallery() Gallery {
@@ -52,8 +55,9 @@ func NewGallery() Gallery {
 		photoTags:     map[domain.PhotoID][]domain.TagID{},
 		photoProducts: map[domain.PhotoID][]domain.ProductID{},
 		artists:       map[domain.ArtistID]domain.Artist{},
+		books:         map[domain.BookID]domain.Book{},
 	}
-	return Gallery{&PhotoRepository{d}, &SeriesRepository{d}, &TagRepository{d}, &ProductRepository{d}, &OrderRepository{d}, &EditionRepository{d}, &ArtistRepository{d}}
+	return Gallery{&PhotoRepository{d}, &SeriesRepository{d}, &TagRepository{d}, &ProductRepository{d}, &OrderRepository{d}, &EditionRepository{d}, &ArtistRepository{d}, &BookRepository{d}}
 }
 
 // ---- Photos -----------------------------------------------------------------------------
@@ -389,7 +393,7 @@ func (r *ProductRepository) List(_ context.Context, pid domain.PortfolioID) ([]d
 	defer r.d.mu.Unlock()
 	out := []domain.Product{}
 	for _, p := range r.d.products {
-		if p.PortfolioID == pid {
+		if p.PortfolioID == pid && !r.d.isBook(p.ID) {
 			out = append(out, p)
 		}
 	}

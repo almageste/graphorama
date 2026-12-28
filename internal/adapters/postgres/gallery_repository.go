@@ -9,6 +9,7 @@ import (
 	"time"
 
 	"github.com/jackc/pgx/v5"
+	"github.com/jackc/pgx/v5/pgconn"
 	"github.com/jackc/pgx/v5/pgxpool"
 
 	"github.com/almageste/graphorama/internal/app"
@@ -481,8 +482,17 @@ type ProductRepository struct{ Pool *pgxpool.Pool }
 
 var _ app.ProductRepository = ProductRepository{}
 
+// execer is a pool or a transaction.
+type execer interface {
+	Exec(ctx context.Context, sql string, args ...any) (pgconn.CommandTag, error)
+}
+
 func (r ProductRepository) Save(ctx context.Context, p domain.Product) error {
-	tag, err := r.Pool.Exec(ctx, `
+	return saveProduct(ctx, r.Pool, p)
+}
+
+func saveProduct(ctx context.Context, db execer, p domain.Product) error {
+	tag, err := db.Exec(ctx, `
 		INSERT INTO products (id, portfolio_id, kind, label, provider, provider_ref, price_cents, currency, active)
 		VALUES ($1, $2, $3, $4, $5, $6, $7, $8, $9)
 		ON CONFLICT (id) DO UPDATE SET kind = EXCLUDED.kind, label = EXCLUDED.label, provider = EXCLUDED.provider,
@@ -502,7 +512,9 @@ func (r ProductRepository) Save(ctx context.Context, p domain.Product) error {
 func (r ProductRepository) List(ctx context.Context, pid domain.PortfolioID) ([]domain.Product, error) {
 	rows, err := r.Pool.Query(ctx, `
 		SELECT id, portfolio_id, kind, label, provider, coalesce(provider_ref, ''), price_cents, currency, active
-		FROM products WHERE portfolio_id = $1 ORDER BY price_cents, label, id`, pid)
+		FROM products p WHERE portfolio_id = $1
+			AND NOT EXISTS (SELECT 1 FROM books b WHERE b.portfolio_id = p.portfolio_id AND b.product_id = p.id)
+		ORDER BY price_cents, label, id`, pid)
 	if err != nil {
 		return nil, err
 	}
