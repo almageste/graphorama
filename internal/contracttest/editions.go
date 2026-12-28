@@ -266,6 +266,9 @@ func Editions(t *testing.T, newRepos func(t *testing.T) (GalleryRepos, app.Order
 		if got, err := repo.Numbered(ctx, c.pid, c.product, at); err != nil || got != c.want {
 			t.Errorf("numbered, %s: %v, %v", name, got, err)
 		}
+		if got, err := repo.HasProduct(ctx, c.pid, c.product); err != nil || got != (c.pid == a && c.product != "x") {
+			t.Errorf("edition in this size, %s: %v, %v", name, got, err)
+		}
 	}
 	// A payment page already states the size: until it expires, a real one counts as a numbered print.
 	for _, test := range []bool{true, false} {

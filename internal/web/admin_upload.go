@@ -74,7 +74,8 @@ func (s *server) adminUpload(w http.ResponseWriter, r *http.Request, a adminRequ
 		for _, u := range list {
 			if u.Product.Active {
 				v.Products = append(v.Products, ProductChoice{ID: string(u.Product.ID), Label: u.Product.Label,
-					Price: a.Price(u.Product.PriceCents, u.Product.Currency), Active: true})
+					Price: a.Price(u.Product.PriceCents, u.Product.Currency), Active: true,
+					Numbered: u.Product.Kind == domain.ProductNumbered})
 			}
 		}
 	}

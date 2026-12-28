@@ -12,7 +12,7 @@
 {{if .Body.Copies}}<div class="admin-table-wrap"><table class="admin-table">
 <thead><tr><th scope="col">{{t "Number"}}</th><th scope="col">{{t "Owner"}}</th><th scope="col">{{t "Date"}}</th><th scope="col">{{t "Signature"}}</th><th scope="col">{{t "State"}}</th><th scope="col"><span class="visually-hidden">{{t "Change"}}</span></th></tr></thead>
 <tbody>{{range .Body.Copies}}<tr{{if not .Held}} class="is-off"{{end}}>
-<td class="admin-num">{{.Number}}{{if .Test}} <span class="chip chip--hidden">{{t "Test"}}</span>{{end}}</td>
+<td class="admin-num">{{.Number}}</td>
 <td>{{.Holder}}{{if .OrderURL}} <a class="admin-link" href="{{.OrderURL}}">{{.Order}}</a>{{if .OrderCancelled}} <span class="chip chip--draft">{{t "Order cancelled"}}</span>{{end}}{{end}}{{with .Note}}<br><span class="admin-muted">{{.}}</span>{{end}}</td>
 <td>{{.Date}}</td>
 <td>{{if .Signed}}{{.Signed}}{{else}}<span class="admin-muted">{{t "Not signed"}}</span>{{end}}</td>
@@ -29,6 +29,7 @@
 </form></details>{{end}}</td>
 </tr>{{end}}</tbody>
 </table></div>
+{{if .Body.HasTest}}<p class="admin-help">{{t "Test 1, Test 2…: purchases paid with a test card. They are numbered apart and take no real number."}}</p>{{end}}
 {{else}}<p class="admin-help">{{t "No print yet. The sales of the site are added here by themselves."}}</p>{{end}}
 </section>
 <section class="admin-card">
@@ -65,7 +66,7 @@
 </section>{{end}}
 {{if not .Body.InUse}}<section class="admin-card admin-card--danger">
 <h2 class="admin-subtitle">{{t "Delete"}}</h2>
-<p class="admin-help">{{t "No print is numbered yet: deleting the edition makes this size free again, without a limit."}}</p>
+<p class="admin-help">{{t "No print is numbered yet: deleting the edition takes this size off the photo until you create another one."}}</p>
 <form method="post" action="{{base}}/admin/editions/{{.Body.ID}}/delete">
 <input type="hidden" name="csrf" value="{{.CSRF}}">
 <button class="btn btn--small btn--secondary btn--danger-text" type="submit">{{t "Delete the edition"}}</button>

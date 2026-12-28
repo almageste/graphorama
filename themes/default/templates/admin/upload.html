@@ -41,7 +41,7 @@
 </fieldset>
 {{if .Body.Products}}<fieldset class="admin-fieldset">
 <legend>{{t "Products on offer"}}</legend>
-{{range .Body.Products}}<label class="admin-check"><input type="checkbox" name="products" value="{{.ID}}"> {{.Label}} <span class="admin-muted">· {{.Price}}</span></label>{{end}}
+{{range .Body.Products}}<label class="admin-check"><input type="checkbox" name="products" value="{{.ID}}"> <span>{{.Label}} <span class="admin-muted">· {{.Price}}{{if .Numbered}} · {{t "numbered art print, hidden until you create its edition on the page of the photo"}}{{end}}</span></span></label>{{end}}
 <p class="admin-help">{{t "A private print file is prepared for photos on sale."}}</p>
 </fieldset>{{end}}
 <button id="upload-publish" class="btn" type="submit" disabled>{{t "Publish"}}<span></span></button>
