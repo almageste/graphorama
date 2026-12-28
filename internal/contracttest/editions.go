@@ -254,8 +254,27 @@ func Editions(t *testing.T, newRepos func(t *testing.T) (GalleryRepos, app.Order
 		"numbered": {a, product(2), true}, "edition without copies": {a, product(3), false},
 		"other portfolio (F-51)": {b, product(2), false}, "invalid": {a, "x", false},
 	} {
-		if got, err := repo.Numbered(ctx, c.pid, c.product); err != nil || got != c.want {
+		if got, err := repo.Numbered(ctx, c.pid, c.product, at); err != nil || got != c.want {
 			t.Errorf("numbered, %s: %v, %v", name, got, err)
+		}
+	}
+	// A payment page already states the size: until it expires, a real one counts as a numbered print.
+	for _, test := range []bool{true, false} {
+		if _, err := repo.Change(ctx, a, empty.ID, func(r *domain.EditionRegister) error {
+			return r.Reserve(domain.EditionReservation{ID: domain.ReservationID(copyID(110)), Test: test, ExpiresAt: at.Add(time.Hour)}, at)
+		}); err != nil {
+			t.Fatal(err)
+		}
+		for when, want := range map[time.Time]bool{at: !test, at.Add(2 * time.Hour): false} {
+			if got, err := repo.Numbered(ctx, a, product(3), when); err != nil || got != want {
+				t.Errorf("being paid for, test %v, at %s: %v, %v", test, when, got, err)
+			}
+		}
+		if _, err := repo.Change(ctx, a, empty.ID, func(r *domain.EditionRegister) error {
+			r.CancelReservation(domain.ReservationID(copyID(110)))
+			return nil
+		}); err != nil {
+			t.Fatal(err)
 		}
 	}
 	if err := g.Photos.Delete(ctx, a, photo(2)); !errors.Is(err, app.ErrPhotoHasOrders) {

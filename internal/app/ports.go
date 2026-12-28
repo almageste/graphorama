@@ -358,8 +358,8 @@ type EditionRepository interface {
 	// calls no repository. The reservations are replaced by those of the register.
 	Change(ctx context.Context, portfolio domain.PortfolioID, id domain.EditionID, fn func(*domain.EditionRegister) error) (domain.EditionRegister, error)
 	// Numbered tells whether a real print of this size, whatever the photo, was ever entered in a
-	// register. Test sales do not count.
-	Numbered(ctx context.Context, portfolio domain.PortfolioID, product domain.ProductID) (bool, error)
+	// register, or is being paid for at that time. Test sales do not count.
+	Numbered(ctx context.Context, portfolio domain.PortfolioID, product domain.ProductID, at time.Time) (bool, error)
 	// Delete removes an edition whose register is empty; otherwise ErrEditionInUse.
 	Delete(ctx context.Context, portfolio domain.PortfolioID, id domain.EditionID) error
 }
@@ -368,7 +368,7 @@ var (
 	ErrEditionNotFound  = errors.New("edition not found")
 	ErrDuplicateEdition = errors.New("this photo already has an edition in this size")
 	// ErrProductNumbered: the numbered prints and their certificates state the size they were sold in.
-	ErrProductNumbered = errors.New("limited prints are numbered in this size: its name and its type stay")
+	ErrProductNumbered = errors.New("limited prints are numbered or being paid for in this size: its name and its type stay")
 	// ErrEditionInUse: the register is kept, close the edition instead.
 	ErrEditionInUse = errors.New("the register of this edition is not empty: close the edition instead")
 )

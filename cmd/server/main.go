@@ -354,7 +354,7 @@ func run(ctx context.Context, logger *slog.Logger, lookup config.Lookup) error {
 		Appearance: &app.EditAppearance{Portfolios: portfolios, Versions: postgres.AppearanceRepository{Pool: pool},
 			Logos: postgres.LogoRepository{Pool: pool}, IDs: ids, Clock: clock},
 		Taxonomy: &app.Taxonomy{Gallery: gallery, IDs: ids, Suggestions: suggestions},
-		Catalog:  &app.Catalog{Products: products, Editions: gallery.Editions, IDs: ids, CheckLab: printing.CheckProduct},
+		Catalog:  &app.Catalog{Products: products, Editions: gallery.Editions, Clock: clock, IDs: ids, CheckLab: printing.CheckProduct},
 		Editions: &app.Editions{Editions: gallery.Editions, Photos: gallery.Photos, Orders: postgres.OrderRepository{Pool: pool}, IDs: ids, Clock: clock},
 		Artists:  &app.Artists{Artists: gallery.Artists, IDs: ids},
 		Orders: &app.ManageOrders{Editions: gallery.Editions, Orders: orders, Photos: gallery.Photos, Products: products,

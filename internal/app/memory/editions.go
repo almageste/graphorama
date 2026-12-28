@@ -3,6 +3,7 @@ package memory
 import (
 	"context"
 	"slices"
+	"time"
 
 	"github.com/almageste/graphorama/internal/app"
 	"github.com/almageste/graphorama/internal/domain"
@@ -74,11 +75,13 @@ func (r *EditionRepository) Change(_ context.Context, pid domain.PortfolioID, id
 	return cloneRegister(x), nil
 }
 
-func (r *EditionRepository) Numbered(_ context.Context, pid domain.PortfolioID, product domain.ProductID) (bool, error) {
+func (r *EditionRepository) Numbered(_ context.Context, pid domain.PortfolioID, product domain.ProductID, at time.Time) (bool, error) {
 	r.d.mu.Lock()
 	defer r.d.mu.Unlock()
 	return slices.ContainsFunc(r.d.editions, func(x domain.EditionRegister) bool {
-		return x.PortfolioID == pid && x.ProductID == product && slices.ContainsFunc(x.Copies, func(c domain.EditionCopy) bool { return !c.Test })
+		return x.PortfolioID == pid && x.ProductID == product &&
+			(slices.ContainsFunc(x.Copies, func(c domain.EditionCopy) bool { return !c.Test }) ||
+				slices.ContainsFunc(x.Reservations, func(r domain.EditionReservation) bool { return !r.Test && r.ExpiresAt.After(at) }))
 	}), nil
 }
 
