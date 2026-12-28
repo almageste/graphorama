@@ -56,6 +56,10 @@ par exemple 2 en 40 × 60 cm. Le format doit être un tirage coché dans les pro
   signature et état. Les ventes du site s'ajoutent toutes seules. Ajoutez à la main les tirages vendus
   ailleurs, offerts ou gardés, et ceux réalisés avant la série : leurs numéros ne sont plus en vente.
   Les épreuves d'artiste sont numérotées à part (EA 1, EA 2…). Le registre se télécharge en CSV.
+- Chaque tirage a un **certificat d'authenticité** à imprimer depuis le registre : photo, auteur,
+  format, numéro et date de la signature. Il ne nomme pas l'acheteur, et reprend le nombre
+  d'exemplaires annoncé à la vente, même si vous l'avez baissé depuis. Appuyez sur *Imprimer le
+  certificat*, puis signez-le à la main.
 - Annuler une commande qui n'est pas partie au labo rend son numéro. Une fois au labo, le tirage
   existe peut-être : libérez ou retirez le numéro vous-même dans le registre. Un tirage abîmé peut être
   remplacé par un nouveau avec le même numéro. Aucune ligne n'est jamais effacée.

@@ -948,5 +948,12 @@
   "Correct the address of %s": "Corriger l'adresse : %s",
   "The carrier needs a first name and a last name for the recipient.": "Le transporteur a besoin d'un prénom et d'un nom pour le destinataire.",
   "The site had no artist when this limited print was sold: order it by hand. Add an artist with their address, and the next ones will be sent to them.": "Le site n'avait aucun artiste quand ce tirage limité a été vendu : commandez-le à la main. Ajoutez un artiste avec son adresse, et les prochains lui seront envoyés.",
-  "Your limited print goes through its author, who numbers and signs it before shipping it to you.": "Votre tirage limité passe par son auteur, qui le numérote et le signe avant de vous l'expédier."
+  "Your limited print goes through its author, who numbers and signs it before shipping it to you.": "Votre tirage limité passe par son auteur, qui le numérote et le signe avant de vous l'expédier.",
+  "Certificate": "Certificat",
+  "Certificate of authenticity": "Certificat d'authenticité",
+  "No. %d of %d": "N° %d sur %d",
+  "Artist's proof no. %d": "Épreuve d'artiste n° %d",
+  "Limited edition of %d print in this size|Limited edition of %d prints in this size": "Série limitée à %d tirage dans ce format|Série limitée à %d tirages dans ce format",
+  "Only the certificate comes out on paper. Sign it by hand, and give it with the print.": "Seul le certificat sort sur le papier. Signez-le à la main et joignez-le au tirage.",
+  "Print the certificate": "Imprimer le certificat"
 }

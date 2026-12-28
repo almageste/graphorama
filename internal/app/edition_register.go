@@ -3,6 +3,7 @@ package app
 import (
 	"context"
 	"errors"
+	"slices"
 	"time"
 
 	"github.com/almageste/graphorama/internal/domain"
@@ -119,4 +120,50 @@ func releaseOrder(ctx context.Context, repo EditionRepository, o domain.Order, a
 		errs = append(errs, err)
 	}
 	return errors.Join(errs...)
+}
+
+// Certificate is what a certificate of authenticity states (F-75). It does not name the owner: the print
+// can change hands.
+type Certificate struct {
+	Photo   domain.Photo
+	Edition domain.Edition
+	Copy    domain.EditionCopy
+	// Author is empty if the portfolio has no artist.
+	Author string
+}
+
+// Certificate returns ErrCopyNotFound for a print that no longer has an owner, or that was never really
+// sold (test payment).
+func (uc Editions) Certificate(ctx context.Context, pid domain.PortfolioID, id domain.EditionID, copyID domain.CopyID) (Certificate, error) {
+	v, err := uc.Register(ctx, pid, id)
+	if err != nil {
+		return Certificate{}, err
+	}
+	i := slices.IndexFunc(v.Copies, func(c domain.EditionCopy) bool { return c.ID == copyID && c.Status == domain.CopyHeld && !c.Test })
+	if i < 0 {
+		return Certificate{}, domain.ErrCopyNotFound
+	}
+	out := Certificate{Edition: v.Edition, Copy: v.Copies[i]}
+	if out.Photo, err = uc.Photos.FindByID(ctx, pid, v.PhotoID); err != nil {
+		return Certificate{}, err
+	}
+	artists, err := listArtists(ctx, uc.Artists, pid)
+	if err != nil {
+		return Certificate{}, err
+	}
+	// The author of a sold print is the one of the sale, as for its signature (F-74), and the size of
+	// the edition is the one announced to its buyer, even if it went down since then.
+	photo := out.Photo
+	for _, it := range v.Orders[out.Copy.OrderID].Items {
+		if it.Edition != nil && it.Edition.ID == id {
+			out.Edition.Size = it.Edition.Size
+			if it.Edition.ArtistID != "" {
+				photo.ArtistID = it.Edition.ArtistID
+			}
+		}
+	}
+	if a := domain.AuthorOf(photo, artists); a != nil {
+		out.Author = a.Name
+	}
+	return out, nil
 }
