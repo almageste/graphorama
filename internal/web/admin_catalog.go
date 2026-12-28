@@ -138,7 +138,7 @@ func productError(tr *translator, err error) string {
 	case errors.Is(err, domain.ErrInvalidProductKind):
 		return tr.T("Unknown product type.")
 	case errors.Is(err, app.ErrProductNumbered):
-		return tr.T("Limited prints are already numbered in this size: its name and its type can no longer change. Add another product instead.")
+		return tr.T("Limited prints are already numbered or being paid for in this size: its name and its type can no longer change. Add another product instead.")
 	case errors.Is(err, app.ErrPrintProduct):
 		return tr.T("Gelato does not know this lab reference: copy the product UID from your Gelato account.")
 	case errors.Is(err, domain.ErrInvalidPrintLab):
