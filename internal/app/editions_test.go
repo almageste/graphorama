@@ -420,3 +420,36 @@ func TestNumberedSizeKeepsItsName(t *testing.T) {
 		t.Errorf("price: %+v, %v", got, err)
 	}
 }
+
+// A refused purchase leaves nothing behind: neither a print nor a photo that cannot be deleted.
+func TestLimitedSaleRefusedHoldsNothing(t *testing.T) {
+	ctx := context.Background()
+	f := newSaleFixture(t, 3)
+	in := app.CheckoutInput{Buyer: "a", Lines: []app.CartLine{{PhotoSlug: "lac", Product: "limited", Quantity: 1}},
+		MayReserve: func(domain.EditionID) bool { return false }}
+	if _, err := f.checkout.Execute(ctx, "p1", in); !errors.Is(err, app.ErrTooManyReservations) {
+		t.Errorf("visitor above the bound: %v", err)
+	}
+	if e, err := f.g.Editions.Find(ctx, "p1", f.edition.ID); err != nil || len(e.Reservations) != 0 {
+		t.Errorf("reservations: %+v, %v", e.Reservations, err)
+	}
+	if err := f.g.Photos.Delete(ctx, "p1", "ph"); err != nil {
+		t.Errorf("deletion of the photo after a refusal: %v", err)
+	}
+}
+
+// The bound counts the visitors, not the payment pages of one of them.
+func TestLimitedSaleBoundCountsBuyers(t *testing.T) {
+	f := newSaleFixture(t, 3)
+	calls := 0
+	in := app.CheckoutInput{Buyer: "a", Lines: []app.CartLine{{PhotoSlug: "lac", Product: "limited", Quantity: 1}},
+		MayReserve: func(domain.EditionID) bool { calls++; return true }}
+	for range 3 {
+		if _, err := f.checkout.Execute(context.Background(), "p1", in); err != nil {
+			t.Fatal(err)
+		}
+	}
+	if calls != 1 {
+		t.Errorf("%d prints counted for one buyer", calls)
+	}
+}

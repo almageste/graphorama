@@ -46,8 +46,9 @@ example 2 in 40 × 60 cm. The size must be a print ticked in *Products on offer*
   a buyer who comes back and starts again is not blocked by their own reservation. It is necessary
   for the purchase and holds nothing but a random number.
 - In rare cases, a payment is confirmed long after its page expired, and somebody else bought the
-  last print in the meantime. A buyer can also pay twice, from two pages they opened. The order is then recorded without a number: the administration and
-  your email tell you to refund this item, from your Stripe account.
+  last print in the meantime. A buyer can also pay twice, from two pages they opened. The order is
+  then recorded without a number: the administration and your email tell you to refund this item,
+  from your Stripe account.
 - A purchase in Stripe test mode takes no real number.
 - With automatic printing, limited prints are not sent to Gelato yet: order them by hand.
 - The number of prints can change until the first one is numbered. After that it only goes down,

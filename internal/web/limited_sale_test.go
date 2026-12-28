@@ -112,3 +112,31 @@ func TestLimitedOrderTexts(t *testing.T) {
 		}
 	}
 }
+
+// A single client never holds a whole edition.
+func TestReservationsPerClient(t *testing.T) {
+	f, _ := salesFixture(t)
+	if err := f.gallery.Editions.Create(context.Background(), domain.Edition{ID: "ed", PortfolioID: "p1", PhotoID: "b", ProductID: "pr2", Size: 10,
+		CreatedAt: time.Date(2026, 12, 20, 0, 0, 0, 0, time.UTC)}); err != nil {
+		t.Fatal(err)
+	}
+	photo, err := f.gallery.Photos.FindByID(context.Background(), "p1", "b")
+	if err != nil {
+		t.Fatal(err)
+	}
+	buy := func(cookie string) string {
+		return postForm(f.handler, "/checkout", url.Values{"photo": {photo.Slug}, "product": {"pr2"}}, map[string]string{"Cookie": cookie}).Header().Get("Location")
+	}
+	first := postForm(f.handler, "/checkout", url.Values{"photo": {photo.Slug}, "product": {"pr2"}}, nil).Result().Cookies()[0]
+	for i := range reservationLimit - 1 {
+		if loc := buy(""); !strings.HasPrefix(loc, "https://paiement.exemple/") {
+			t.Fatalf("print %d refused: %s", i+2, loc)
+		}
+	}
+	if loc := buy(""); !strings.Contains(loc, "purchase=too-many") {
+		t.Errorf("above the limit: %s", loc)
+	}
+	if loc := buy(buyerCookie + "=" + first.Value); !strings.HasPrefix(loc, "https://paiement.exemple/") {
+		t.Errorf("a buyer who starts again holds no other print: %s", loc)
+	}
+}
