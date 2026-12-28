@@ -1,0 +1,30 @@
+{{define "content"}}
+<div class="admin-head">
+<h1 class="admin-title">{{t "Artists"}}</h1>
+<p class="admin-head__aside">{{t "The authors of the photos. Their name appears on the page of each photo."}}</p>
+</div>
+{{if .Body.Artists}}
+<div class="admin-table-wrap">
+<table class="admin-table">
+<thead><tr><th scope="col">{{t "Name"}}</th><th scope="col">{{t "Photos"}}</th><th scope="col">{{t "Delivery address"}}</th></tr></thead>
+<tbody>{{range .Body.Artists}}
+<tr>
+<td><a class="admin-table__title" href="{{base}}/admin/artists/{{.ID}}">{{.Name}}</a>{{if .Default}} <span class="chip chip--published">{{t "Default author"}}</span>{{end}}</td>
+<td>{{.Photos}}{{if .Default}} <span class="admin-muted">{{t "and those without a chosen author"}}</span>{{end}}</td>
+<td>{{if .HasAddress}}{{t "Entered"}}{{else}}<span class="admin-muted">{{t "Missing"}}</span>{{end}}</td>
+</tr>{{end}}
+</tbody>
+</table>
+</div>
+{{else}}
+<p class="admin-help">{{t "No artist yet: the site shows no author. The first one you add becomes the author of all the photos, until you choose another one on the page of a photo."}}</p>
+{{end}}
+<section class="admin-card">
+<h2 class="admin-subtitle">{{t "New artist"}}</h2>
+<form class="admin-form admin-form--wide" method="post" action="{{base}}/admin/artists">
+<input type="hidden" name="csrf" value="{{.CSRF}}">
+{{template "artist-fields" .Body.Form}}
+<div class="admin-actions"><button class="btn" type="submit">{{t "Add the artist"}}</button></div>
+</form>
+</section>
+{{end}}

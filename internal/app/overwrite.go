@@ -38,6 +38,7 @@ const (
 	FieldTags       = "Tags"
 	FieldSeries     = "Series"
 	FieldProducts   = "Products"
+	FieldArtist     = "Author"
 )
 
 // OverwriteError carries the list of changes; errors.Is(err, ErrWouldOverwrite) recognizes it.
@@ -62,6 +63,7 @@ type photoFields struct {
 	Position         *int
 	Tags, Series     *[]string
 	Products         *[]domain.ProductID
+	Artist           *domain.ArtistID
 }
 
 // checkOverwrite applies the common rule: nothing to report if the photo has not changed since
@@ -165,7 +167,27 @@ func (g Gallery) fieldChanges(ctx context.Context, pid domain.PortfolioID, p dom
 			add(FieldProducts, label(cur), label(*f.Products))
 		}
 	}
+	if f.Artist != nil && *f.Artist != p.ArtistID {
+		cur, err := g.authorName(ctx, p)
+		if err != nil {
+			return nil, err
+		}
+		p.ArtistID = *f.Artist
+		next, err := g.authorName(ctx, p)
+		if err != nil {
+			return nil, err
+		}
+		add(FieldArtist, cur, next)
+	}
 	return out, nil
+}
+
+func (g Gallery) authorName(ctx context.Context, p domain.Photo) (string, error) {
+	a, err := g.author(ctx, p)
+	if a == nil || err != nil {
+		return "", err
+	}
+	return a.Name, nil
 }
 
 // currentProducts returns the products offered for the photo, active or not.

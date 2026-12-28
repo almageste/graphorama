@@ -166,6 +166,9 @@ func (s *server) photo(w http.ResponseWriter, r *http.Request, p domain.Portfoli
 		s.serverError(w, r, err)
 		return
 	}
+	if page.Author != nil {
+		view.Author = page.Author.Name
+	}
 	inSeries := ""
 	if page.Series != nil {
 		inSeries = page.Series.Slug

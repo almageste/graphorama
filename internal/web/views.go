@@ -154,6 +154,8 @@ type PhotoView struct {
 	Image   ImageView
 	// Full is the largest web size, for full screen.
 	Full string
+	// Author is the name of the artist (F-76); empty if the portfolio has none.
+	Author string
 	// Series is the series being browsed; AllSeries all the series of the photo (F-10).
 	Series    *Link
 	AllSeries []Link

@@ -16,4 +16,6 @@ type (
 	// EditionID identifies a limited edition (F-70), CopyID one of its copies.
 	EditionID string
 	CopyID    string
+	// ArtistID identifies an artist of a portfolio (F-76).
+	ArtistID string
 )

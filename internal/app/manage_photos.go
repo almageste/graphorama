@@ -96,6 +96,8 @@ type PhotoPatch struct {
 	Series   *[]string
 	// Products: products offered (F-33); a photo without a print file has none.
 	Products *[]domain.ProductID
+	// Artist: author (F-76); empty: the default artist of the portfolio.
+	Artist *domain.ArtistID
 	// IfRevision is the revision read before the change (admin form): if the photo changed since,
 	// the change is refused with the list of the values it would replace, unless Overwrite confirms
 	// it (F-31). nil: no check (API).
@@ -119,7 +121,7 @@ func (uc UpdatePhoto) Execute(ctx context.Context, pid domain.PortfolioID, id do
 	}
 	if patch.IfRevision != nil {
 		f := photoFields{Title: patch.Title, CaptionMD: patch.CaptionMD, Status: patch.Status, Featured: patch.Featured,
-			Position: patch.Position, Tags: patch.Tags, Series: patch.Series, Products: patch.Products}
+			Position: patch.Position, Tags: patch.Tags, Series: patch.Series, Products: patch.Products, Artist: patch.Artist}
 		if err := uc.checkOverwrite(ctx, pid, p, *patch.IfRevision, patch.Overwrite, f, uc.Products); err != nil {
 			return AdminPhoto{}, err
 		}
@@ -147,6 +149,9 @@ func (uc UpdatePhoto) Execute(ctx context.Context, pid domain.PortfolioID, id do
 			return AdminPhoto{}, fmt.Errorf("rank %d: %w", *patch.Position, ErrInvalidPosition)
 		}
 		p.Position = *patch.Position
+	}
+	if patch.Artist != nil {
+		p.ArtistID = *patch.Artist
 	}
 	pub := PublishPhoto{Gallery: uc.Gallery, IDs: uc.IDs, Clock: uc.Clock}
 	if patch.Series != nil {

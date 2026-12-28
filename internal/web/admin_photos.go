@@ -73,7 +73,9 @@ type AdminPhotoEditView struct {
 	// Pending suggestions of the photo (F-36), next to the validated tags; nil: none.
 	Suggestions *AdminSuggestionGroup
 	// Products: catalog, those offered by the photo are ticked (F-33); empty without a catalog.
-	Products   []ProductChoice
+	Products []ProductChoice
+	// Artists: choice of the author (F-76); empty without artists.
+	Artists    []Option
 	Vocabulary []string
 	Threshold  int
 	// Revision is the revision read when the page was opened (F-31). Overwrite lists the values
@@ -232,6 +234,20 @@ func (s *server) photoEditView(r *http.Request, a adminRequest, ap app.AdminPhot
 				Active: pr.Active, Checked: slices.Contains(ap.Products, pr.ID)})
 		}
 	}
+	if ar := s.opts.Admin.Artists; ar != nil {
+		list, err := ar.List(r.Context(), a.Portfolio.ID)
+		if err != nil {
+			return v, err
+		}
+		for _, u := range list {
+			// The default artist is the author of the photos that name nobody.
+			o := Option{Value: string(u.Artist.ID), Label: u.Artist.Name, Selected: u.Artist.ID == p.ArtistID}
+			if u.Artist.Default {
+				v.Artists = append(v.Artists, Option{Label: a.T("Default author (%s)", u.Artist.Name), Selected: p.ArtistID == ""})
+			}
+			v.Artists = append(v.Artists, o)
+		}
+	}
 	if rs := s.opts.Admin.Suggestions; rs != nil {
 		pending, err := rs.ForPhoto(r.Context(), a.Portfolio.ID, p.ID)
 		if err != nil {
@@ -304,6 +320,10 @@ func (s *server) adminPhotoSave(w http.ResponseWriter, r *http.Request, a adminR
 		}
 		patch.Products = &products
 	}
+	if r.PostFormValue("artist_shown") == "1" {
+		artist := domain.ArtistID(r.PostFormValue("artist"))
+		patch.Artist = &artist
+	}
 	if rev, err := strconv.Atoi(r.PostFormValue("revision")); err == nil {
 		patch.IfRevision = &rev
 	}
@@ -346,6 +366,8 @@ func (s *server) adminPhotoSave(w http.ResponseWriter, r *http.Request, a adminR
 			formErr = a.T("This photo has no print file: publish it again with products from the command line, or delete it and upload it again with products, to put it on sale.")
 		case errors.Is(err, app.ErrProductNotFound):
 			formErr = a.T("One of the ticked products no longer exists: reload the page.")
+		case errors.Is(err, app.ErrArtistNotFound):
+			formErr = a.T("The chosen author no longer exists: reload the page.")
 		case errors.Is(err, domain.ErrTextTooLong):
 			formErr = a.T("Text too long: title of %d characters, caption of %d, tag of %d, and %d tags at most.",
 				domain.MaxPhotoTitle, domain.MaxPhotoCaption, domain.MaxTagLabel, domain.MaxPhotoTags)
@@ -372,6 +394,11 @@ func (s *server) adminPhotoSave(w http.ResponseWriter, r *http.Request, a adminR
 	if patch.Products != nil {
 		for i := range v.Products {
 			v.Products[i].Checked = slices.Contains(products, domain.ProductID(v.Products[i].ID))
+		}
+	}
+	if patch.Artist != nil {
+		for i := range v.Artists {
+			v.Artists[i].Selected = v.Artists[i].Value == string(*patch.Artist)
 		}
 	}
 	if patch.Position != nil {

@@ -149,9 +149,10 @@ func run(ctx context.Context, logger *slog.Logger, lookup config.Lookup) error {
 		logger.Error("sign-in secrets that cannot be read: put the former SECRETS_KEY back, or run “user reset” for each account", "accounts", unreadable)
 	}
 	gallery := app.Gallery{
-		Photos: postgres.PhotoRepository{Pool: pool},
-		Series: postgres.SeriesRepository{Pool: pool},
-		Tags:   postgres.TagRepository{Pool: pool},
+		Photos:  postgres.PhotoRepository{Pool: pool},
+		Series:  postgres.SeriesRepository{Pool: pool},
+		Tags:    postgres.TagRepository{Pool: pool},
+		Artists: postgres.ArtistRepository{Pool: pool},
 	}
 	probes := []app.HealthProbe{postgres.HealthProbe{Pool: pool}}
 	theme, themeCache := themes.Default(), "public, max-age=3600"
@@ -353,6 +354,7 @@ func run(ctx context.Context, logger *slog.Logger, lookup config.Lookup) error {
 			Logos: postgres.LogoRepository{Pool: pool}, IDs: ids, Clock: clock},
 		Taxonomy: &app.Taxonomy{Gallery: gallery, IDs: ids, Suggestions: suggestions},
 		Catalog:  &app.Catalog{Products: products, IDs: ids, CheckLab: printing.CheckProduct},
+		Artists:  &app.Artists{Artists: gallery.Artists, IDs: ids},
 		Orders: &app.ManageOrders{Orders: orders, Photos: gallery.Photos, Products: products,
 			PrintFiles: privateFiles, Clock: clock, Printing: webOpts.PrintOrder},
 		Suggestions: &app.ReviewSuggestions{Gallery: gallery, Suggestions: suggestions, IDs: ids, Clock: clock},
