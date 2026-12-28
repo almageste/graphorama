@@ -57,6 +57,8 @@ par exemple 2 en 40 × 60 cm. Le format doit être un tirage coché dans les pro
   à la main.
 - Le nombre d'exemplaires peut changer jusqu'au premier tirage numéroté. Ensuite, il ne peut que
   baisser, et des tirages annoncés comme signés le restent : ce sont des promesses aux acheteurs.
+- Dès qu'un tirage est numéroté, le produit garde son nom et son type dans le catalogue. Son prix et
+  son laboratoire peuvent encore changer : une nouvelle référence doit correspondre au même format.
 - Terminer une série arrête sa vente pour de bon. Une série ne se supprime que tant qu'aucun tirage
   n'est numéroté.
 - En France, une photographie n'est une œuvre d'art pour les impôts que dans la limite de 30
