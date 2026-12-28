@@ -319,6 +319,31 @@ type OrderRepository interface {
 	ReleaseNotification(ctx context.Context, portfolio domain.PortfolioID, id domain.OrderID, to domain.OrderRecipient) error
 }
 
+// EditionRepository stores the limited editions and their registers (F-70, F-73).
+type EditionRepository interface {
+	// Create saves a new edition. ErrDuplicateEdition if the photo already has one in this size,
+	// ErrPhotoNotFound or ErrProductNotFound if they are missing.
+	Create(ctx context.Context, e domain.Edition) error
+	// Find returns ErrEditionNotFound if the edition is missing.
+	Find(ctx context.Context, portfolio domain.PortfolioID, id domain.EditionID) (domain.EditionRegister, error)
+	// ListByPhoto returns the editions of a photo, oldest first.
+	ListByPhoto(ctx context.Context, portfolio domain.PortfolioID, photo domain.PhotoID) ([]domain.EditionRegister, error)
+	// Change applies fn to the register and saves the result, or nothing if fn fails. Changes of the
+	// same edition run one after the other: two buyers never get the same number. fn changes the
+	// size, the mention of the signature, the closing date and the copies; it removes no copy and
+	// calls no repository.
+	Change(ctx context.Context, portfolio domain.PortfolioID, id domain.EditionID, fn func(*domain.EditionRegister) error) (domain.EditionRegister, error)
+	// Delete removes an edition whose register is empty; otherwise ErrEditionInUse.
+	Delete(ctx context.Context, portfolio domain.PortfolioID, id domain.EditionID) error
+}
+
+var (
+	ErrEditionNotFound  = errors.New("edition not found")
+	ErrDuplicateEdition = errors.New("this photo already has an edition in this size")
+	// ErrEditionInUse: the register is kept, close the edition instead.
+	ErrEditionInUse = errors.New("the register of this edition is not empty: close the edition instead")
+)
+
 // APITokenRepository stores the API tokens (S-04), by their hash only.
 type APITokenRepository interface {
 	Create(ctx context.Context, t domain.APIToken) error
@@ -345,12 +370,12 @@ var (
 	ErrDuplicateOrder  = errors.New("this payment has already produced an order")
 	ErrOrderChanged    = errors.New("the order has changed in the meantime")
 	// ErrProductHasOrders: an ordered product stays in the catalog, for the history.
-	ErrProductHasOrders = errors.New("product present in orders: withdraw it from sale instead")
+	ErrProductHasOrders = errors.New("product present in orders or in the register of an edition: withdraw it from sale instead")
 	ErrDuplicateSlug    = errors.New("identifier already used in this portfolio")
 	// ErrFileKeyInUse: the given files already belong to another photo (S-01).
 	ErrFileKeyInUse     = errors.New("file already used by another photo")
 	ErrAPITokenNotFound = errors.New("API token not found")
-	ErrPhotoHasOrders   = errors.New("photo tied to orders: hide it instead of deleting it")
+	ErrPhotoHasOrders   = errors.New("photo tied to orders or to the register of an edition: hide it instead of deleting it")
 	// ErrCheckoutOpen: a payment can still be settled for this photo or product (payment page
 	// open); the deletion waits for it to expire.
 	ErrCheckoutOpen = errors.New("a payment may be in progress: hide the photo or withdraw the product from sale, then delete it in 40 minutes")

@@ -27,6 +27,8 @@ type galleryData struct {
 	notifyClaims map[string]time.Time
 	// holds: open payments, which prevent their photo and product from being deleted.
 	holds []checkoutHold
+	// editions: registers of the limited editions, oldest first.
+	editions []domain.EditionRegister
 }
 
 // Gallery groups the in-memory gallery repositories, which share their data.
@@ -36,6 +38,7 @@ type Gallery struct {
 	Tags     *TagRepository
 	Products *ProductRepository
 	Orders   *OrderRepository
+	Editions *EditionRepository
 }
 
 func NewGallery() Gallery {
@@ -47,7 +50,7 @@ func NewGallery() Gallery {
 		photoTags:     map[domain.PhotoID][]domain.TagID{},
 		photoProducts: map[domain.PhotoID][]domain.ProductID{},
 	}
-	return Gallery{&PhotoRepository{d}, &SeriesRepository{d}, &TagRepository{d}, &ProductRepository{d}, &OrderRepository{d}}
+	return Gallery{&PhotoRepository{d}, &SeriesRepository{d}, &TagRepository{d}, &ProductRepository{d}, &OrderRepository{d}, &EditionRepository{d}}
 }
 
 // ---- Photos -----------------------------------------------------------------------------
@@ -420,13 +423,15 @@ func (r *ProductRepository) Delete(_ context.Context, pid domain.PortfolioID, id
 	if p, ok := r.d.products[id]; !ok || p.PortfolioID != pid {
 		return app.ErrProductNotFound
 	}
-	if slices.ContainsFunc(r.d.orders, func(o domain.Order) bool { return o.HasProduct(id) }) {
+	if slices.ContainsFunc(r.d.orders, func(o domain.Order) bool { return o.HasProduct(id) }) ||
+		r.d.registered(func(e domain.Edition) bool { return e.ProductID == id }) {
 		return app.ErrProductHasOrders
 	}
 	if r.d.held(func(h checkoutHold) bool { return h.product == id }) {
 		return app.ErrCheckoutOpen
 	}
 	delete(r.d.products, id)
+	r.d.dropEditions(func(e domain.Edition) bool { return e.ProductID == id })
 	for photo, ids := range r.d.photoProducts {
 		r.d.photoProducts[photo] = slices.DeleteFunc(ids, func(x domain.ProductID) bool { return x == id })
 	}
@@ -479,13 +484,15 @@ func (r *PhotoRepository) Delete(_ context.Context, pid domain.PortfolioID, id d
 	if err := r.photoOf(pid, id); err != nil {
 		return err
 	}
-	if slices.ContainsFunc(r.d.orders, func(o domain.Order) bool { return o.HasPhoto(id) }) {
+	if slices.ContainsFunc(r.d.orders, func(o domain.Order) bool { return o.HasPhoto(id) }) ||
+		r.d.registered(func(e domain.Edition) bool { return e.PhotoID == id }) {
 		return app.ErrPhotoHasOrders
 	}
 	if r.d.held(func(h checkoutHold) bool { return h.photo == id }) {
 		return app.ErrCheckoutOpen
 	}
 	delete(r.d.photos, id)
+	r.d.dropEditions(func(e domain.Edition) bool { return e.PhotoID == id })
 	delete(r.d.photoTags, id)
 	delete(r.d.photoProducts, id)
 	return nil
