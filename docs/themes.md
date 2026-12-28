@@ -18,8 +18,9 @@ After a publication, *Go back to the previous version* undoes it.
 - **Colors**: background, text and touch of color. The softer shades (lines, captions) follow. A
   text/background contrast below 4.5:1 (WCAG AA accessibility threshold) blocks the publication, and
   *Correct it for me* finds the closest readable color;
-- **Fonts**: seven pairs, or one font for each kind of title (site name, series, photos) with
-  italics, bold and small capitals. The site serves these fonts itself: no request to a third party;
+- **Fonts**: seven pairs, or one of 19 fonts for each kind of title (site name, series, photos) and for
+  the texts. The list shows a sample of each font. Titles can be in italics, bold or small capitals.
+  The site serves these fonts itself: no request to a third party;
 - **Logo and name**: the name and its subtitle, or a logo (PNG or JPEG) in three sizes. The picture
   is reduced to 800 × 240 pixels at most and encoded again: its metadata does not go online;
 - **Site icon**: the picture of the browser tab, of the bookmarks and of the home screen of a phone,
