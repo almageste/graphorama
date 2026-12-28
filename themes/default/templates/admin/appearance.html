@@ -54,8 +54,11 @@
 </div>{{end}}
 <details class="editor__more"{{if not $b.Pairs}} open{{end}}><summary>{{t "Set each title separately"}}</summary>
 {{range $b.Fonts}}<div class="editor__font admin-form" role="group" aria-label="{{.Label}}">
-<label for="{{.ID}}">{{.Label}}</label>
-<select id="{{.ID}}" name="{{.Token}}">{{range .Options}}<option value="{{.Value}}"{{if .Selected}} selected{{end}}>{{.Label}}</option>{{end}}</select>
+<span class="fonts__label">{{.Label}}</span>
+{{$f := .}}<details class="fonts" id="{{.ID}}" name="fonts"><summary aria-label="{{.Label}}, {{.Chosen.Label}}" data-label="{{.Label}}"><span class="fonts__sample font-{{.Chosen.Value}}">{{.Sample}}</span><span class="fonts__name">{{.Chosen.Label}}</span></summary>
+<div class="fonts__list" role="radiogroup" aria-label="{{.Label}}">{{range .Options}}
+<label class="fonts__option"><input class="visually-hidden" type="radio" name="{{$f.Token}}" value="{{.Value}}" aria-label="{{.Label}}"{{if .Selected}} checked{{end}}><span class="fonts__sample font-{{.Value}}" aria-hidden="true">{{$f.Sample}}</span><span class="fonts__name">{{.Label}}</span></label>{{end}}
+</div></details>
 {{if .Variants}}<div class="editor__variants">{{range .Variants}}<label class="toggle {{.Class}}"><input type="checkbox" name="{{.Name}}" value="{{.Value}}"{{if .On}} checked{{end}}><span>{{.Label}}</span></label>{{end}}</div>{{end}}
 <p class="admin-help" id="{{.NoteID}}" role="status">{{.Note}}</p>
 </div>{{end}}
