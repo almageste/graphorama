@@ -40,7 +40,7 @@ func TestLimitedPurchase(t *testing.T) {
 		}
 		return postForm(f.handler, "/checkout", url.Values{"photo": {photo.Slug}, "product": {"pr2"}, "quantity": {qty}}, h)
 	}
-	if body := get("/photos/" + photo.Slug); !strings.Contains(body, "Série limitée à 1 exemplaire · 1 restant") || !strings.Contains(body, "data-limited") {
+	if body := get("/photos/" + photo.Slug); !strings.Contains(body, "Édition limitée à 1 exemplaire · 1 restant") || !strings.Contains(body, "data-limited") {
 		t.Error("photo page: edition missing")
 	}
 	if loc := buy("2", nil).Header().Get("Location"); !strings.Contains(loc, "purchase=one") || !strings.Contains(get(loc), "au plus un exemplaire") {
@@ -72,7 +72,7 @@ func TestLimitedPurchase(t *testing.T) {
 		}
 		return get("/thanks?order=" + ref)
 	}
-	if body := pays("pay_2"); !strings.Contains(body, "Série limitée, n° 1 sur 1") {
+	if body := pays("pay_2"); !strings.Contains(body, "Édition limitée, n° 1 sur 1") {
 		t.Error("number missing on the “Thank you” page")
 	}
 	// Their first page is paid as well: no print is left.
@@ -100,10 +100,10 @@ func TestLimitedOrderTexts(t *testing.T) {
 		to         domain.OrderRecipient
 		want, free string
 	}{
-		{3, domain.RecipientAdmin, "Série     n° 3 sur 30", "À REMBOURSER"},
-		{3, domain.RecipientCustomer, "Série     n° 3 sur 30", "rembourser"},
+		{3, domain.RecipientAdmin, "Édition   n° 3 sur 30", "À REMBOURSER"},
+		{3, domain.RecipientCustomer, "Édition   n° 3 sur 30", "rembourser"},
 		{0, domain.RecipientAdmin, "À REMBOURSER", "n° 0"},
-		{0, domain.RecipientCustomer, "Série     épuisée, à rembourser", "n° 0"},
+		{0, domain.RecipientCustomer, "Édition   épuisée, à rembourser", "n° 0"},
 	} {
 		_, text, err := m.OrderMail(c.to, app.OrderMail{Portfolio: p, Order: domain.Order{AmountCents: 6500, Currency: "EUR"}, Items: []app.OrderMailItem{{OrderItemView: app.OrderItemView{
 			OrderItem: domain.OrderItem{PhotoTitle: "Lac", ProductLabel: "A3", Quantity: 1, Edition: &domain.OrderEdition{ID: "e", Number: c.number, Size: 30}}}}}})
