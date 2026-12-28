@@ -385,7 +385,7 @@ func TestSizeLimitedDuringThePayment(t *testing.T) {
 func TestNumberedSizeKeepsItsName(t *testing.T) {
 	ctx := context.Background()
 	g := memory.NewGallery()
-	uc := app.Catalog{Products: g.Products, Editions: g.Editions, IDs: &memory.IDGenerator{}}
+	uc := app.Catalog{Products: g.Products, Editions: g.Editions, IDs: &memory.IDGenerator{}, Clock: memory.NewClock(time.Now())}
 	in := app.ProductInput{Kind: domain.ProductPrint, Label: "20 × 30", PriceCents: 4000, Provider: "manual", Active: true}
 	p, err := uc.Create(ctx, "p1", in)
 	if err != nil {
