@@ -116,7 +116,7 @@ func TestCheckoutRequestShape(t *testing.T) {
 		t.Errorf("total %d", got.AmountTotal)
 	}
 	// Limited prints (F-72): card only, and the reservation comes back with the payment.
-	if got.Form.Has("payment_method_types[0]") || got.Form.Has("metadata[graphorama_reservation]") {
+	if got.Form.Has("allowed_payment_method_types[0]") || got.Form.Has("metadata[graphorama_reservation]") {
 		t.Error("an ordinary cart keeps the payment methods of the account")
 	}
 	limited := request()
@@ -124,7 +124,7 @@ func TestCheckoutRequestShape(t *testing.T) {
 	if s, err = p.CreateCheckout(context.Background(), limited); err != nil {
 		t.Fatal(err)
 	}
-	if l, _ := fake.Session(s.Ref); l.Form.Get("payment_method_types[0]") != "card" || l.Form.Has("payment_method_types[1]") || l.Form.Get("metadata[graphorama_reservation]") != "r1" {
+	if l, _ := fake.Session(s.Ref); l.Form.Get("allowed_payment_method_types[0]") != "card" || l.Form.Has("allowed_payment_method_types[1]") || l.Form.Get("metadata[graphorama_reservation]") != "r1" {
 		t.Errorf("limited prints: %v", l.Form)
 	}
 	if got.Form.Has("line_items[1][price_data][product_data][images][0]") || got.Form.Has("line_items[2][quantity]") {

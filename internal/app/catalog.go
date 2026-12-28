@@ -59,8 +59,9 @@ func (uc Catalog) Create(ctx context.Context, pid domain.PortfolioID, in Product
 	return uc.save(ctx, domain.Product{ID: domain.ProductID(uc.IDs.NewID()), PortfolioID: pid}, in, false)
 }
 
-// Update returns ErrProductNumbered if it would rename a size whose limited prints are numbered or being paid for. The
-// price and the lab can change.
+// Update returns ErrProductNumbered if it would rename a size whose limited prints are numbered or being paid for,
+// and ErrProductLimited if a numbered print that has editions would change type. The price and the lab
+// can change.
 func (uc Catalog) Update(ctx context.Context, pid domain.PortfolioID, id domain.ProductID, in ProductInput) (domain.Product, error) {
 	p, err := uc.Products.FindByID(ctx, pid, id)
 	if err != nil {
@@ -68,6 +69,13 @@ func (uc Catalog) Update(ctx context.Context, pid domain.PortfolioID, id domain.
 	}
 	numbered := false
 	if uc.Editions != nil {
+		if p.Kind == domain.ProductNumbered && in.Kind != p.Kind {
+			if limited, err := uc.Editions.HasProduct(ctx, pid, id); err != nil {
+				return domain.Product{}, err
+			} else if limited {
+				return domain.Product{}, ErrProductLimited
+			}
+		}
 		if numbered, err = uc.Editions.Numbered(ctx, pid, id, uc.Clock.Now()); err != nil {
 			return domain.Product{}, err
 		}

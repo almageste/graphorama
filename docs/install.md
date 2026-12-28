@@ -58,7 +58,7 @@ Copy this line, paste it into the terminal and press Enter:
 curl -fsSL https://graphorama.app/install.sh | sudo bash
 ```
 
-It asks four questions: the domain name, the name of the site, your email address and the language.
+It asks four questions: the language, the domain name, the name of the site and your email address.
 A name written `Lou Martin · Photographs` shows "Photographs" as a subtitle.
 
 A few minutes later, it shows your **password** and a **QR code**. They are shown **only once**:

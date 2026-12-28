@@ -49,7 +49,7 @@ Sur un serveur Debian ou Ubuntu vers lequel pointe déjà votre nom de domaine :
 curl -fsSL https://graphorama.app/install.sh | sudo bash
 ```
 
-La commande (en anglais) demande le nom de domaine, le nom du site, votre adresse e-mail et la langue, puis affiche votre mot de passe et un QR code pour les codes de connexion. Relancez-la pour mettre à jour. `sudo graphorama-server help` liste les commandes : sauvegarde, restauration, mise à jour, comptes.
+La commande demande la langue, le nom de domaine, le nom du site et votre adresse e-mail, puis affiche votre mot de passe et un QR code pour les codes de connexion. Relancez-la pour mettre à jour. `sudo graphorama-server help` liste les commandes : sauvegarde, restauration, mise à jour, comptes.
 
 Le [guide d'installation](docs/fr/install.md) avance pas à pas, de la location du serveur aux premières photos. Ensuite : [mises à jour et sauvegardes](docs/fr/maintain.md), [un serveur qui porte déjà un site](docs/fr/proxy.md).
 

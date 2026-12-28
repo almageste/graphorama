@@ -1,7 +1,9 @@
 {{define "content"}}
+<script src="{{static}}/admin-certificate.js" defer></script>
 {{with .Body}}<div class="admin-certificate__help">
 <p class="admin-crumbs"><a class="admin-link" href="{{base}}/admin/editions/{{.EditionID}}">{{t "Limited edition"}}</a> / {{t "Certificate of authenticity"}}</p>
-<p class="admin-help">{{t "Print this page from your browser: only the certificate comes out. Sign it by hand, and give it with the print."}}</p>
+<p class="admin-help">{{t "Only the certificate comes out on paper. Sign it by hand, and give it with the print."}}</p>
+<div class="admin-actions"><button class="btn" type="button" id="certificate-print" hidden>{{t "Print the certificate"}}</button></div>
 </div>
 <article class="admin-certificate">
 <p class="admin-certificate__site">{{.Site}}</p>
