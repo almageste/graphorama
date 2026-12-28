@@ -151,11 +151,15 @@ func (uc Editions) Certificate(ctx context.Context, pid domain.PortfolioID, id d
 	if err != nil {
 		return Certificate{}, err
 	}
-	// The author of a sold print is the one of the sale, as for its signature (F-74).
+	// The author of a sold print is the one of the sale, as for its signature (F-74), and the size of
+	// the edition is the one announced to its buyer, even if it went down since then.
 	photo := out.Photo
 	for _, it := range v.Orders[out.Copy.OrderID].Items {
-		if it.Edition != nil && it.Edition.ID == id && it.Edition.ArtistID != "" {
-			photo.ArtistID = it.Edition.ArtistID
+		if it.Edition != nil && it.Edition.ID == id {
+			out.Edition.Size = it.Edition.Size
+			if it.Edition.ArtistID != "" {
+				photo.ArtistID = it.Edition.ArtistID
+			}
 		}
 	}
 	if a := domain.AuthorOf(photo, artists); a != nil {

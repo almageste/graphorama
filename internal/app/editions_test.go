@@ -453,3 +453,22 @@ func TestLimitedSaleBoundCountsBuyers(t *testing.T) {
 		t.Errorf("%d prints counted for one buyer", calls)
 	}
 }
+
+// The certificate states the number of prints announced to the buyer (F-75).
+func TestCertificateKeepsTheSizeSold(t *testing.T) {
+	ctx := context.Background()
+	f := newSaleFixture(t, 3)
+	f.editions.Orders = f.g.Orders
+	s, err := f.open("a", "limited")
+	if err != nil {
+		t.Fatal(err)
+	}
+	f.paid(t, s.Ref)
+	e, err := f.editions.Update(ctx, "p1", f.edition.ID, 1, true)
+	if err != nil {
+		t.Fatal(err)
+	}
+	if c, err := f.editions.Certificate(ctx, "p1", f.edition.ID, e.Copies[0].ID); err != nil || c.Copy.Number != 1 || c.Edition.Size != 3 {
+		t.Errorf("certificate: %+v, %v", c, err)
+	}
+}
