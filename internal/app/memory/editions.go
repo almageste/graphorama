@@ -3,6 +3,7 @@ package memory
 import (
 	"context"
 	"slices"
+	"time"
 
 	"github.com/almageste/graphorama/internal/app"
 	"github.com/almageste/graphorama/internal/domain"
@@ -74,11 +75,13 @@ func (r *EditionRepository) Change(_ context.Context, pid domain.PortfolioID, id
 	return cloneRegister(x), nil
 }
 
-func (r *EditionRepository) Numbered(_ context.Context, pid domain.PortfolioID, product domain.ProductID) (bool, error) {
+func (r *EditionRepository) Numbered(_ context.Context, pid domain.PortfolioID, product domain.ProductID, at time.Time) (bool, error) {
 	r.d.mu.Lock()
 	defer r.d.mu.Unlock()
 	return slices.ContainsFunc(r.d.editions, func(x domain.EditionRegister) bool {
-		return x.PortfolioID == pid && x.ProductID == product && slices.ContainsFunc(x.Copies, func(c domain.EditionCopy) bool { return !c.Test })
+		return x.PortfolioID == pid && x.ProductID == product &&
+			(slices.ContainsFunc(x.Copies, func(c domain.EditionCopy) bool { return !c.Test }) ||
+				slices.ContainsFunc(x.Reservations, func(r domain.EditionReservation) bool { return !r.Test && r.ExpiresAt.After(at) }))
 	}), nil
 }
 
@@ -89,7 +92,9 @@ func (r *EditionRepository) Delete(_ context.Context, pid domain.PortfolioID, id
 	switch {
 	case i < 0:
 		return app.ErrEditionNotFound
-	case len(r.d.editions[i].Copies) > 0:
+	case len(r.d.editions[i].Copies) > 0 || slices.ContainsFunc(r.d.orders, func(o domain.Order) bool {
+		return slices.ContainsFunc(o.Items, func(it domain.OrderItem) bool { return it.Edition != nil && it.Edition.ID == id })
+	}):
 		return app.ErrEditionInUse
 	}
 	r.d.editions = slices.Delete(r.d.editions, i, i+1)
@@ -97,7 +102,7 @@ func (r *EditionRepository) Delete(_ context.Context, pid domain.PortfolioID, id
 }
 
 func cloneRegister(x domain.EditionRegister) domain.EditionRegister {
-	x.Copies = slices.Clone(x.Copies)
+	x.Copies, x.Reservations = slices.Clone(x.Copies), slices.Clone(x.Reservations)
 	return x
 }
 

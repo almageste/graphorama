@@ -38,7 +38,7 @@
 <input type="hidden" name="photo" value="{{$.Body.Slug}}">
 <fieldset class="formats">
 <legend class="visually-hidden">{{t "Size"}}</legend>
-{{range .}}<label class="format format--choice{{if not .Online}} format--off{{end}}"><input class="format__radio" type="radio" name="product" value="{{.ID}}" data-price="{{.PriceCents}}"{{if not .Online}} disabled{{else if .Checked}} checked{{end}} required><span class="format__name">{{.Label}}{{with .Edition}}<span class="format__edition">{{.}}</span>{{end}}</span><span class="format__price">{{.Price}}</span></label>
+{{range .}}<label class="format format--choice{{if not .Online}} format--off{{end}}"><input class="format__radio" type="radio" name="product" value="{{.ID}}" data-price="{{.PriceCents}}"{{if .Limited}} data-limited{{end}}{{if not .Online}} disabled{{else if .Checked}} checked{{end}} required><span class="format__name">{{.Label}}{{with .Edition}}<span class="format__edition">{{.}}</span>{{end}}</span><span class="format__price">{{.Price}}</span></label>
 {{end}}</fieldset>
 <label class="quantity"><span class="quantity__label">{{t "Quantity"}}</span><input class="quantity__input" type="number" name="quantity" value="1" min="1" max="{{$.Body.MaxQuantity}}" inputmode="numeric" required></label>
 <button type="submit" class="button button--wide">{{t "Order"}}<span data-checkout-total></span></button>
@@ -48,7 +48,7 @@
 {{else}}<ul class="formats" role="list">
 {{range .}}<li class="format"><span class="format__name">{{.Label}}{{with .Edition}}<span class="format__edition">{{.}}</span>{{end}}</span><span class="format__price">{{.Price}}</span></li>
 {{end}}</ul>
-<p class="purchase__note">{{t "Online ordering is not open yet."}}{{if $.Portfolio.HasContact}} <a class="link" href="{{base}}/contact">{{t "Write from the Contact page"}}</a>{{end}}</p>{{end}}
+{{if not $.Body.SoldOut}}<p class="purchase__note">{{t "Online ordering is not open yet."}}{{if $.Portfolio.HasContact}} <a class="link" href="{{base}}/contact">{{t "Write from the Contact page"}}</a>{{end}}</p>{{end}}{{end}}
 </aside>{{end}}
 </section>
 

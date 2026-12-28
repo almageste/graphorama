@@ -46,6 +46,9 @@ type AdminOrderItem struct {
 	PhotoID, PhotoTitle, Thumb, Product, Unit string
 	Quantity                                  int
 	HasPrintFile                              bool
+	// Edition is the number of a limited print; Refund: its edition was sold out, there is no print.
+	Edition string
+	Refund  bool
 }
 
 type AdminOrdersView struct {
@@ -132,6 +135,11 @@ func (s *server) orderRow(tr *translator, v app.OrderView) AdminOrderRow {
 func (s *server) orderItem(tr *translator, i int, it app.OrderItemView) AdminOrderItem {
 	out := AdminOrderItem{Index: i, PhotoTitle: it.PhotoTitle, Product: it.ProductLabel, Quantity: it.Quantity,
 		Unit: tr.Price(it.UnitAmountCents, "EUR"), PhotoID: string(it.Photo.ID), HasPrintFile: it.Photo.PrintKey != ""}
+	if e := it.Edition; e != nil {
+		if out.Refund = e.Number == 0; !out.Refund {
+			out.Edition = tr.T("Limited edition, no. %d of %d", e.Number, e.Size)
+		}
+	}
 	if it.Photo.WebKeyPrefix != "" {
 		out.Thumb = s.thumb(it.Photo.WebKeyPrefix, domain.WebWidths[0])
 	}

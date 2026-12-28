@@ -30,6 +30,7 @@ type Catalog struct {
 	IDs      IDGenerator
 	// Editions keeps the name of the sizes whose prints are numbered (F-73); nil: no edition.
 	Editions EditionRepository
+	Clock    Clock
 	// CheckLab refuses a product that its lab does not know (ErrPrintProduct); nil: no check.
 	CheckLab func(ctx context.Context, portfolio domain.PortfolioID, lab, ref string) error
 }
@@ -58,7 +59,7 @@ func (uc Catalog) Create(ctx context.Context, pid domain.PortfolioID, in Product
 	return uc.save(ctx, domain.Product{ID: domain.ProductID(uc.IDs.NewID()), PortfolioID: pid}, in, false)
 }
 
-// Update returns ErrProductNumbered if it would rename a size whose limited prints are numbered. The
+// Update returns ErrProductNumbered if it would rename a size whose limited prints are numbered or being paid for. The
 // price and the lab can change.
 func (uc Catalog) Update(ctx context.Context, pid domain.PortfolioID, id domain.ProductID, in ProductInput) (domain.Product, error) {
 	p, err := uc.Products.FindByID(ctx, pid, id)
@@ -67,7 +68,7 @@ func (uc Catalog) Update(ctx context.Context, pid domain.PortfolioID, id domain.
 	}
 	numbered := false
 	if uc.Editions != nil {
-		if numbered, err = uc.Editions.Numbered(ctx, pid, id); err != nil {
+		if numbered, err = uc.Editions.Numbered(ctx, pid, id, uc.Clock.Now()); err != nil {
 			return domain.Product{}, err
 		}
 	}

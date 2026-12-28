@@ -20,15 +20,18 @@ import (
 func salesFixture(t *testing.T, mutate ...func(*Options)) (fixture, *memory.PaymentProvider) {
 	t.Helper()
 	pay := &memory.PaymentProvider{}
+	saleClock := memory.NewClock(time.Date(2026, 12, 21, 10, 0, 0, 0, time.UTC))
 	f := newFixtureWith(t, func(o *Options, g memory.Gallery) {
 		for _, m := range mutate {
 			m(o)
 		}
-		o.Checkout = &app.StartCheckout{Photos: g.Photos, Images: &memory.PublicFileStore{}, Payments: memory.Payments{Provider: pay}}
-		o.Cart = &app.ShowCart{Photos: g.Photos}
+		o.Checkout = &app.StartCheckout{Photos: g.Photos, Images: &memory.PublicFileStore{}, Payments: memory.Payments{Provider: pay},
+			Editions: g.Editions, Clock: saleClock, IDs: &memory.IDGenerator{}}
+		o.Gallery.Editions = g.Editions
+		o.Cart = &app.ShowCart{Photos: g.Photos, Editions: g.Editions, Payments: memory.Payments{Provider: pay}}
 		o.PaymentBy, o.CheckoutOrigin = "Stripe", "https://checkout.stripe.com"
 		o.PaymentWebhook = &PaymentWebhook{Path: "/webhooks/test", SignatureHeader: "Test-Signature", Record: app.RecordPayment{
-			Payments: memory.Payments{Provider: pay}, Orders: g.Orders, Photos: g.Photos, Products: g.Products, IDs: &memory.IDGenerator{}, Clock: memory.NewClock(time.Date(2026, 12, 21, 10, 0, 0, 0, time.UTC))}}
+			Payments: memory.Payments{Provider: pay}, Orders: g.Orders, Photos: g.Photos, Products: g.Products, IDs: &memory.IDGenerator{}, Clock: saleClock, Editions: g.Editions}}
 		o.Thanks = &app.ShowThanks{Orders: g.Orders, Photos: g.Photos, Products: g.Products, Provider: "memory"}
 	}, portfolio(t, "p1", "alex", "Photos d'Alex"))
 	seedGallery(t, f)

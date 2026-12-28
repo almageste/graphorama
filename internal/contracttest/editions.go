@@ -96,7 +96,7 @@ func Editions(t *testing.T, newRepos func(t *testing.T) (GalleryRepos, app.Order
 		go func() {
 			defer wg.Done()
 			_, errs[n] = repo.Change(ctx, a, small.ID, func(r *domain.EditionRegister) error {
-				_, err := r.Sell(copyID(n), orderID(n), false, at)
+				_, err := r.Sell(copyID(n), orderID(n), "", false, at)
 				return err
 			})
 		}()
@@ -135,6 +135,8 @@ func Editions(t *testing.T, newRepos func(t *testing.T) (GalleryRepos, app.Order
 		if _, err := r.RecordProof(copyID(101), "Camille", "kept", at); err != nil {
 			return err
 		}
+		// The edition is sold out: only its test sales are still open.
+		r.Reservations = append(r.Reservations, domain.EditionReservation{ID: "90000000-0000-4000-8000-000000000001", Buyer: "b", Test: true, ExpiresAt: at.Add(time.Hour)})
 		r.Signed = false
 		r.Close(at.Add(3 * time.Hour))
 		return nil
@@ -176,7 +178,57 @@ func Editions(t *testing.T, newRepos func(t *testing.T) (GalleryRepos, app.Order
 	if err := repo.Delete(ctx, a, small.ID); !errors.Is(err, app.ErrEditionInUse) {
 		t.Errorf("deletion of an edition with copies: %v", err)
 	}
-	if err := repo.Delete(ctx, a, large.ID); err != nil {
+	// 8 simultaneous payment pages for the 2 prints of the large size: 2 reservations. Their payments
+	// get numbers 1 and 2; one that comes too late is recorded without a number (F-72).
+	reservation := func(n int) domain.ReservationID {
+		return domain.ReservationID(fmt.Sprintf("90000000-0000-4000-8000-%012d", n+10))
+	}
+	errs = make([]error, 8)
+	for n := range errs {
+		wg.Go(func() {
+			_, errs[n] = repo.Change(ctx, a, large.ID, func(r *domain.EditionRegister) error {
+				return r.Reserve(domain.EditionReservation{ID: reservation(n), Buyer: fmt.Sprint("buyer", n), ExpiresAt: at.Add(40 * time.Minute)}, at)
+			})
+		})
+	}
+	wg.Wait()
+	held := []domain.ReservationID{""} // the first order has no reservation
+	for n, err := range errs {
+		if err == nil {
+			held = append(held, reservation(n))
+		} else if !errors.Is(err, domain.ErrEditionReserved) {
+			t.Error(err)
+		}
+	}
+	if len(held) != 3 {
+		t.Fatalf("%d reservations for 2 prints", len(held)-1)
+	}
+	for i, res := range held {
+		o, err := orders.Create(ctx, domain.Order{ID: orderID(200 + i), PortfolioID: a, AmountCents: 6500, Currency: "EUR", Status: domain.OrderPaid, Reservation: res,
+			Items: []domain.OrderItem{{PhotoID: photo(1), ProductID: product(2), Quantity: 1, UnitAmountCents: 6500,
+				Edition: &domain.OrderEdition{ID: large.ID, CopyID: copyID(200 + i), Size: 2}}},
+			PaymentProvider: "stripe", PaymentRef: fmt.Sprint("cs_large", i), CreatedAt: at})
+		if err != nil {
+			t.Fatal(err)
+		}
+		if e := o.Items[0].Edition; e == nil || e.Number != i || e.Size != 2 {
+			t.Errorf("sale %d: %+v", i, e)
+		}
+		if read, err := orders.FindByID(ctx, a, o.ID); err != nil || read.Items[0].Edition == nil || read.Items[0].Edition.Number != i || read.Items[0].Edition.Size != 2 {
+			t.Errorf("sale %d read back: %+v, %v", i, read.Items, err)
+		}
+	}
+	if r, err := repo.Find(ctx, a, large.ID); err != nil || len(r.Copies) != 2 || len(r.Reservations) != 0 || r.Copies[0].OrderID != orderID(201) {
+		t.Errorf("register after the sales: %+v, %v", r, err)
+	}
+	if err := repo.Delete(ctx, a, large.ID); !errors.Is(err, app.ErrEditionInUse) {
+		t.Errorf("deletion of a sold edition: %v", err)
+	}
+	unused := edition(6, a, photo(2), product(1), 2)
+	if err := repo.Create(ctx, unused); err != nil {
+		t.Fatal(err)
+	}
+	if err := repo.Delete(ctx, a, unused.ID); err != nil {
 		t.Errorf("deletion of an edition without copies: %v", err)
 	}
 
@@ -202,8 +254,27 @@ func Editions(t *testing.T, newRepos func(t *testing.T) (GalleryRepos, app.Order
 		"numbered": {a, product(2), true}, "edition without copies": {a, product(3), false},
 		"other portfolio (F-51)": {b, product(2), false}, "invalid": {a, "x", false},
 	} {
-		if got, err := repo.Numbered(ctx, c.pid, c.product); err != nil || got != c.want {
+		if got, err := repo.Numbered(ctx, c.pid, c.product, at); err != nil || got != c.want {
 			t.Errorf("numbered, %s: %v, %v", name, got, err)
+		}
+	}
+	// A payment page already states the size: until it expires, a real one counts as a numbered print.
+	for _, test := range []bool{true, false} {
+		if _, err := repo.Change(ctx, a, empty.ID, func(r *domain.EditionRegister) error {
+			return r.Reserve(domain.EditionReservation{ID: domain.ReservationID(copyID(110)), Test: test, ExpiresAt: at.Add(time.Hour)}, at)
+		}); err != nil {
+			t.Fatal(err)
+		}
+		for when, want := range map[time.Time]bool{at: !test, at.Add(2 * time.Hour): false} {
+			if got, err := repo.Numbered(ctx, a, product(3), when); err != nil || got != want {
+				t.Errorf("being paid for, test %v, at %s: %v, %v", test, when, got, err)
+			}
+		}
+		if _, err := repo.Change(ctx, a, empty.ID, func(r *domain.EditionRegister) error {
+			r.CancelReservation(domain.ReservationID(copyID(110)))
+			return nil
+		}); err != nil {
+			t.Fatal(err)
 		}
 	}
 	if err := g.Photos.Delete(ctx, a, photo(2)); !errors.Is(err, app.ErrPhotoHasOrders) {
@@ -233,6 +304,9 @@ func printable(r domain.EditionRegister) []string {
 		return t.UTC().String()
 	}
 	out := []string{fmt.Sprint(r.ID, r.Size, r.Signed, r.CreatedAt.UTC(), date(r.ClosedAt))}
+	for _, x := range r.Reservations {
+		out = append(out, fmt.Sprint(x.ID, x.Buyer, x.Test, x.ExpiresAt.UTC()))
+	}
 	for _, c := range r.Copies {
 		signed, ended := date(c.SignedAt), date(c.EndedAt)
 		c.SignedAt, c.EndedAt = nil, nil

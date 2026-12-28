@@ -31,12 +31,19 @@ const (
 	DefaultTolerance = 5 * time.Minute
 )
 
+// checkoutAPIVersion freezes the parameters of the payment pages, whatever the default version of the
+// account: this one replaces payment_method_types with allowed_payment_method_types.
+const checkoutAPIVersion = "2026-09-30.endive"
+
 // Keys of the metadata put on the session: they come back in the webhook. Each item has its key,
 // graphorama_item_0, graphorama_item_1…: “photo product quantity unit_price” (Stripe: at most 50
 // keys and 500 characters per value).
 const (
-	metaPortfolio  = "graphorama_portfolio"
-	metaItemPrefix = "graphorama_item_"
+	metaPortfolio   = "graphorama_portfolio"
+	metaReservation = "graphorama_reservation"
+	metaItemPrefix  = "graphorama_item_"
+	// metaLimited ends the item of a limited print.
+	metaLimited = "limited"
 	// Sessions opened before the cart existed (a single item): still read when they are paid.
 	metaPhoto    = "graphorama_photo"
 	metaProduct  = "graphorama_product"
@@ -147,6 +154,9 @@ func (p *Provider) CreateCheckout(ctx context.Context, req app.CheckoutRequest) 
 	if !req.ExpiresAt.IsZero() {
 		f.Set("expires_at", strconv.FormatInt(req.ExpiresAt.Unix(), 10))
 	}
+	if req.CardOnly {
+		f.Set("allowed_payment_method_types[0]", "card")
+	}
 	f.Set("success_url", req.SuccessURL)
 	f.Set("cancel_url", req.CancelURL)
 	f.Set("client_reference_id", string(req.Portfolio))
@@ -154,6 +164,9 @@ func (p *Provider) CreateCheckout(ctx context.Context, req app.CheckoutRequest) 
 		return app.CheckoutSession{}, fmt.Errorf("%d items: expected between 1 and %d", len(req.Items), maxItems)
 	}
 	meta := map[string]string{metaPortfolio: string(req.Portfolio)}
+	if req.Reservation != "" {
+		meta[metaReservation] = string(req.Reservation)
+	}
 	for i, it := range req.Items {
 		li := fmt.Sprintf("line_items[%d]", i)
 		f.Set(li+"[quantity]", strconv.Itoa(it.Quantity))
@@ -163,7 +176,11 @@ func (p *Provider) CreateCheckout(ctx context.Context, req app.CheckoutRequest) 
 		if strings.HasPrefix(it.ImageURL, "https://") {
 			f.Set(li+"[price_data][product_data][images][0]", it.ImageURL)
 		}
-		meta[metaItemPrefix+strconv.Itoa(i)] = fmt.Sprintf("%s %s %d %d", it.Photo, it.Product, it.Quantity, it.UnitAmountCents)
+		v := fmt.Sprintf("%s %s %d %d", it.Photo, it.Product, it.Quantity, it.UnitAmountCents)
+		if it.Limited {
+			v += " " + metaLimited
+		}
+		meta[metaItemPrefix+strconv.Itoa(i)] = v
 	}
 	for i, c := range p.o.ShippingCountries {
 		f.Set(fmt.Sprintf("shipping_address_collection[allowed_countries][%d]", i), c)
@@ -179,6 +196,7 @@ func (p *Provider) CreateCheckout(ctx context.Context, req app.CheckoutRequest) 
 		return app.CheckoutSession{}, err
 	}
 	httpReq.Header.Set("Authorization", "Bearer "+p.o.SecretKey)
+	httpReq.Header.Set("Stripe-Version", checkoutAPIVersion)
 	httpReq.Header.Set("Content-Type", "application/x-www-form-urlencoded")
 	resp, err := p.o.HTTPClient.Do(httpReq)
 	if err != nil {
@@ -321,6 +339,7 @@ func (p *Provider) ParseWebhook(payload []byte, signature string) (app.Payment, 
 	return app.Payment{
 		Provider: p.Name(), Ref: s.ID, Test: !s.Livemode,
 		Portfolio: domain.PortfolioID(s.Metadata[metaPortfolio]), Items: items,
+		Reservation: domain.ReservationID(s.Metadata[metaReservation]),
 		AmountCents: s.AmountTotal, Currency: strings.ToUpper(s.Currency),
 		CustomerName: name, CustomerEmail: s.CustomerDetails.Email,
 		Shipping: domain.Address{Name: ship.Name, Line1: ship.Address.Line1, Line2: ship.Address.Line2,
@@ -349,7 +368,8 @@ func paymentItems(s session) ([]app.PaymentItem, error) {
 			return nil, fmt.Errorf("more than %d items", maxItems)
 		}
 		f := strings.Fields(v)
-		if len(f) != 4 {
+		limited := len(f) == 5 && f[4] == metaLimited
+		if len(f) != 4 && !limited {
 			return nil, fmt.Errorf("unreadable item %d: %q", i, v)
 		}
 		qty, err1 := strconv.Atoi(f[2])
@@ -357,7 +377,7 @@ func paymentItems(s session) ([]app.PaymentItem, error) {
 		if err1 != nil || err2 != nil || qty < 1 || unit < 0 {
 			return nil, fmt.Errorf("unreadable item %d: %q", i, v)
 		}
-		items = append(items, app.PaymentItem{Photo: domain.PhotoID(f[0]), Product: domain.ProductID(f[1]), Quantity: qty, UnitAmountCents: unit})
+		items = append(items, app.PaymentItem{Photo: domain.PhotoID(f[0]), Product: domain.ProductID(f[1]), Quantity: qty, UnitAmountCents: unit, Limited: limited})
 	}
 	if len(items) == 0 {
 		return nil, errors.New("no item")

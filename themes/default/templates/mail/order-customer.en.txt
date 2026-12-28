@@ -7,12 +7,17 @@ Order     {{.Reference}}, {{.Date}}
 {{range .Items}}
 Photo     {{.PhotoTitle}}{{with .PhotoURL}}
           {{.}}{{end}}
-Size      {{.Product}}
+Size      {{.Product}}{{with .Edition}}
+Edition   {{.}}{{end}}{{if .Refund}}
+Edition   sold out, to be refunded{{end}}
 Quantity  {{.Quantity}} at {{.Unit}}
 {{end}}
 Total     {{.Total}}
 
-Delivery to
+{{if .Refund}}A limited edition sold out just before your payment was confirmed: the photographer will
+contact you to refund the print marked above. We are sorry.
+
+{{end}}Delivery to
 {{range .Address}}  {{.}}
 {{end}}
 {{if gt (len .Items) 1}}The prints are made{{else}}The print is made{{end}} from the original file and ordered from the lab within a few

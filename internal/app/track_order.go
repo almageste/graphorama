@@ -34,6 +34,8 @@ type TrackedItem struct {
 	Title, Product string
 	Quantity       int
 	Photo          *domain.Photo
+	// Edition is set for a print of a limited edition (F-72).
+	Edition *domain.OrderEdition
 }
 
 const maxTrackingToken = 100
@@ -62,7 +64,7 @@ func (uc TrackOrder) Execute(ctx context.Context, pid domain.PortfolioID, token 
 	}
 	out.Steps = trackedSteps(o, delivered)
 	for _, it := range o.Items {
-		item := TrackedItem{Title: it.PhotoTitle, Product: it.ProductLabel, Quantity: it.Quantity}
+		item := TrackedItem{Title: it.PhotoTitle, Product: it.ProductLabel, Quantity: it.Quantity, Edition: it.Edition}
 		photo, err := uc.Photos.FindByID(ctx, pid, it.PhotoID)
 		if err != nil && !errors.Is(err, ErrPhotoNotFound) {
 			return TrackedOrder{}, err

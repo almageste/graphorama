@@ -45,7 +45,7 @@ func (uc Editions) Create(ctx context.Context, pid domain.PortfolioID, photo dom
 // (domain.ErrEditionGrows, ErrEditionTooSmall, ErrEditionSigned).
 func (uc Editions) Update(ctx context.Context, pid domain.PortfolioID, id domain.EditionID, size int, signed bool) (domain.EditionRegister, error) {
 	return uc.Editions.Change(ctx, pid, id, func(r *domain.EditionRegister) error {
-		if err := r.Resize(size); err != nil {
+		if err := r.Resize(size, uc.Clock.Now()); err != nil {
 			return err
 		}
 		return r.AnnounceSigned(signed)
@@ -60,8 +60,17 @@ func (uc Editions) Close(ctx context.Context, pid domain.PortfolioID, id domain.
 	})
 }
 
-// Delete frees the size, as long as no print was ever numbered; otherwise ErrEditionInUse.
+// Delete frees the size, as long as no print was ever numbered (ErrEditionInUse) and nobody is paying
+// for one (domain.ErrEditionReserved).
 func (uc Editions) Delete(ctx context.Context, pid domain.PortfolioID, id domain.EditionID) error {
+	e, err := uc.Editions.Find(ctx, pid, id)
+	if err != nil {
+		return err
+	}
+	// Someone is paying for a numbered print.
+	if now := uc.Clock.Now(); slices.ContainsFunc(e.Reservations, func(x domain.EditionReservation) bool { return x.ExpiresAt.After(now) }) {
+		return domain.ErrEditionReserved
+	}
 	return uc.Editions.Delete(ctx, pid, id)
 }
 

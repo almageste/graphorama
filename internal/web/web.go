@@ -126,6 +126,8 @@ type server struct {
 	csp string
 	// checkoutLimiter limits the opening of payments per client (QA J4, B7).
 	checkoutLimiter *rateLimiter
+	// reservationLimiter limits the limited prints held per client and edition (F-72).
+	reservationLimiter *rateLimiter
 	// requestLimiter bounds the rate of each client over the whole site (B12).
 	requestLimiter *rateLimiter
 	// health keeps the last /healthz report for a few seconds (B12).
@@ -138,8 +140,9 @@ func NewHandler(opts Options) (http.Handler, error) {
 		opts.Logger = slog.New(slog.DiscardHandler)
 	}
 	s := &server{opts: opts, themes: map[string]*themeSet{}, csp: contentSecurityPolicy(opts.Images, opts.CheckoutOrigin),
-		checkoutLimiter: newRateLimiter(checkoutRateLimit, checkoutRateWindow),
-		requestLimiter:  newRateLimiter(requestRateLimit, requestRateWindow)}
+		checkoutLimiter:    newRateLimiter(checkoutRateLimit, checkoutRateWindow),
+		reservationLimiter: newRateLimiter(reservationLimit, app.ReservationTime),
+		requestLimiter:     newRateLimiter(requestRateLimit, requestRateWindow)}
 	translators, err := loadTranslators(opts.Theme, nil)
 	if err != nil {
 		return nil, err
