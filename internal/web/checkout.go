@@ -47,6 +47,9 @@ func purchaseError(tr *translator, key string) string {
 const (
 	checkoutRateLimit  = 20
 	checkoutRateWindow = 10 * time.Minute
+	// reservationLimit bounds the prints of an edition held at the same time by one client. Several
+	// buyers can share an address, at an exhibition for example.
+	reservationLimit = 5
 )
 
 // PaymentWebhook describes the endpoint for the notifications of the payment provider.
@@ -175,6 +178,9 @@ func (s *server) checkout(w http.ResponseWriter, r *http.Request, p domain.Portf
 		return
 	}
 	in.Buyer = readBuyer(r)
+	in.MayReserve = func(id domain.EditionID) bool {
+		return s.reservationLimiter.allow(rateKey(s.clientAddr(r)) + " " + string(id))
+	}
 	session, err := s.opts.Checkout.Execute(r.Context(), p.ID, in)
 	switch {
 	case err == nil:
@@ -184,6 +190,8 @@ func (s *server) checkout(w http.ResponseWriter, r *http.Request, p domain.Portf
 		s.redirect(w, r, session.URL, http.StatusSeeOther)
 	case errors.Is(err, app.ErrSalesClosed):
 		s.notFound(w, r, p)
+	case errors.Is(err, app.ErrTooManyReservations):
+		back("too-many")
 	case errors.Is(err, app.ErrOneCopy):
 		back("one")
 	case errors.Is(err, domain.ErrEditionReserved):
