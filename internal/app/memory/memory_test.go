@@ -233,6 +233,7 @@ func (s printSim) Notification(ref string) ([]byte, string) { return s.Notify(re
 func (s printSim) Signed(payload []byte) string             { return memory.Sign(payload) }
 func (s printSim) SetDown(down bool)                        { s.Down = down }
 func (s printSim) SetLoseReplies(lose bool)                 { s.LoseReplies = lose }
+func (s printSim) PrintIn(country string)                   { s.PrintsIn = country }
 func (s printSim) Files(reference string) map[string]string {
 	out := map[string]string{}
 	for _, r := range s.Requests() {

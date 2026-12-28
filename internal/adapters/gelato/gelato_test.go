@@ -32,6 +32,9 @@ func (s sim) Notification(ref string) ([]byte, string) {
 }
 func (s sim) Signed(payload []byte) string { return gelatotest.Sign(testSecret, payload) }
 func (s sim) SetLoseReplies(lose bool)     { s.LoseReplies = lose }
+func (s sim) PrintIn(country string) {
+	s.PrintsIn = func(string) string { return country }
+}
 func (s sim) Files(reference string) map[string]string {
 	out := map[string]string{}
 	for _, o := range s.Orders() {
@@ -61,6 +64,39 @@ func TestContract(t *testing.T) {
 		p, fake := newFake(t)
 		return p, sim{fake}
 	})
+}
+
+// A book (F-44): its number of pages goes with it, and its country comes from a quote (F-77).
+func TestBook(t *testing.T) {
+	ctx := context.Background()
+	p, fake := newFake(t)
+	req := app.PrintRequest{Reference: "o-1", Draft: true, Currency: "EUR", Email: "camille@example.com",
+		Shipping: domain.Address{Name: "Camille Rivière", Line1: "12 rue des Lilas", PostalCode: "35000", City: "Rennes", Country: "FR"},
+		Items: []app.PrintItem{{Reference: "1", Product: "softcover_200x200", Quantity: 1, FileURL: "https://files.example.com/a", Pages: 33},
+			{Reference: "2", Product: "hardcover_210x280", Quantity: 1, FileURL: "https://files.example.com/b", Pages: 33},
+			{Reference: "3", Product: "poster_a3", Quantity: 1, FileURL: "https://files.example.com/c"}}}
+	got, err := p.Countries(ctx, req)
+	if err != nil || !reflect.DeepEqual(got, map[string]string{"1": "FR", "2": "DE", "3": "FR"}) {
+		t.Errorf("countries: %v, %v", got, err)
+	}
+	if n := len(fake.Orders()); n != 0 {
+		t.Errorf("a quote created %d orders", n)
+	}
+	if _, err := p.Create(ctx, req); err != nil {
+		t.Fatal(err)
+	}
+	// 30 inner pages: 33 pages in the PDF, 34 for Gelato.
+	if o := fake.Orders()[0]; o.Items[0].PageCount != 34 || o.Items[2].PageCount != 0 {
+		t.Errorf("page counts: %+v", o.Items)
+	}
+	req.Items[0].Product = "softcover_undelivered"
+	if _, err := p.Countries(ctx, req); !errors.Is(err, app.ErrPrintRefused) {
+		t.Errorf("book without a carrier: %v", err)
+	}
+	req.Shipping.City = ""
+	if _, err := p.Countries(ctx, req); !errors.Is(err, app.ErrPrintAddress) {
+		t.Errorf("incomplete address: %v", err)
+	}
 }
 
 func TestRefusedKey(t *testing.T) {

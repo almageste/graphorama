@@ -140,11 +140,11 @@ func Printing(t *testing.T, newRepos func(t *testing.T) (GalleryRepos, app.Order
 	}
 	// About to be sent: the account is known at once, without releasing the claim.
 	sending := r
-	sending.KeyHint = "5678"
+	sending.KeyHint, sending.Country = "5678", "DE"
 	if err := records.Sending(ctx, sending); err != nil {
 		t.Fatal(err)
 	}
-	if got, err := records.Find(ctx, a, order, "", "gelato"); err != nil || got.KeyHint != "5678" || got.Problem != "" || got.ClaimedAt == nil {
+	if got, err := records.Find(ctx, a, order, "", "gelato"); err != nil || got.KeyHint != "5678" || got.Country != "DE" || got.Problem != "" || got.ClaimedAt == nil {
 		t.Errorf("sending: %+v, %v", got, err)
 	}
 	stale := at.Add(-time.Hour)
@@ -160,6 +160,7 @@ func Printing(t *testing.T, newRepos func(t *testing.T) (GalleryRepos, app.Order
 		t.Errorf("claim of a cancelled order: %v, %v", ok, err)
 	}
 	r.KeyHint, r.Ref, r.State, r.ProviderState, r.Problem = "1234", "g-1", domain.PrintShipped, "shipped", ""
+	r.Country = "FR"
 	r.Shipments = []domain.Shipment{{Carrier: "Colissimo", TrackingCode: "6A1", TrackingURL: "https://track.example.com/6A1"}}
 	if err := records.Save(ctx, r); err != nil {
 		t.Fatal(err)

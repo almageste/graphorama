@@ -33,11 +33,19 @@ func TestAdminBooks(t *testing.T) {
 	if rec.Code != http.StatusSeeOther || !strings.HasPrefix(path, "/admin/books/") {
 		t.Fatalf("creation: %d %s", rec.Code, rec.Body)
 	}
+	if body := page(path); !strings.Contains(body, `<option value="manual" selected>`) || !strings.Contains(body, `name="provider_ref"`) {
+		t.Error("choice of the lab missing")
+	}
 	first := b.do("GET", path, nil)
 	if first.Code != http.StatusOK || !strings.Contains(first.Header().Get("Content-Security-Policy"), "connect-src 'self'") || !strings.Contains(first.Body.String(), `value="45,50"`) {
 		t.Fatalf("page: %d %s", first.Code, first.Header())
 	}
 	details := url.Values{"csrf": {csrf}, "title": {"Nord"}, "label": {"Rigide, 21 × 28 cm"}, "price": {"45"}, "description": {"Un texte"}, "published": {"1"}}
+	lab := url.Values{"csrf": {csrf}, "title": {"Nord"}, "label": {"Souple"}, "price": {"45"}, "for_sale": {"1"}, "provider": {"gelato"}, "provider_ref": {"book_200"}}
+	if rec := b.do("POST", path, lab); rec.Code != http.StatusUnprocessableEntity || !strings.Contains(rec.Body.String(), `<option value="gelato" selected>`) ||
+		!strings.Contains(rec.Body.String(), `value="book_200"`) {
+		t.Errorf("printed by a lab without a PDF: %d", rec.Code)
+	}
 	if rec := b.do("POST", path, details); rec.Code != http.StatusUnprocessableEntity || !strings.Contains(rec.Body.String(), "Un texte") {
 		t.Errorf("published without a picture: %d", rec.Code)
 	}

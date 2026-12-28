@@ -79,4 +79,11 @@
 <div><label for="price">{{t "Selling price"}} <span class="admin-muted">{{t "(€, tax included)"}}</span></label>
 <input id="price" name="price" required inputmode="decimal" value="{{.Price}}" placeholder="45"></div>
 </div>
+<div class="admin-row">
+<div><label for="provider">{{t "Printing"}}</label>
+<select id="provider" name="provider">{{range .Providers}}<option value="{{.Value}}"{{if .Selected}} selected{{end}}>{{.Label}}</option>{{end}}</select></div>
+<div><label for="provider_ref">{{t "Lab reference"}} <span class="admin-muted">{{t "(optional)"}}</span></label>
+<input id="provider_ref" name="provider_ref" maxlength="200" value="{{.ProviderRef}}" autocomplete="off"></div>
+</div>
+<p class="admin-help">{{t "With Gelato, each order is printed from the PDF. If the book would not be printed in France, the order waits for your decision."}}</p>
 {{end}}

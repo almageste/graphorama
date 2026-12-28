@@ -36,9 +36,23 @@ carte) reste affiché, sans achat en ligne.
 
 Un [livre photo](admin.md#livres-photo) s'achète depuis sa page, dans le même panier que les tirages : une
 seule page de paiement, une seule commande. La page de la commande mène au livre et télécharge son PDF,
-par un lien privé valable 15 minutes. Vous imprimez le livre ou le prenez dans votre stock, puis vous
-marquez la commande comme expédiée. L'impression automatique vous laisse les livres : la commande reste
-*Payée* tant que vous ne l'avez pas marquée.
+par un lien privé valable 15 minutes.
+
+- **À la main** : vous imprimez le livre ou le prenez dans votre stock, puis vous marquez la commande
+  comme expédiée.
+- **Avec [Gelato](#imprimer-automatiquement-avec-gelato)** : sur la page du livre, réglez *Impression* sur
+  *Gelato* et saisissez l'UID du produit comme référence du labo. La commande y part alors comme un tirage,
+  avec le PDF et son nombre de pages.
+
+Gelato veut un seul PDF : la couverture entière sur une page large (dos, tranche, face avant), une page
+blanche, les pages intérieures une par une, puis une page blanche. Un livre de 30 pages intérieures donne
+donc un PDF de 33 pages. Graphorama compte les pages mais ne vérifie pas leurs dimensions : ouvrez chez
+Gelato le brouillon de la première commande avant de l'imprimer.
+
+Les livres sont prévus pour être imprimés en France, mais Gelato choisit le pays et peut en changer.
+Graphorama le demande à Gelato avant chaque envoi, et la page de la commande affiche la réponse. Si un
+livre devait être imprimé ailleurs, toute la commande attend en brouillon, même si vous avez choisi
+d'imprimer sans attendre. Vous recevez un e-mail, puis vous l'imprimez quand même ou vous l'annulez.
 
 Un livre commandé ne se supprime pas : masquez-le, ou retirez-le de la vente.
 

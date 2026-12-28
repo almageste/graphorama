@@ -175,8 +175,8 @@ type PrintFailedMailView struct {
 func (m *MailTemplates) PrintFailedMail(d app.PrintFailedMail) (string, string, error) {
 	tr := m.translator(d.Portfolio)
 	templates := m.printFailed
-	if k := d.Problem.Kind(); k == "state" || k == "unstopped" {
-		templates = m.printState // accepted by the lab, then stopped
+	if k := d.Problem.Kind(); k == "state" || k == "unstopped" || k == "country" {
+		templates = m.printState // accepted by the lab, then stopped, or waiting for a decision
 	}
 	return renderMail(templates[tr.locale], PrintFailedMailView{PortfolioName: d.Portfolio.Name, Reference: d.Order.Reference(),
 		Reason: printProblemText(tr, d.Problem), OrderURL: d.OrderURL})

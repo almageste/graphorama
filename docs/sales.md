@@ -34,8 +34,21 @@ without online purchase.
 
 A [photo book](admin.md#photo-books) is bought from its page, in the same cart as the prints: one payment
 page, one order. The page of the order leads to the book and downloads its PDF, through a private link
-valid for 15 minutes. You print the book or take it from your stock, then mark the order as shipped.
-Automatic printing leaves the books to you: the order stays *Paid* until you mark it.
+valid for 15 minutes.
+
+- **By hand**: you print the book or take it from your stock, then mark the order as shipped.
+- **With [Gelato](#print-automatically-with-gelato)**: on the page of the book, set *Printing* to *Gelato*
+  and type the product UID of the book as its lab reference. The order then goes there like a print, with
+  the PDF and its number of pages.
+
+Gelato wants a single PDF: the whole cover on one wide page (back, spine, front), a blank page, the inner
+pages one by one, then a blank page. A book of 30 inner pages is thus a PDF of 33 pages. Graphorama counts
+the pages but does not check their size: open the draft of the first order at Gelato before you print it.
+
+Books are meant to be printed in France, but Gelato chooses the country and can change it. Graphorama asks
+Gelato before each sending, and the page of the order shows the answer. If a book would be printed
+elsewhere, the whole order waits as a draft, even if you chose to print without waiting. You receive an
+email, then you print it all the same or cancel it.
 
 An ordered book cannot be deleted: hide it, or withdraw it from sale.
 

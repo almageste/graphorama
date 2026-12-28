@@ -26,7 +26,7 @@ func TestAdminPrinting(t *testing.T) {
 		m := o.Admin.Orders
 		clock := o.Admin.Login.Clock
 		o.PrintOrder = &app.PrintOrder{Printing: printing, Records: &memory.PrintRecordRepository{Orders: m.Orders}, Orders: m.Orders,
-			Portfolios: o.Portfolios.Portfolios, Photos: m.Photos, Products: m.Products, PrintFiles: files, Clock: clock}
+			Portfolios: o.Portfolios.Portfolios, Photos: m.Photos, Products: m.Products, Books: m.Books, PrintFiles: files, Clock: clock}
 		m.Printing = o.PrintOrder
 		o.PrintWebhook = &PrintWebhook{Path: "/webhooks/gelato", SignatureHeader: "X-Test-Signature"}
 		o.Admin.Printing = &AdminPrinting{Manage: app.ManagePrintAccount{Printing: printing, Clock: clock},
@@ -148,6 +148,25 @@ func TestAdminPrinting(t *testing.T) {
 		t.Errorf("outage: %d, the provider must repeat", code)
 	}
 	lab.Down = false
+	// A book printed abroad waits for the photographer (F-77).
+	book := testBook(t, f.alpha.ID, "north", func(b *domain.Book) {
+		b.File = domain.BookFile{Key: "p/north.pdf", Bytes: 10, Pages: 33}
+		b.Product.Provider, b.Product.ProviderRef = "gelato", "book"
+	})
+	if err := f.gallery.Books.Save(ctx, book); err != nil {
+		t.Fatal(err)
+	}
+	if _, err := f.gallery.Orders.Create(ctx, domain.Order{ID: "o2", PortfolioID: f.alpha.ID, AmountCents: 4500, Currency: "EUR", Status: domain.OrderPaid,
+		Items:           []domain.OrderItem{{ProductID: book.Product.ID, Quantity: 1, UnitAmountCents: 4500, PhotoTitle: "North", ProductLabel: "Hardcover"}},
+		PaymentProvider: "memory", PaymentRef: "2", CustomerName: "Camille Rivière", CustomerEmail: "c@example.com", CreatedAt: at,
+		Shipping: domain.Address{Name: "Camille Rivière", Line1: "12 rue des Lilas", PostalCode: "35000", City: "Rennes", Country: "FR"}}); err != nil {
+		t.Fatal(err)
+	}
+	lab.PrintsIn = "DE"
+	if _, to := post("/admin/orders/o2/print", url.Values{"do": {"send"}}); !strings.Contains(to, "ok=print") {
+		t.Errorf("book: %s", to)
+	}
+	shows("book abroad", page("/admin/orders/o2"), "Brouillon à confirmer", "Pays : Allemagne.", "Pays d&#39;impression du livre : Allemagne", "Imprimer la commande")
 	if code, _ := post("/admin/printing/disconnect", url.Values{}); code != http.StatusUnprocessableEntity {
 		t.Errorf("disconnection without the password: %d", code)
 	}

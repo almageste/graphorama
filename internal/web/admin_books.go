@@ -25,6 +25,8 @@ type AdminBookRow struct {
 type BookFormView struct {
 	Title, Description, Label, Price string
 	Published, ForSale               bool
+	ProviderRef                      string
+	Providers                        []Option
 }
 
 type AdminBooksView struct {
@@ -92,6 +94,10 @@ func bookError(tr *translator, err error) string {
 		return tr.T("A book on the site needs at least one picture: add its cover first, or hide the book.")
 	case errors.Is(err, domain.ErrBookWithoutFile):
 		return tr.T("A book printed by a lab needs its PDF: send another one, or withdraw the book from sale first.")
+	case errors.Is(err, app.ErrPrintProduct):
+		return tr.T("Gelato does not know this lab reference: copy the product UID from your Gelato account.")
+	case errors.Is(err, domain.ErrInvalidPrintLab):
+		return tr.T("Unknown print provider.")
 	case errors.Is(err, domain.ErrTooManyPictures):
 		return tr.T("A book has %d pictures at most.", domain.MaxBookPictures)
 	case errors.Is(err, app.ErrBookHasOrders):
@@ -115,11 +121,13 @@ func bookError(tr *translator, err error) string {
 	return ""
 }
 
-func bookInput(r *http.Request) (app.BookInput, BookFormView, error) {
+func bookInput(tr *translator, r *http.Request) (app.BookInput, BookFormView, error) {
 	f := BookFormView{Title: r.PostFormValue("title"), Description: r.PostFormValue("description"), Label: r.PostFormValue("label"),
-		Price: strings.TrimSpace(r.PostFormValue("price")), Published: r.PostFormValue("published") == "1", ForSale: r.PostFormValue("for_sale") == "1"}
+		Price: strings.TrimSpace(r.PostFormValue("price")), Published: r.PostFormValue("published") == "1", ForSale: r.PostFormValue("for_sale") == "1",
+		ProviderRef: r.PostFormValue("provider_ref"), Providers: printLabOptions(tr, r.PostFormValue("provider"))}
 	cents, err := domain.ParsePrice(f.Price)
-	return app.BookInput{Title: f.Title, DescriptionMD: f.Description, Label: f.Label, PriceCents: cents, Published: f.Published, ForSale: f.ForSale}, f, err
+	return app.BookInput{Title: f.Title, DescriptionMD: f.Description, Label: f.Label, PriceCents: cents, Published: f.Published, ForSale: f.ForSale,
+		Provider: r.PostFormValue("provider"), ProviderRef: f.ProviderRef}, f, err
 }
 
 // ---- List and creation ----
@@ -146,11 +154,11 @@ func (s *server) adminBooks(w http.ResponseWriter, r *http.Request, a adminReque
 	if r.URL.Query().Get("ok") == "deleted" {
 		notice = a.T("Book deleted.")
 	}
-	s.booksPage(w, r, a, http.StatusOK, BookFormView{}, notice, "")
+	s.booksPage(w, r, a, http.StatusOK, BookFormView{Providers: printLabOptions(a.translator, "")}, notice, "")
 }
 
 func (s *server) adminBookCreate(w http.ResponseWriter, r *http.Request, a adminRequest) {
-	in, f, err := bookInput(r)
+	in, f, err := bookInput(a.translator, r)
 	if err == nil {
 		var b domain.Book
 		if b, err = s.opts.Admin.Books.Create(r.Context(), a.Portfolio.ID, in); err == nil {
@@ -187,7 +195,8 @@ func (s *server) bookPage(w http.ResponseWriter, r *http.Request, a adminRequest
 	v := AdminBookView{ID: string(b.ID), Name: b.Title, Config: imageConfig(a.Portfolio), MaxPictures: domain.MaxBookPictures, MaxBytes: domain.MaxBookFileBytes,
 		CanAddPicture: len(b.Pictures) < domain.MaxBookPictures,
 		Form: BookFormView{Title: b.Title, Description: b.DescriptionMD, Label: b.Product.Label, Price: priceInput(a.translator, b.Product.PriceCents),
-			Published: b.Published, ForSale: b.Product.Active}}
+			Published: b.Published, ForSale: b.Product.Active,
+			ProviderRef: b.Product.ProviderRef, Providers: printLabOptions(a.translator, b.Product.Provider)}}
 	if f != nil {
 		v.Form = *f
 	}
@@ -242,7 +251,7 @@ func (s *server) bookDone(w http.ResponseWriter, r *http.Request, a adminRequest
 }
 
 func (s *server) adminBookSave(w http.ResponseWriter, r *http.Request, a adminRequest) {
-	in, f, err := bookInput(r)
+	in, f, err := bookInput(a.translator, r)
 	if err == nil {
 		_, err = s.opts.Admin.Books.Update(r.Context(), a.Portfolio.ID, domain.BookID(r.PathValue("id")), in)
 	}

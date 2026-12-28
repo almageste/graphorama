@@ -25,7 +25,7 @@ button,input{font:inherit;padding:.4rem .8rem;border-radius:6px;border:1px solid
 {{range .Orders}}<article>
 <h2>{{.ID}} · {{.OrderType}} · <span class="status">{{.FulfillmentStatus}}</span></h2>
 <p>{{index .ShippingAddress "firstName"}} {{index .ShippingAddress "lastName"}}, {{index .ShippingAddress "addressLine1"}} {{index .ShippingAddress "addressLine2"}}, {{index .ShippingAddress "postCode"}} {{index .ShippingAddress "city"}}</p>
-<ul>{{range .Items}}<li>{{.Quantity}} × {{.ProductUID}}{{range .Files}}, file {{if .Bytes}}downloaded ({{.Bytes}} bytes){{else}}not downloaded{{end}}{{end}}</li>{{end}}</ul>
+<ul>{{range .Items}}<li>{{.Quantity}} × {{.ProductUID}}{{with .PageCount}} ({{.}} pages){{end}}{{range .Files}}, file {{if .Bytes}}downloaded ({{.Bytes}} bytes){{else}}not downloaded{{end}}{{end}}</li>{{end}}</ul>
 <form method="post" action="/advance"><input type="hidden" name="id" value="{{.ID}}">
 <button name="status" value="in_production">Print</button><button name="status" value="shipped">Ship</button><button name="status" value="on_hold">Hold</button><button name="status" value="delivered">Deliver</button><button name="status" value="failed">Fail</button>
 </form></article>{{else}}<p>No order yet.</p>{{end}}

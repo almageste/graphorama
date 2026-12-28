@@ -15,6 +15,8 @@ const (
 	MaxBookPictures = 12
 	// MaxBookFileBytes bounds the PDF of a book.
 	MaxBookFileBytes = 1 << 30
+	// BooksPrintedIn is the only country where a book is printed without asking the photographer (F-77).
+	BooksPrintedIn = "FR"
 	// MaxBookPages bounds the pages of that PDF, beyond what any lab binds.
 	MaxBookPages = 1000
 )

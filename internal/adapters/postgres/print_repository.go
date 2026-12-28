@@ -68,11 +68,11 @@ func (r PrintAccountRepository) Delete(ctx context.Context, pid domain.Portfolio
 	return err
 }
 
-const printRecordColumns = `portfolio_id, order_id, provider, provider_ref, state, provider_state, shipments, problem, attempts, claimed_at, updated_at, key_hint, coalesce(artist_id::text, '')`
+const printRecordColumns = `portfolio_id, order_id, provider, provider_ref, state, provider_state, shipments, problem, attempts, claimed_at, updated_at, key_hint, coalesce(artist_id::text, ''), country`
 
 func scanPrintRecord(row pgx.Row) (app.PrintRecord, error) {
 	var x app.PrintRecord
-	err := row.Scan(&x.PortfolioID, &x.OrderID, &x.Provider, &x.Ref, &x.State, &x.ProviderState, &x.Shipments, &x.Problem, &x.Attempts, &x.ClaimedAt, &x.UpdatedAt, &x.KeyHint, &x.ArtistID)
+	err := row.Scan(&x.PortfolioID, &x.OrderID, &x.Provider, &x.Ref, &x.State, &x.ProviderState, &x.Shipments, &x.Problem, &x.Attempts, &x.ClaimedAt, &x.UpdatedAt, &x.KeyHint, &x.ArtistID, &x.Country)
 	if errors.Is(err, pgx.ErrNoRows) {
 		return x, app.ErrNoPrintRecord
 	}
@@ -104,9 +104,9 @@ func (r PrintRecordRepository) Claim(ctx context.Context, pid domain.PortfolioID
 }
 
 func (r PrintRecordRepository) Sending(ctx context.Context, x app.PrintRecord) error {
-	ct, err := r.Pool.Exec(ctx, `UPDATE print_jobs SET key_hint = $5, problem = ''
+	ct, err := r.Pool.Exec(ctx, `UPDATE print_jobs SET key_hint = $5, problem = '', country = $7
 		WHERE portfolio_id = $1 AND order_id = $2 AND provider = $3 AND coalesce(artist_id::text, '') = $6 AND claimed_at = $4`,
-		x.PortfolioID, x.OrderID, x.Provider, x.ClaimedAt, x.KeyHint, x.ArtistID)
+		x.PortfolioID, x.OrderID, x.Provider, x.ClaimedAt, x.KeyHint, x.ArtistID, x.Country)
 	if err == nil && ct.RowsAffected() == 0 {
 		return app.ErrOrderChanged
 	}
@@ -118,9 +118,9 @@ func (r PrintRecordRepository) Save(ctx context.Context, x app.PrintRecord) erro
 		x.Shipments = []domain.Shipment{}
 	}
 	ct, err := r.Pool.Exec(ctx, `UPDATE print_jobs SET provider_ref = $4, state = $5, provider_state = $6, shipments = $7, problem = $8,
-			updated_at = $9, key_hint = $10, claimed_at = NULL
+			updated_at = $9, key_hint = $10, country = $12, claimed_at = NULL
 		WHERE portfolio_id = $1 AND order_id = $2 AND provider = $3 AND coalesce(artist_id::text, '') = $11`,
-		x.PortfolioID, x.OrderID, x.Provider, x.Ref, x.State, x.ProviderState, x.Shipments, x.Problem, x.UpdatedAt.UTC(), x.KeyHint, x.ArtistID)
+		x.PortfolioID, x.OrderID, x.Provider, x.Ref, x.State, x.ProviderState, x.Shipments, x.Problem, x.UpdatedAt.UTC(), x.KeyHint, x.ArtistID, x.Country)
 	if err == nil && ct.RowsAffected() == 0 {
 		return app.ErrNoPrintRecord
 	}

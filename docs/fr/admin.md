@@ -92,7 +92,8 @@ page, ici, réunit ce que voient les visiteurs et ce qu'il faut à l'imprimeur.
 3. Ajoutez le PDF, 1 Go au plus. Le site vérifie qu'il s'ouvre et compte ses pages. Préférez le PDF/X-4, sans
    mot de passe. Il va dans le stockage privé : les visiteurs ne le voient jamais, et vous pouvez le
    télécharger à nouveau depuis cette page.
-4. Cochez *Afficher le livre sur le site*, puis *En vente*, et enregistrez. *Livres* apparaît dans le menu du
+4. Choisissez qui l'imprime : vous, ou [Gelato](sales.md#livres-photo).
+5. Cochez *Afficher le livre sur le site*, puis *En vente*, et enregistrez. *Livres* apparaît dans le menu du
    site dès qu'un livre est affiché. Un livre qui n'est pas en vente n'affiche pas de prix. Voir
    [comment un livre se vend](sales.md#livres-photo).
 

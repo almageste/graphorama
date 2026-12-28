@@ -50,6 +50,7 @@
 <h2 class="admin-label">{{if .Artist}}{{t "Printing by Gelato, for %s" .Artist}}{{else}}{{t "Printing by Gelato"}}{{end}}</h2>
 {{if .Artist}}<p class="admin-muted">{{t "Limited print: Gelato sends it to its author, who numbers it, signs it and ships it to the buyer. Then mark the order as shipped."}}</p>{{end}}
 <p><span class="chip chip--{{.Chip}}">{{.State}}</span>{{with .Ref}} <span class="admin-muted">{{.}}</span>{{end}}</p>
+{{with .Country}}<p class="admin-muted">{{t "Country where the book is printed: %s" .}}</p>{{end}}
 {{with .Problem}}<p class="admin-error" role="alert">{{.}}</p>{{end}}
 {{if and .Artist .NoAddress .CanSend}}<p><a class="admin-link" href="{{base}}/admin/artists/{{.ArtistID}}">{{t "Add the address of %s" .Artist}}</a></p>{{else if and .Artist .BadAddress .CanSend}}<p><a class="admin-link" href="{{base}}/admin/artists/{{.ArtistID}}">{{t "Correct the address of %s" .Artist}}</a></p>{{end}}
 {{range .Shipments}}<p class="admin-muted">{{.Carrier}} {{if .URL}}<a class="admin-link" href="{{.URL}}" rel="noopener noreferrer" target="_blank">{{.Code}}</a>{{else}}{{.Code}}{{end}}</p>{{end}}

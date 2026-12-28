@@ -32,6 +32,8 @@ type PrintItem struct {
 	Quantity int
 	// FileURL is a signed link to the print file (S-01: 15 minutes at most).
 	FileURL string
+	// Pages counts the pages of the PDF of a book (F-44); 0: a single image.
+	Pages int
 }
 
 // PrintJob is an order known by the print provider.
@@ -52,6 +54,9 @@ type PrintProvider interface {
 	Check(ctx context.Context) error
 	// CheckProduct tells whether the product exists and prints a file; ErrPrintProduct otherwise.
 	CheckProduct(ctx context.Context, product string) error
+	// Countries tells, by item reference, in which country (ISO 3166-1, two letters) the order would be
+	// printed now (F-77). It creates nothing. ErrPrintRefused if an item cannot be delivered.
+	Countries(ctx context.Context, req PrintRequest) (map[string]string, error)
 	// Create sends an order. With ErrPrintUnavailable the order may exist nevertheless: look for
 	// it with FindByReference before trying again. ErrPrintAddress and ErrPrintRefused never
 	// create anything.
