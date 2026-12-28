@@ -60,9 +60,9 @@ Copiez cette ligne, collez-la dans le terminal et appuyez sur Entrée :
 curl -fsSL https://graphorama.app/install.sh | sudo bash
 ```
 
-Elle pose quatre questions, en anglais : le nom de domaine (*domain name*), le nom du site (*name of
-the site*), votre adresse e-mail et la langue (*language* : répondez `fr`). Un nom écrit
-`Lou Martin · Photographies` affiche « Photographies » en sous-titre.
+Elle demande d'abord la langue : répondez `fr`, et la suite s'affiche en français. Elle demande ensuite le
+nom de domaine, le nom du site et votre adresse e-mail. Un nom écrit `Lou Martin · Photographies` affiche
+« Photographies » en sous-titre.
 
 Quelques minutes plus tard, elle affiche votre **mot de passe** et un **QR code**. Ils ne sont
 affichés **qu'une seule fois** :
@@ -130,16 +130,16 @@ vos prochaines photos.
 
 ## En cas de problème
 
-**« does not point to any server yet »** : l'enregistrement DNS manque ou n'est pas encore connu
+**« ne pointe encore vers aucun serveur »** : l'enregistrement DNS manque ou n'est pas encore connu
 partout. Vérifiez-le chez votre bureau d'enregistrement, patientez, puis relancez la commande.
 
-**« does not answer yet »** à la fin : le plus souvent, les ports 80 et 443 sont fermés dans le pare-feu
+**« ne répond pas encore »** à la fin : le plus souvent, les ports 80 et 443 sont fermés dans le pare-feu
 de l'hébergeur. Ouvrez-les : le certificat est redemandé tout seul, en quelques minutes.
 
-**« another web server already uses port 80 or 443 »** : le serveur héberge déjà un site. L'installateur
+**« un autre serveur web utilise déjà le port 80 ou 443 »** : le serveur héberge déjà un site. L'installateur
 a besoin des deux ports : prenez un autre serveur, ou [placez la galerie derrière le serveur web que vous avez](proxy.md).
 
-**« Docker is missing »** : le système n'est ni Debian ni Ubuntu. Réinstallez le serveur avec l'un des
+**« Docker est absent »** : le système n'est ni Debian ni Ubuntu. Réinstallez le serveur avec l'un des
 deux, ou installez vous-même Docker avec son extension Compose.
 
 **Téléphone perdu** : sur le serveur, `sudo graphorama-server user unlock` suivi de votre adresse
