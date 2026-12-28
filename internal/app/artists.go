@@ -85,10 +85,19 @@ func (uc Artists) Delete(ctx context.Context, pid domain.PortfolioID, id domain.
 
 // author returns the author of a photo (domain.AuthorOf); nil if the portfolio has no artist.
 func (g Gallery) author(ctx context.Context, p domain.Photo) (*domain.Artist, error) {
-	if g.Artists == nil {
+	return authorOf(ctx, g.Artists, p)
+}
+
+func authorOf(ctx context.Context, repo ArtistRepository, p domain.Photo) (*domain.Artist, error) {
+	artists, err := listArtists(ctx, repo, p.PortfolioID)
+	return domain.AuthorOf(p, artists), err
+}
+
+func listArtists(ctx context.Context, repo ArtistRepository, pid domain.PortfolioID) ([]domain.Artist, error) {
+	if repo == nil {
 		return nil, nil
 	}
-	list, err := g.Artists.List(ctx, p.PortfolioID)
+	list, err := repo.List(ctx, pid)
 	if err != nil {
 		return nil, err
 	}
@@ -96,5 +105,5 @@ func (g Gallery) author(ctx context.Context, p domain.Photo) (*domain.Artist, er
 	for i, a := range list {
 		artists[i] = a.Artist
 	}
-	return domain.AuthorOf(p, artists), nil
+	return artists, nil
 }

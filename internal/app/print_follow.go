@@ -4,6 +4,8 @@ import (
 	"context"
 	"errors"
 	"fmt"
+	"slices"
+	"strings"
 
 	"github.com/almageste/graphorama/internal/domain"
 )
@@ -41,12 +43,22 @@ func (uc PrintOrder) Notified(ctx context.Context, pid domain.PortfolioID, paylo
 	if err != nil {
 		return PrintFollowed{}, err
 	}
-	return uc.follow(ctx, pid, domain.OrderID(job.Reference), func() (PrintJob, error) { return provider.Get(ctx, ref) })
+	// The order of an author has their mark after ours (printReference).
+	id, _, _ := strings.Cut(job.Reference, ".")
+	records, err := uc.Records.List(ctx, pid, domain.OrderID(id), uc.Printing.Lab)
+	if err != nil {
+		return PrintFollowed{}, err
+	}
+	i := slices.IndexFunc(records, func(r PrintRecord) bool { return printReference(r.OrderID, r.ArtistID) == job.Reference })
+	if i < 0 {
+		return PrintFollowed{}, nil
+	}
+	return uc.follow(ctx, pid, records[i].OrderID, records[i].ArtistID, func() (PrintJob, error) { return provider.Get(ctx, ref) })
 }
 
-// Refresh reads the state of an order at the provider: useful when the notifications are not set up.
-func (uc PrintOrder) Refresh(ctx context.Context, pid domain.PortfolioID, id domain.OrderID) (PrintFollowed, error) {
-	r, err := uc.Records.Find(ctx, pid, id, uc.Printing.Lab)
+// Refresh reads the state of the order of a recipient at the provider: useful when the notifications are not set up.
+func (uc PrintOrder) Refresh(ctx context.Context, pid domain.PortfolioID, id domain.OrderID, artist domain.ArtistID) (PrintFollowed, error) {
+	r, err := uc.Records.Find(ctx, pid, id, artist, uc.Printing.Lab)
 	if err != nil {
 		return PrintFollowed{}, err
 	}
@@ -57,7 +69,7 @@ func (uc PrintOrder) Refresh(ctx context.Context, pid domain.PortfolioID, id dom
 	if err != nil {
 		return PrintFollowed{}, err
 	}
-	return uc.follow(ctx, pid, id, func() (PrintJob, error) {
+	return uc.follow(ctx, pid, id, artist, func() (PrintJob, error) {
 		job, err := provider.Get(ctx, r.Ref)
 		if !errors.Is(err, ErrPrintJobNotFound) {
 			return job, err
@@ -72,9 +84,9 @@ func (uc PrintOrder) Refresh(ctx context.Context, pid domain.PortfolioID, id dom
 // follow reads the state and records it. The record is read before the provider: if another notification
 // changes it during that time, however slow the provider, the order is read again. The state recorded
 // last is thus always the one read last.
-func (uc PrintOrder) follow(ctx context.Context, pid domain.PortfolioID, id domain.OrderID, read func() (PrintJob, error)) (PrintFollowed, error) {
+func (uc PrintOrder) follow(ctx context.Context, pid domain.PortfolioID, id domain.OrderID, artist domain.ArtistID, read func() (PrintJob, error)) (PrintFollowed, error) {
 	for range 4 {
-		seen, err := uc.Records.Find(ctx, pid, id, uc.Printing.Lab)
+		seen, err := uc.Records.Find(ctx, pid, id, artist, uc.Printing.Lab)
 		if errors.Is(err, ErrNoPrintRecord) {
 			return PrintFollowed{}, nil
 		}

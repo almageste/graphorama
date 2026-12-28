@@ -58,7 +58,12 @@ example 2 in 40 × 60 cm. The size must be a print ticked in *Products on offer*
   a new one with the same number. No line is ever erased.
 - A purchase in Stripe test mode takes no real number: the register shows it as *Test 1*, *Test 2*…, next
   to the real prints 1, 2…
-- With automatic printing, limited prints are not sent to Gelato yet: order them by hand.
+- With [automatic printing](#print-automatically-with-gelato), Gelato sends a limited print to the
+  **author of the photo**, at the address given in *Artists*. They number it, sign it and ship it to
+  the buyer, then you mark the order as shipped. If the author has no address, nothing is sent and the
+  order page says so. A cart that also holds free prints gives two orders at Gelato: the free prints go
+  straight to the buyer. The author is the one of the photo at the time of the sale. The tracking page
+  of the buyer never shows the parcel sent to the author.
 - The number of prints can change until the first one is numbered. After that it only goes down,
   and prints announced as signed stay so: these are promises to the buyers.
 - Once a print is numbered, or being paid for, the product keeps its name and its type in the

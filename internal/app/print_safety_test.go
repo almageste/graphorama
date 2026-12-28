@@ -163,7 +163,7 @@ func TestOtherPrintAccount(t *testing.T) {
 	if err := f.manage.Connect(ctx, f.pid, "key-9999"); err != nil {
 		t.Fatal(err)
 	}
-	if res, err := f.print.Refresh(ctx, f.pid, f.order.ID); !errors.Is(err, app.ErrPrintOtherAccount) || rec0(f).State != domain.PrintReceived {
+	if res, err := f.print.Refresh(ctx, f.pid, f.order.ID, ""); !errors.Is(err, app.ErrPrintOtherAccount) || rec0(f).State != domain.PrintReceived {
 		t.Errorf("read with another account: %+v, %v", res, err)
 	}
 	if err := f.cancel(); !errors.Is(err, app.ErrPrintNotStopped) || f.status(t) != domain.OrderCancelled || rec0(f).Problem != "unstopped" {
@@ -206,7 +206,7 @@ func TestDraftIsNotForgotten(t *testing.T) {
 	if err := f.mem.Orders.UpdateStatus(ctx, moved, domain.OrderPaid); err != nil {
 		t.Fatal(err)
 	}
-	if err := f.print.Confirm(ctx, f.pid, f.order.ID, base); err != nil || rec0(f).State != domain.PrintReceived {
+	if err := f.print.Confirm(ctx, f.pid, f.order.ID, "", base); err != nil || rec0(f).State != domain.PrintReceived {
 		t.Errorf("confirmed: %v, %+v", err, rec0(f))
 	}
 }
@@ -226,7 +226,7 @@ func TestSlowReadingDoesNotGoBack(t *testing.T) {
 		// First reading of the notification, then the one that counts.
 		lab.afterGet = func() {
 			f.lab.Advance(rec0(f).Ref, domain.PrintShipped, parcel)
-			if _, err := fast.Refresh(ctx, f.pid, f.order.ID); err != nil {
+			if _, err := fast.Refresh(ctx, f.pid, f.order.ID, ""); err != nil {
 				t.Error(err)
 			}
 		}
@@ -305,7 +305,7 @@ func TestConfirmAndCancelTogether(t *testing.T) {
 			t.Error(err)
 		}
 	}
-	if err := f.print.Confirm(ctx, f.pid, f.order.ID, base); err != nil {
+	if err := f.print.Confirm(ctx, f.pid, f.order.ID, "", base); err != nil {
 		t.Error(err)
 	}
 	if rec0(f).State != domain.PrintCancelled || f.status(t) != domain.OrderCancelled {

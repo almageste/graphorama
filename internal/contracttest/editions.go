@@ -203,10 +203,15 @@ func Editions(t *testing.T, newRepos func(t *testing.T) (GalleryRepos, app.Order
 	if len(held) != 3 {
 		t.Fatalf("%d reservations for 2 prints", len(held)-1)
 	}
+	// The author at the time of the sale stays with the print (F-74).
+	const author = domain.ArtistID("70000000-0000-4000-8000-0000000000f1")
+	if err := g.Artists.Save(ctx, domain.Artist{ID: author, PortfolioID: a, Name: "Alex", Default: true}); err != nil {
+		t.Fatal(err)
+	}
 	for i, res := range held {
 		o, err := orders.Create(ctx, domain.Order{ID: orderID(200 + i), PortfolioID: a, AmountCents: 6500, Currency: "EUR", Status: domain.OrderPaid, Reservation: res,
 			Items: []domain.OrderItem{{PhotoID: photo(1), ProductID: product(2), Quantity: 1, UnitAmountCents: 6500,
-				Edition: &domain.OrderEdition{ID: large.ID, CopyID: copyID(200 + i), Size: 2}}},
+				Edition: &domain.OrderEdition{ID: large.ID, CopyID: copyID(200 + i), Size: 2, ArtistID: author}}},
 			PaymentProvider: "stripe", PaymentRef: fmt.Sprint("cs_large", i), CreatedAt: at})
 		if err != nil {
 			t.Fatal(err)
@@ -214,12 +219,16 @@ func Editions(t *testing.T, newRepos func(t *testing.T) (GalleryRepos, app.Order
 		if e := o.Items[0].Edition; e == nil || e.Number != i || e.Size != 2 {
 			t.Errorf("sale %d: %+v", i, e)
 		}
-		if read, err := orders.FindByID(ctx, a, o.ID); err != nil || read.Items[0].Edition == nil || read.Items[0].Edition.Number != i || read.Items[0].Edition.Size != 2 {
+		if read, err := orders.FindByID(ctx, a, o.ID); err != nil || read.Items[0].Edition == nil || read.Items[0].Edition.Number != i || read.Items[0].Edition.Size != 2 ||
+			read.Items[0].Edition.ArtistID != author {
 			t.Errorf("sale %d read back: %+v, %v", i, read.Items, err)
 		}
 	}
 	if r, err := repo.Find(ctx, a, large.ID); err != nil || len(r.Copies) != 2 || len(r.Reservations) != 0 || r.Copies[0].OrderID != orderID(201) {
 		t.Errorf("register after the sales: %+v, %v", r, err)
+	}
+	if err := g.Artists.Delete(ctx, a, author); !errors.Is(err, app.ErrArtistHasPhotos) {
+		t.Errorf("deletion of the author of sold prints: %v", err)
 	}
 	if err := repo.Delete(ctx, a, large.ID); !errors.Is(err, app.ErrEditionInUse) {
 		t.Errorf("deletion of a sold edition: %v", err)

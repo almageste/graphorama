@@ -3,6 +3,7 @@ package app
 import (
 	"context"
 	"errors"
+	"slices"
 	"strings"
 	"time"
 
@@ -55,12 +56,14 @@ func (uc TrackOrder) Execute(ctx context.Context, pid domain.PortfolioID, token 
 	out := TrackedOrder{Reference: o.Reference(), Status: o.Status}
 	delivered := false
 	if uc.Records != nil && o.Status != domain.OrderCancelled {
-		r, err := uc.Records.Find(ctx, pid, o.ID, uc.Lab)
+		// The parcel of an author is not the one of the buyer (F-74).
+		r, err := uc.Records.Find(ctx, pid, o.ID, "", uc.Lab)
 		if err != nil && !errors.Is(err, ErrNoPrintRecord) {
 			return TrackedOrder{}, err
 		}
 		out.Shipments = r.Shipments
-		delivered = r.State == domain.PrintDelivered && o.Status == domain.OrderShipped
+		delivered = r.State == domain.PrintDelivered && o.Status == domain.OrderShipped &&
+			!slices.ContainsFunc(o.Items, func(it domain.OrderItem) bool { return it.Edition != nil })
 	}
 	out.Steps = trackedSteps(o, delivered)
 	for _, it := range o.Items {

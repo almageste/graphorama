@@ -71,6 +71,13 @@ func (r *ArtistRepository) Delete(_ context.Context, pid domain.PortfolioID, id 
 			return app.ErrArtistHasPhotos
 		}
 	}
+	for _, o := range r.d.orders {
+		for _, it := range o.Items {
+			if it.Edition != nil && it.Edition.ArtistID == id {
+				return app.ErrArtistHasPhotos
+			}
+		}
+	}
 	delete(r.d.artists, id)
 	return nil
 }

@@ -118,7 +118,7 @@ func TestPostgres(t *testing.T) {
 		contracttest.Taxonomy(t, func(t *testing.T) contracttest.GalleryRepos {
 			reset(t)
 			return contracttest.GalleryRepos{Portfolios: PortfolioRepository{Pool: pool}, Photos: PhotoRepository{Pool: pool},
-				Series: SeriesRepository{Pool: pool}, Tags: TagRepository{Pool: pool}, Products: ProductRepository{Pool: pool}}
+				Series: SeriesRepository{Pool: pool}, Tags: TagRepository{Pool: pool}, Products: ProductRepository{Pool: pool}, Artists: ArtistRepository{Pool: pool}}
 		})
 	})
 
@@ -126,7 +126,7 @@ func TestPostgres(t *testing.T) {
 		contracttest.Catalog(t, func(t *testing.T) contracttest.GalleryRepos {
 			reset(t)
 			return contracttest.GalleryRepos{Portfolios: PortfolioRepository{Pool: pool}, Photos: PhotoRepository{Pool: pool},
-				Series: SeriesRepository{Pool: pool}, Tags: TagRepository{Pool: pool}, Products: ProductRepository{Pool: pool}}
+				Series: SeriesRepository{Pool: pool}, Tags: TagRepository{Pool: pool}, Products: ProductRepository{Pool: pool}, Artists: ArtistRepository{Pool: pool}}
 		})
 	})
 
@@ -141,7 +141,7 @@ func TestPostgres(t *testing.T) {
 		contracttest.Printing(t, func(t *testing.T) (contracttest.GalleryRepos, app.OrderRepository, app.PrintAccountRepository, app.PrintRecordRepository) {
 			reset(t)
 			return contracttest.GalleryRepos{Portfolios: PortfolioRepository{Pool: pool}, Photos: PhotoRepository{Pool: pool},
-					Series: SeriesRepository{Pool: pool}, Tags: TagRepository{Pool: pool}, Products: ProductRepository{Pool: pool}},
+					Series: SeriesRepository{Pool: pool}, Tags: TagRepository{Pool: pool}, Products: ProductRepository{Pool: pool}, Artists: ArtistRepository{Pool: pool}},
 				OrderRepository{Pool: pool}, PrintAccountRepository{Pool: pool}, PrintRecordRepository{Pool: pool}
 		})
 	})
@@ -150,7 +150,7 @@ func TestPostgres(t *testing.T) {
 		contracttest.Orders(t, func(t *testing.T) (contracttest.GalleryRepos, app.OrderRepository) {
 			reset(t)
 			return contracttest.GalleryRepos{Portfolios: PortfolioRepository{Pool: pool}, Photos: PhotoRepository{Pool: pool},
-				Series: SeriesRepository{Pool: pool}, Tags: TagRepository{Pool: pool}, Products: ProductRepository{Pool: pool}}, OrderRepository{Pool: pool}
+				Series: SeriesRepository{Pool: pool}, Tags: TagRepository{Pool: pool}, Products: ProductRepository{Pool: pool}, Artists: ArtistRepository{Pool: pool}}, OrderRepository{Pool: pool}
 		})
 	})
 
@@ -158,7 +158,7 @@ func TestPostgres(t *testing.T) {
 		contracttest.Editions(t, func(t *testing.T) (contracttest.GalleryRepos, app.OrderRepository, app.EditionRepository) {
 			reset(t)
 			return contracttest.GalleryRepos{Portfolios: PortfolioRepository{Pool: pool}, Photos: PhotoRepository{Pool: pool},
-				Series: SeriesRepository{Pool: pool}, Tags: TagRepository{Pool: pool}, Products: ProductRepository{Pool: pool}}, OrderRepository{Pool: pool}, EditionRepository{Pool: pool}
+				Series: SeriesRepository{Pool: pool}, Tags: TagRepository{Pool: pool}, Products: ProductRepository{Pool: pool}, Artists: ArtistRepository{Pool: pool}}, OrderRepository{Pool: pool}, EditionRepository{Pool: pool}
 		})
 	})
 
@@ -166,7 +166,7 @@ func TestPostgres(t *testing.T) {
 		contracttest.Artists(t, func(t *testing.T) (contracttest.GalleryRepos, app.ArtistRepository) {
 			reset(t)
 			return contracttest.GalleryRepos{Portfolios: PortfolioRepository{Pool: pool}, Photos: PhotoRepository{Pool: pool},
-				Series: SeriesRepository{Pool: pool}, Tags: TagRepository{Pool: pool}, Products: ProductRepository{Pool: pool}}, ArtistRepository{Pool: pool}
+				Series: SeriesRepository{Pool: pool}, Tags: TagRepository{Pool: pool}, Products: ProductRepository{Pool: pool}, Artists: ArtistRepository{Pool: pool}}, ArtistRepository{Pool: pool}
 		})
 	})
 

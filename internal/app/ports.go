@@ -332,7 +332,7 @@ type ArtistRepository interface {
 	Save(ctx context.Context, a domain.Artist) error
 	// List returns the artists, the default one first, then by name.
 	List(ctx context.Context, portfolio domain.PortfolioID) ([]ArtistUsage, error)
-	// Delete returns ErrArtistHasPhotos if a photo names the artist, ErrArtistNotFound if missing.
+	// Delete returns ErrArtistHasPhotos if a photo or a sold print names the artist, ErrArtistNotFound if missing.
 	Delete(ctx context.Context, portfolio domain.PortfolioID, id domain.ArtistID) error
 }
 

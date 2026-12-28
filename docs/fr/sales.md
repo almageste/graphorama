@@ -61,8 +61,13 @@ par exemple 2 en 40 × 60 cm. Le format doit être un tirage coché dans les pro
   remplacé par un nouveau avec le même numéro. Aucune ligne n'est jamais effacée.
 - Un achat en mode test de Stripe ne prend pas de vrai numéro : le registre l'affiche *Test 1*, *Test 2*…,
   à côté des vrais tirages 1, 2…
-- Avec l'impression automatique, les tirages limités ne partent pas encore chez Gelato : commandez-les
-  à la main.
+- Avec l'[impression automatique](#imprimer-automatiquement-avec-gelato), Gelato envoie un tirage limité
+  à l'**auteur de la photo**, à l'adresse indiquée dans *Artistes*. Il le numérote, le signe et
+  l'expédie à l'acheteur, puis vous marquez la commande comme expédiée. Si l'auteur n'a pas d'adresse,
+  rien n'est envoyé et la page de la commande le dit. Un panier qui contient aussi des tirages libres
+  donne deux commandes chez Gelato : les tirages libres vont directement à l'acheteur. L'auteur est celui
+  de la photo au moment de la vente. La page de suivi de l'acheteur ne montre jamais le colis envoyé à
+  l'auteur.
 - Le nombre d'exemplaires peut changer jusqu'au premier tirage numéroté. Ensuite, il ne peut que
   baisser, et des tirages annoncés comme signés le restent : ce sont des promesses aux acheteurs.
 - Dès qu'un tirage est numéroté, ou en cours d'achat, le produit garde son nom et son type dans
