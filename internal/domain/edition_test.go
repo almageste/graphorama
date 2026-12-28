@@ -78,6 +78,19 @@ func TestEditionTestSalesTakeNoRealNumber(t *testing.T) {
 	}
 }
 
+func TestEditionAnnounceSigned(t *testing.T) {
+	r := register(t, 5)
+	for _, signed := range []bool{true, false, true} {
+		if err := r.AnnounceSigned(signed); err != nil || r.Signed != signed {
+			t.Errorf("before the first print, %v: %v", signed, err)
+		}
+	}
+	sell(t, r, "real", false)
+	if err := r.AnnounceSigned(false); !errors.Is(err, ErrEditionSigned) || !r.Signed {
+		t.Errorf("announcement withdrawn after a sale: %v", err)
+	}
+}
+
 func TestEditionResize(t *testing.T) {
 	r := register(t, 5)
 	if err := r.Resize(10); err != nil {

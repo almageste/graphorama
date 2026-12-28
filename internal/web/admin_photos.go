@@ -75,7 +75,9 @@ type AdminPhotoEditView struct {
 	// Products: catalog, those offered by the photo are ticked (F-33); empty without a catalog.
 	Products []ProductChoice
 	// Artists: choice of the author (F-76); empty without artists.
-	Artists    []Option
+	Artists []Option
+	// Editions: limited sizes (F-70); nil: the photo offers no print.
+	Editions   *PhotoEditionsView
 	Vocabulary []string
 	Threshold  int
 	// Revision is the revision read when the page was opened (F-31). Overwrite lists the values
@@ -233,6 +235,11 @@ func (s *server) photoEditView(r *http.Request, a adminRequest, ap app.AdminPhot
 			v.Products = append(v.Products, ProductChoice{ID: string(pr.ID), Label: pr.Label, Price: a.Price(pr.PriceCents, pr.Currency),
 				Active: pr.Active, Checked: slices.Contains(ap.Products, pr.ID)})
 		}
+		if s.opts.Admin.Editions != nil {
+			if v.Editions, err = s.photoEditions(r, a, p, v.Products, list); err != nil {
+				return v, err
+			}
+		}
 	}
 	if ar := s.opts.Admin.Artists; ar != nil {
 		list, err := ar.List(r.Context(), a.Portfolio.ID)
@@ -278,6 +285,9 @@ func (s *server) adminPhotoForm(w http.ResponseWriter, r *http.Request, a adminR
 	}
 	data := s.adminPage(a, ap.Photo.Title, "photos", v)
 	data.Notice, data.Error = suggestionMessages(a.translator, r)
+	if notice, msg := editionMessage(a.translator, r); notice != "" || msg != "" {
+		data.Notice, data.Error = notice, msg
+	}
 	if r.URL.Query().Get("ok") == "saved" {
 		data.Notice = a.T("Changes saved.")
 	}

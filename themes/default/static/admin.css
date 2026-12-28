@@ -292,6 +292,9 @@ code { font-family: ui-monospace, "SF Mono", Menlo, monospace; font-size: .875em
 .admin-settings { max-width: 40rem; }
 .admin-secret { border-color: var(--color-accent, var(--color-text)); }
 .admin-secret__value { width: 100%; font-family: ui-monospace, SFMono-Regular, Menlo, monospace; font-size: .8125rem; padding: .625rem .75rem; border: 1px solid var(--color-border); border-radius: 6px; background: var(--color-background); color: var(--color-text); resize: none; overflow-wrap: anywhere; }
+.admin-split + .admin-card, .admin-table-wrap + .admin-card { margin-top: 1.5rem; }
+#editions .admin-table-wrap { margin-bottom: 1.25rem; }
+.admin-editions__reminder { border-left: 3px solid var(--color-rule); padding-left: .875rem; }
 .admin-form + .admin-table-wrap { margin-top: 2rem; }
 
 /* Apparence (F-38) */

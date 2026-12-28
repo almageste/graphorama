@@ -1,0 +1,30 @@
+{{define "content"}}
+<p class="admin-crumbs"><a class="admin-link" href="{{base}}/admin/photos">{{t "Photos"}}</a> / <a class="admin-link" href="{{base}}/admin/photos/{{.Body.PhotoID}}#editions">{{.Body.Photo}}</a> / {{t "Limited edition"}}</p>
+<div class="admin-head">
+<h1 class="admin-title">{{.Body.Label}}</h1>
+<p class="admin-head__aside">{{if .Body.ClosedAt}}<span class="chip chip--hidden">{{t "Closed on %s" .Body.ClosedAt}}</span> {{end}}{{.Body.Left}} {{.Body.Size}}</p>
+</div>
+<form class="admin-form admin-form--wide" method="post" action="{{base}}/admin/editions/{{.Body.ID}}">
+<input type="hidden" name="csrf" value="{{.CSRF}}">
+{{template "edition-fields" .Body}}
+<p class="admin-help">{{if .Body.Started}}{{t "Prints are already numbered: the number of prints can only go down."}}{{else}}{{t "You can change this number until the first print is numbered. After that, it can only go down: it is a promise to the buyers."}}{{end}}</p>
+<div class="admin-actions"><button class="btn" type="submit">{{t "Save"}}</button></div>
+</form>
+{{if not .Body.ClosedAt}}<section class="admin-card admin-card--danger">
+<h2 class="admin-subtitle">{{t "Close the edition"}}</h2>
+<p class="admin-help">{{t "Ends the sale before the last print. The size stays displayed as closed, and the register stays."}}</p>
+<form class="admin-form" method="post" action="{{base}}/admin/editions/{{.Body.ID}}/close">
+<input type="hidden" name="csrf" value="{{.CSRF}}">
+<label class="admin-check"><input type="checkbox" name="confirm" value="1" required> {{t "I understand that it cannot be reopened"}}</label>
+<div class="admin-actions"><button class="btn btn--small btn--secondary btn--danger-text" type="submit">{{t "Close the edition"}}</button></div>
+</form>
+</section>{{end}}
+{{if not .Body.InUse}}<section class="admin-card admin-card--danger">
+<h2 class="admin-subtitle">{{t "Delete"}}</h2>
+<p class="admin-help">{{t "No print is numbered yet: deleting the edition makes this size free again, without a limit."}}</p>
+<form method="post" action="{{base}}/admin/editions/{{.Body.ID}}/delete">
+<input type="hidden" name="csrf" value="{{.CSRF}}">
+<button class="btn btn--small btn--secondary btn--danger-text" type="submit">{{t "Delete the edition"}}</button>
+</form>
+</section>{{end}}
+{{end}}

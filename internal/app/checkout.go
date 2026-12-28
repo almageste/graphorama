@@ -1,6 +1,7 @@
 package app
 
 import (
+	"cmp"
 	"context"
 	"errors"
 	"fmt"
@@ -63,7 +64,7 @@ func MergeCartLines(lines []CartLine) []CartLine {
 
 // resolveCartLine checks an item: ErrPhotoNotFound (photo missing or not published),
 // ErrProductNotOffered or domain.ErrInvalidQuantity.
-func resolveCartLine(ctx context.Context, photos PhotoRepository, pid domain.PortfolioID, l CartLine) (CartItem, error) {
+func resolveCartLine(ctx context.Context, photos PhotoRepository, editions EditionRepository, pid domain.PortfolioID, l CartLine) (CartItem, error) {
 	if l.Quantity < 1 || l.Quantity > domain.MaxOrderQuantity {
 		return CartItem{}, fmt.Errorf("%d: %w", l.Quantity, domain.ErrInvalidQuantity)
 	}
@@ -77,6 +78,10 @@ func resolveCartLine(ctx context.Context, photos PhotoRepository, pid domain.Por
 	}
 	for _, p := range products {
 		if p.ID == l.Product && p.SoldOnline() {
+			// A limited size is not ordered like a free one (F-70).
+			if e, err := editionOf(ctx, editions, pid, photo.ID, p.ID); err != nil || e != nil {
+				return CartItem{}, cmp.Or(err, ErrProductNotOffered)
+			}
 			return CartItem{Photo: photo, Product: p, Quantity: l.Quantity}, nil
 		}
 	}
@@ -103,6 +108,8 @@ type CartView struct {
 // no longer be ordered are removed and counted.
 type ShowCart struct {
 	Photos PhotoRepository
+	// Editions gives the limited sizes; nil: every size is free.
+	Editions EditionRepository
 }
 
 func (uc ShowCart) Execute(ctx context.Context, pid domain.PortfolioID, lines []CartLine) (CartView, error) {
@@ -113,7 +120,7 @@ func (uc ShowCart) Execute(ctx context.Context, pid domain.PortfolioID, lines []
 			v.Dropped++
 			continue
 		}
-		item, err := resolveCartLine(ctx, uc.Photos, pid, l)
+		item, err := resolveCartLine(ctx, uc.Photos, uc.Editions, pid, l)
 		if unavailable(err) || (err == nil && v.Currency != "" && item.Product.Currency != v.Currency) {
 			v.Dropped++
 			continue
@@ -144,7 +151,9 @@ type CheckoutInput struct {
 
 // StartCheckout opens the payment page for items offered for published photos.
 type StartCheckout struct {
-	Photos   PhotoRepository
+	Photos PhotoRepository
+	// Editions gives the limited sizes; nil: every size is free.
+	Editions EditionRepository
 	Images   PublicFileStore
 	Payments Payments
 	// Holds prevents photos and products from being deleted while the payment is open.
@@ -183,7 +192,7 @@ func (uc StartCheckout) Execute(ctx context.Context, pid domain.PortfolioID, in 
 	}
 	req := CheckoutRequest{Portfolio: pid, SuccessURL: success, CancelURL: in.BaseURL + in.CancelPath, Locale: in.Locale}
 	for _, l := range lines {
-		item, err := resolveCartLine(ctx, uc.Photos, pid, l)
+		item, err := resolveCartLine(ctx, uc.Photos, uc.Editions, pid, l)
 		if err != nil {
 			return CheckoutSession{}, err
 		}

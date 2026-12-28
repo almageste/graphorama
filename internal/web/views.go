@@ -115,6 +115,9 @@ type ProductView struct {
 	PriceCents int
 	// Online reports whether this format can be ordered online (price of at least €0.50).
 	Online bool
+	// Edition describes a limited size (F-71): “Limited edition of 30 prints · signed · 12 left”;
+	// empty for a free size.
+	Edition string
 	// Checked is the format chosen by default: the first orderable one.
 	Checked bool
 }

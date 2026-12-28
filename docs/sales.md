@@ -30,6 +30,24 @@ The price always comes from the catalog, never from the form: changing the page 
 does not change the amount. A format below €0.50 (minimum of a card payment) stays displayed,
 without online purchase.
 
+## Limited editions
+
+On the page of a photo in the administration, *Limited editions* fixes the number of prints of one
+size, for example 30 in 20 × 30 cm. The other sizes stay free, or have an edition of their own, for
+example 2 in 40 × 60 cm. The size must be a print ticked in *Products on offer*.
+
+- The public page shows the number of prints, whether they are signed, and how many are left. A
+  limited size cannot be ordered online yet.
+- The number of prints can change until the first one is numbered. After that it only goes down,
+  and prints announced as signed stay so: these are promises to the buyers.
+- Once a print is numbered, the product keeps its name and its type in the catalog. Its price and
+  its lab can still change: a new lab reference must be for the same size.
+- Closing an edition ends its sale for good. An edition can only be deleted while no print is
+  numbered.
+- In France, a photograph only counts as a work of art for taxes up to 30 signed and numbered
+  prints, all sizes and media together. The administration reminds you of it above 30, without
+  blocking anything.
+
 ## Connect your Stripe account
 
 Each site is paid on its own Stripe account, connected in its administration.
