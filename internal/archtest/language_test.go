@@ -74,6 +74,7 @@ func TestCodeIsInEnglish(t *testing.T) {
 		"internal/archtest/language_test.go",
 		"site/dist", // built documentation site, with its French pages
 		"site/.astro",
+		"site/public", // files copied by site/sync.mjs
 	}
 	err := filepath.WalkDir(root, func(path string, d fs.DirEntry, err error) error {
 		if err != nil {
