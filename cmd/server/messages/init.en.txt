@@ -1,0 +1,17 @@
+{{if .PortfolioCreated}}Site “{{.Portfolio.Name}}” created.
+{{else}}The site “{{.Portfolio.Name}}” already exists: nothing changed.
+{{end}}{{if .AdminCreated}}
+Your account. Write this down now: it is shown only once.
+
+  Sign in at   {{or .SignIn "<address of the site>/admin"}}
+  Email        {{.Admin.User.Email}}
+  Password     {{.Admin.Password}}
+
+On your phone, open an authenticator app (Aegis, FreeOTP, Google Authenticator, 1Password...),
+add an account and scan this code. The app then shows the 6-digit code asked at each sign-in.
+
+{{.QRCode}}
+No camera? Enter this key in the app instead: {{.Admin.TOTPSecret}}
+{{else if .Admin.User.ID}}The account {{.Admin.User.Email}} already existed: it now manages this site, with its usual password.
+{{else}}It already has an account. Lost phone: graphorama-server user unlock <email address> (add -new-password if the password is lost too)
+{{end}}

@@ -49,7 +49,7 @@ On a Debian or Ubuntu server whose domain name already points to it:
 curl -fsSL https://graphorama.app/install.sh | sudo bash
 ```
 
-The command asks for the domain name, the name of the site, your email address and the language, then shows your password and a QR code for the sign-in codes. Run it again to update. `sudo graphorama-server help` lists the commands: backup, restoration, update, accounts.
+The command asks for the language, the domain name, the name of the site and your email address, then shows your password and a QR code for the sign-in codes. Run it again to update. `sudo graphorama-server help` lists the commands: backup, restoration, update, accounts.
 
 The [installation guide](docs/install.md) takes it step by step, from renting the server to the first photos. Then: [updates and backups](docs/maintain.md), [a server that already runs a site](docs/proxy.md).
 
