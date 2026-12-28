@@ -22,12 +22,12 @@ func TestEditions(t *testing.T) {
 		WebKeyPrefix: "p1/a", PrintKey: "p1/a.jpg", Status: domain.PhotoPublished}); err != nil {
 		t.Fatal(err)
 	}
-	for id, kind := range map[domain.ProductID]domain.ProductKind{"small": domain.ProductPrint, "large": domain.ProductPrint, "mug": domain.ProductObject, "other": domain.ProductPrint} {
+	for id, kind := range map[domain.ProductID]domain.ProductKind{"small": domain.ProductNumbered, "large": domain.ProductNumbered, "free": domain.ProductPrint, "mug": domain.ProductObject, "other": domain.ProductNumbered} {
 		if err := g.Products.Save(ctx, domain.Product{ID: id, PortfolioID: "p1", Kind: kind, Label: string(id), PriceCents: 4000, Currency: "EUR", Active: true}); err != nil {
 			t.Fatal(err)
 		}
 	}
-	if err := g.Photos.SetProducts(ctx, "p1", "ph", []domain.ProductID{"small", "large", "mug"}); err != nil {
+	if err := g.Photos.SetProducts(ctx, "p1", "ph", []domain.ProductID{"small", "large", "free", "mug"}); err != nil {
 		t.Fatal(err)
 	}
 	small, err := uc.Create(ctx, "p1", "ph", "small", 30, true)
@@ -42,6 +42,7 @@ func TestEditions(t *testing.T) {
 	}{
 		{"p1", "small", 5, app.ErrDuplicateEdition},
 		{"p1", "mug", 5, app.ErrProductNotOffered},
+		{"p1", "free", 5, app.ErrProductNotOffered},
 		{"p1", "other", 5, app.ErrProductNotOffered},
 		{"p2", "large", 5, app.ErrProductNotOffered},
 		{"p1", "large", 0, domain.ErrInvalidEditionSize},
@@ -88,8 +89,8 @@ func newSaleFixture(t *testing.T, size int) *saleFixture {
 		WebKeyPrefix: "p1/a", PrintKey: "p1/a.jpg", Status: domain.PhotoPublished}); err != nil {
 		t.Fatal(err)
 	}
-	for _, id := range []domain.ProductID{"limited", "free"} {
-		if err := f.g.Products.Save(ctx, domain.Product{ID: id, PortfolioID: "p1", Kind: domain.ProductPrint, Label: string(id), PriceCents: 4000, Currency: "EUR", Active: true}); err != nil {
+	for id, kind := range map[domain.ProductID]domain.ProductKind{"limited": domain.ProductNumbered, "free": domain.ProductPrint} {
+		if err := f.g.Products.Save(ctx, domain.Product{ID: id, PortfolioID: "p1", Kind: kind, Label: string(id), PriceCents: 4000, Currency: "EUR", Active: true}); err != nil {
 			t.Fatal(err)
 		}
 	}
@@ -104,6 +105,18 @@ func newSaleFixture(t *testing.T, size int) *saleFixture {
 		t.Fatal(err)
 	}
 	return f
+}
+
+// limitFree makes a numbered print of the free size, with an edition.
+func (f *saleFixture) limitFree(t *testing.T, size int) {
+	t.Helper()
+	ctx := context.Background()
+	if err := f.g.Products.Save(ctx, domain.Product{ID: "free", PortfolioID: "p1", Kind: domain.ProductNumbered, Label: "free", PriceCents: 4000, Currency: "EUR", Active: true}); err != nil {
+		t.Fatal(err)
+	}
+	if _, err := f.editions.Create(ctx, "p1", "ph", "free", size, false); err != nil {
+		t.Fatal(err)
+	}
 }
 
 // open opens a payment page for the sizes.
@@ -294,7 +307,6 @@ func TestLimitedSaleTestMode(t *testing.T) {
 
 // The same browser opens several payment pages: each can still be paid, and they hold one print.
 func TestLimitedSaleSeveralPages(t *testing.T) {
-	ctx := context.Background()
 	f := newSaleFixture(t, 1)
 	first, err := f.open("a", "limited")
 	if err != nil {
@@ -314,9 +326,7 @@ func TestLimitedSaleSeveralPages(t *testing.T) {
 	// A second page that does not open leaves the first one alone: provider down, or another print of
 	// the cart held by someone else.
 	f = newSaleFixture(t, 1)
-	if _, err := f.editions.Create(ctx, "p1", "ph", "free", 1, false); err != nil {
-		t.Fatal(err)
-	}
+	f.limitFree(t, 1)
 	if first, err = f.open("a", "limited"); err != nil {
 		t.Fatal(err)
 	}
@@ -373,9 +383,7 @@ func TestSizeLimitedDuringThePayment(t *testing.T) {
 	if err != nil {
 		t.Fatal(err)
 	}
-	if _, err := f.editions.Create(ctx, "p1", "ph", "free", 5, false); err != nil {
-		t.Fatal(err)
-	}
+	f.limitFree(t, 5)
 	if n := f.paid(t, s.Ref); len(n) != 2 || n[0] != 1 || n[1] != -1 {
 		t.Errorf("numbers: %v", n)
 	}
@@ -471,4 +479,43 @@ func TestCertificateKeepsTheSizeSold(t *testing.T) {
 	if c, err := f.editions.Certificate(ctx, "p1", f.edition.ID, e.Copies[0].ID); err != nil || c.Copy.Number != 1 || c.Edition.Size != 3 {
 		t.Errorf("certificate: %+v, %v", c, err)
 	}
+}
+
+// A numbered print (F-33, F-70) is neither shown nor sold on a photo without an edition, and its type
+// stays as long as a photo has one.
+func TestNumberedPrintNeedsAnEdition(t *testing.T) {
+	ctx := context.Background()
+	f := newSaleFixture(t, 3)
+	show := app.ShowPhoto{Gallery: app.Gallery{Photos: f.g.Photos, Series: f.g.Series, Editions: f.g.Editions}}
+	cart := app.ShowCart{Photos: f.g.Photos, Editions: f.g.Editions}
+	catalog := app.Catalog{Products: f.g.Products, Editions: f.g.Editions, IDs: &memory.IDGenerator{}, Clock: f.clock}
+	line := []app.CartLine{{PhotoSlug: "lac", Product: "limited", Quantity: 1}}
+	check := func(name string, products, dropped int, sale error) {
+		t.Helper()
+		if page, err := show.Execute(ctx, "p1", "lac", ""); err != nil || len(page.Products) != products {
+			t.Errorf("%s, page: %d sizes, %v", name, len(page.Products), err)
+		}
+		if v, err := cart.Execute(ctx, "p1", line); err != nil || v.Dropped != dropped {
+			t.Errorf("%s, cart: %+v, %v", name, v, err)
+		}
+		if _, err := f.open("", "limited"); !errors.Is(err, sale) {
+			t.Errorf("%s, payment: %v", name, err)
+		}
+	}
+	ordinary := app.ProductInput{Kind: domain.ProductPrint, Label: "limited", PriceCents: 4000, Provider: "manual", Active: true}
+	if _, err := catalog.Update(ctx, "p1", "limited", ordinary); !errors.Is(err, app.ErrProductLimited) {
+		t.Errorf("type of a size with an edition: %v", err)
+	}
+	if err := f.editions.Delete(ctx, "p1", f.edition.ID); err != nil {
+		t.Fatal(err)
+	}
+	check("without an edition", 1, 1, app.ErrProductNotOffered)
+	if _, err := f.editions.Create(ctx, "p1", "ph", "limited", 2, false); err != nil {
+		t.Fatal(err)
+	}
+	check("with its edition", 2, 0, nil)
+
+	// Without the editions at all, a numbered print is not sold as a free one.
+	show.Editions, cart.Editions, f.checkout.Editions = nil, nil, nil
+	check("editions disabled", 1, 1, app.ErrProductNotOffered)
 }

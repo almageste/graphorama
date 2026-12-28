@@ -15,7 +15,7 @@ func TestAdminRegister(t *testing.T) {
 	f := newAdminFixture(t)
 	f.seedPhotos(t)
 	ctx, now := context.Background(), f.clock.Now()
-	if err := f.gallery.Products.Save(ctx, domain.Product{ID: "pr", PortfolioID: f.alpha.ID, Kind: domain.ProductPrint, Label: "20 × 30", PriceCents: 4000, Currency: "EUR", Active: true}); err != nil {
+	if err := f.gallery.Products.Save(ctx, domain.Product{ID: "pr", PortfolioID: f.alpha.ID, Kind: domain.ProductNumbered, Label: "20 × 30", PriceCents: 4000, Currency: "EUR", Active: true}); err != nil {
 		t.Fatal(err)
 	}
 	if err := f.gallery.Editions.Create(ctx, domain.Edition{ID: "ed", PortfolioID: f.alpha.ID, PhotoID: "ph-lac", ProductID: "pr", Size: 3, CreatedAt: now}); err != nil {
@@ -156,7 +156,7 @@ func TestAdminRegister(t *testing.T) {
 	if rec := beta.do("GET", page+"/register.csv", nil); rec.Code == http.StatusOK {
 		t.Error("register read from another site")
 	}
-	_ = f.gallery.Products.Save(ctx, domain.Product{ID: "pr-beta", PortfolioID: "p-beta", Kind: domain.ProductPrint, Label: "B", PriceCents: 4000, Currency: "EUR", Active: true})
+	_ = f.gallery.Products.Save(ctx, domain.Product{ID: "pr-beta", PortfolioID: "p-beta", Kind: domain.ProductNumbered, Label: "B", PriceCents: 4000, Currency: "EUR", Active: true})
 	if err := f.gallery.Editions.Create(ctx, domain.Edition{ID: "ed-beta", PortfolioID: "p-beta", PhotoID: "ph-beta", ProductID: "pr-beta", Size: 3, CreatedAt: now}); err != nil {
 		t.Fatal(err)
 	}
@@ -177,7 +177,7 @@ func TestAdminRegisterTestPurchase(t *testing.T) {
 	f := newAdminFixture(t)
 	f.seedPhotos(t)
 	ctx, now := context.Background(), f.clock.Now()
-	if err := f.gallery.Products.Save(ctx, domain.Product{ID: "pr", PortfolioID: f.alpha.ID, Kind: domain.ProductPrint, Label: "20 × 30", Provider: "manual", PriceCents: 4000, Currency: "EUR", Active: true}); err != nil {
+	if err := f.gallery.Products.Save(ctx, domain.Product{ID: "pr", PortfolioID: f.alpha.ID, Kind: domain.ProductNumbered, Label: "20 × 30", Provider: "manual", PriceCents: 4000, Currency: "EUR", Active: true}); err != nil {
 		t.Fatal(err)
 	}
 	if err := f.gallery.Editions.Create(ctx, domain.Edition{ID: "ed", PortfolioID: f.alpha.ID, PhotoID: "ph-lac", ProductID: "pr", Size: 3, CreatedAt: now}); err != nil {

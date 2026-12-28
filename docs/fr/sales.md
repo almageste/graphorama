@@ -34,9 +34,19 @@ carte) reste affiché, sans achat en ligne.
 
 ## Séries limitées
 
-Sur la page d'une photo dans l'administration, *Séries limitées* fixe le nombre d'exemplaires d'un
-format, par exemple 30 en 20 × 30 cm. Les autres formats restent libres, ou ont leur propre série,
-par exemple 2 en 40 × 60 cm. Le format doit être un tirage coché dans les produits proposés.
+Un format vendu en série limitée est un produit à part dans le catalogue, du type **Tirage d'art
+numéroté**. Les autres produits restent libres, sans limite.
+
+1. Dans *Produits*, ajoutez par exemple « 20 × 30 cm, numéroté », du type *Tirage d'art numéroté*.
+2. Sur la page d'une photo, cochez-le dans les produits proposés et enregistrez. Le site ne l'affiche
+   pas encore.
+3. Dans *Séries limitées*, sur la même page, fixez son nombre d'exemplaires, par exemple 30. Il est
+   maintenant en vente.
+
+Le nombre d'exemplaires et le registre appartiennent à la photo : le même format peut avoir
+30 exemplaires sur une photo, 5 sur une autre, et ne pas être proposé sur une troisième. Une photo peut
+avoir plusieurs séries, par exemple 30 en 20 × 30 cm et 2 en 40 × 60 cm. Tant qu'une photo a une série
+dans un format, son produit reste un tirage d'art numéroté.
 
 - La page publique affiche le nombre d'exemplaires, s'ils sont signés, et combien il en reste. Les
   navigateurs la gardent une minute : le paiement vérifie de nouveau.

@@ -85,6 +85,9 @@ func resolveCartLine(ctx context.Context, photos PhotoRepository, editions Editi
 	for _, p := range products {
 		if p.ID == l.Product && p.SoldOnline() {
 			e, err := editionOf(ctx, editions, pid, photo.ID, p.ID)
+			if err == nil && e == nil && p.Kind == domain.ProductNumbered {
+				return CartItem{}, ErrProductNotOffered
+			}
 			return CartItem{Photo: photo, Product: p, Quantity: l.Quantity, Edition: e}, err
 		}
 	}
