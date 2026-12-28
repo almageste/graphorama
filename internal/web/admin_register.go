@@ -44,6 +44,9 @@ func copyNumber(tr *translator, c domain.EditionCopy) string {
 	if c.Proof {
 		return tr.T("AP %d", c.Number)
 	}
+	if c.Test { // numbered apart: never to be confused with the real print of the same number
+		return tr.T("Test %d", c.Number)
+	}
 	return strconv.Itoa(c.Number)
 }
 

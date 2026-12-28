@@ -23,7 +23,7 @@ Graphorama: a free (AGPL-3.0), multi-portfolio photo gallery: dynamic showcase a
 - PostgreSQL with pgx, handwritten SQL. One numbered `.sql` migration per schema change in `internal/adapters/postgres/migrations/`, never an edit of a migration already merged.
 - Errors: `fmt.Errorf("…: %w", err)`, exported business errors (`ErrDuplicatePortfolio`…) tested with `errors.Is`.
 - Tests with `go test`, tables of cases when readable. Integration tests use a real PostgreSQL and a real S3 server (testcontainers-go); `go test -short` skips them.
-- Everything in English: code, comments, log and error messages, CLI output, scripts. `internal/archtest` fails on French text.
+- Everything in English: code, comments, log and error messages, CLI output, scripts. `internal/archtest` fails on French text. Only the installer also speaks French (F-56): its translations are in the table at the top of `tools/install/install.sh`.
 - Interface in French and in English (F-55). In a template or in `internal/web`, the English text is the key (`{{t "Cart"}}`) and its French translation goes in `themes/default/locales/fr.json`; a test checks that none is missing. Emails have one file per language.
 - Public documentation in both languages: `README.md` and `README.fr.md`, `docs/` and `docs/fr/`. Update both in the same PR.
 - Commit messages in English, imperative, with the requirement identifier: `F-22: add the watermark to the CLI`. No link to a Claude session in commits, PRs or files.

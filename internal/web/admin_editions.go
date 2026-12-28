@@ -4,6 +4,7 @@ import (
 	"errors"
 	"net/http"
 	"net/url"
+	"slices"
 	"strconv"
 	"strings"
 	"time"
@@ -42,7 +43,9 @@ type AdminEditionView struct {
 	ClosedAt       string
 	// Copies is the register (F-73); Today the date offered for a signature.
 	Copies []CopyRow
-	Today  string
+	// HasTest: some lines come from purchases with a test card, a sentence explains them.
+	HasTest bool
+	Today   string
 }
 
 func (s *server) registerAdminEditions(admin *http.ServeMux) {
@@ -200,7 +203,8 @@ func (s *server) adminEdition(w http.ResponseWriter, r *http.Request, a adminReq
 	v := AdminEditionView{ID: string(e.ID), PhotoID: string(e.PhotoID), Photo: ap.Photo.Title, Label: product.Label,
 		Size: strconv.Itoa(e.Size), Max: domain.MaxEditionSize, Signed: e.Signed, Left: a.N("%d print left out of|%d prints left out of", e.Left(false)),
 		Started: e.Started(), InUse: len(e.Copies) > 0, Copies: s.copyRows(a.translator, e),
-		Today: s.opts.Admin.Editions.Clock.Now().In(adminZone).Format(time.DateOnly)}
+		HasTest: slices.ContainsFunc(e.Copies, func(c domain.EditionCopy) bool { return c.Test }),
+		Today:   s.opts.Admin.Editions.Clock.Now().In(adminZone).Format(time.DateOnly)}
 	if v.Started {
 		v.Max = e.Size
 	}
