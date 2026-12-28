@@ -28,7 +28,9 @@ type PortfolioView struct {
 	Owner string
 	Kind  string
 	// HasSeries: at least one series has a published photo, so the “Series” menu leads somewhere.
-	HasSeries  bool
+	HasSeries bool
+	// HasBooks: at least one book is shown (F-44).
+	HasBooks   bool
 	HasAbout   bool
 	HasContact bool
 	Tagline    string

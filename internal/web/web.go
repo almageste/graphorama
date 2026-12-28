@@ -206,6 +206,8 @@ func NewHandler(opts Options) (http.Handler, error) {
 	mux.HandleFunc("GET /{$}", s.withPortfolio(s.home))
 	mux.HandleFunc("GET /series", s.withPortfolio(s.firstSeries))
 	mux.HandleFunc("GET /series/{slug}", s.withPortfolio(s.series))
+	mux.HandleFunc("GET /books", s.withPortfolio(s.books))
+	mux.HandleFunc("GET /books/{slug}", s.withPortfolio(s.book))
 	mux.HandleFunc("GET /photos/{slug}", s.withPortfolio(s.photo))
 	mux.HandleFunc("GET /photos", s.withPortfolio(s.browse))
 	mux.HandleFunc("GET /tags/{slug}", s.withPortfolio(s.browse))
@@ -400,7 +402,7 @@ type pageData struct {
 	// OG and Canonical serve share previews and search engines (F-07).
 	OG        *OpenGraph
 	Canonical string
-	// Nav is the active menu entry: series, explore, about or contact.
+	// Nav is the active menu entry: series, books, explore, about or contact.
 	Nav string
 	// Fonts are the font files of the theme to load early.
 	Fonts []string
@@ -419,6 +421,7 @@ func init() {
 // samplePageBodies maps each page to the empty view model it receives (dry run).
 func samplePageBodies() map[string]any {
 	return map[string]any{
+		"books": BooksView{Books: []PhotoCard{{}}}, "book": BookView{Pictures: []ImageView{{}}, Price: "x"},
 		"home": HomeView{}, "series": SeriesView{}, "photo": PhotoView{},
 		"browse": BrowseView{}, "text": TextPageView{}, "message": nil, "tracking": TrackingView{Steps: []TrackingStep{{}}, Items: []ThanksItem{{}}, Shipments: []ShipmentView{{}}},
 		"thanks": ThanksView{Confirmed: true, Items: []ThanksItem{{}}}, "cart": CartView{Items: []CartItemView{{Image: &ImageView{}}}},
@@ -537,6 +540,19 @@ func (s *server) hasSeries(ctx context.Context) bool {
 	return err == nil
 }
 
+// hasBooks tells whether the portfolio of the request shows a book, for the menu.
+func (s *server) hasBooks(ctx context.Context) bool {
+	p, ok := ctx.Value(portfolioKey{}).(*domain.Portfolio)
+	if !ok {
+		return false
+	}
+	books, err := s.opts.Gallery.PublishedBooks(ctx, p.ID)
+	if err != nil {
+		s.opts.Logger.ErrorContext(ctx, "books of the menu", "err", err)
+	}
+	return len(books) > 0
+}
+
 // portfolioSells is canSell for the portfolio of the request, for the “Cart” link of the menu.
 func (s *server) portfolioSells(ctx context.Context) bool {
 	p, ok := ctx.Value(portfolioKey{}).(*domain.Portfolio)
@@ -553,6 +569,7 @@ func (s *server) render(w http.ResponseWriter, r *http.Request, status int, page
 	if data.Portfolio != nil {
 		data.Fonts = data.Portfolio.Fonts
 		data.Portfolio.HasSeries = status < 500 && s.hasSeries(r.Context())
+		data.Portfolio.HasBooks = status < 500 && s.hasBooks(r.Context())
 		data.Portfolio.HasCart = status < 500 && data.Portfolio.HasCart && s.portfolioSells(r.Context())
 	}
 	s.asPreview(w, r, &data)

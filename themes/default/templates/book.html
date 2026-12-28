@@ -1,0 +1,28 @@
+{{define "content"}}
+{{with .Body}}
+<section class="photo-band">
+<div class="wrap photo-band__stage"><div class="photo-band__image book-cover rise">{{template "image" .Cover}}</div></div>
+</section>
+
+<section class="wrap photo-details">
+<article class="photo-details__text rise">
+<p class="eyebrow"><a class="link" href="{{base}}/books">{{t "Books"}}</a></p>
+<h1 class="display display--photo">{{.Title}}</h1>
+<p class="photo-details__author">{{.Format}}</p>
+{{with .Description}}<div class="prose lead">{{.}}</div>{{end}}
+</article>
+{{if .Price}}<aside class="purchase rise" aria-labelledby="purchase">
+<h2 id="purchase" class="purchase__title">{{t "Buy the book"}}</h2>
+<p class="format"><span class="format__name">{{.Format}}</span><span class="format__price">{{.Price}}</span></p>
+<p class="purchase__note">{{t "Online ordering is not open yet."}}{{if $.Portfolio.HasContact}} <a class="link" href="{{base}}/contact">{{t "Write from the Contact page"}}</a>{{end}}</p>
+</aside>{{end}}
+</section>
+
+{{with .Pictures}}<section class="wrap section">
+<div class="section-head"><h2 class="eyebrow">{{t "Inside the book"}}</h2></div>
+<ul class="book-pages" role="list">
+{{range .}}<li class="rise">{{template "image" .}}</li>
+{{end}}</ul>
+</section>{{end}}
+{{end}}
+{{end}}

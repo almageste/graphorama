@@ -17,6 +17,8 @@ type Gallery struct {
 	Artists ArtistRepository
 	// Editions gives the limited sizes (F-71); nil: every size is free.
 	Editions EditionRepository
+	// Books are the photo books (F-44); nil: none.
+	Books BookRepository
 }
 
 // SeriesSummary is a series with its number of published photos and its first photo.

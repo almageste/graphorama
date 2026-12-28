@@ -999,5 +999,9 @@
   "Choose the PDF": "Choisir le PDF",
   "This PDF is too large.": "Ce PDF est trop lourd.",
   "On the site": "Sur le site",
-  "Checking the PDF…": "Vérification du PDF…"
+  "Checking the PDF…": "Vérification du PDF…",
+  "Cover of “%s”": "Couverture de « %s »",
+  "Inside “%s”, picture %d": "Intérieur de « %s », image %d",
+  "Buy the book": "Acheter le livre",
+  "Inside the book": "Dans le livre"
 }
