@@ -2,11 +2,12 @@ package main
 
 import (
 	"context"
+	"embed"
 	"errors"
 	"flag"
-	"fmt"
 	"io"
 	"strings"
+	"text/template"
 
 	"github.com/almageste/graphorama/internal/adapters/argon2id"
 	"github.com/almageste/graphorama/internal/adapters/postgres"
@@ -71,38 +72,28 @@ func signInURL(lookup config.Lookup) string {
 	return site + strings.TrimSuffix(strings.TrimSpace(base), "/") + "/admin"
 }
 
+//go:embed messages/init.*.txt
+var initMessages embed.FS
+
+// printInit shows the new site and its account, only once, in the language of the site.
 func printInit(w io.Writer, res app.InitResult, signIn string) error {
-	if res.PortfolioCreated {
-		fmt.Fprintf(w, "Site “%s” created.\n", res.Portfolio.Name)
-	} else {
-		fmt.Fprintf(w, "The site “%s” already exists: nothing changed.\n", res.Portfolio.Name)
+	locale := res.Portfolio.Settings.Locale
+	if locale != domain.LocaleFrench {
+		locale = domain.LocaleEnglish
 	}
-	if !res.AdminCreated {
-		if res.Admin.User.ID != "" {
-			fmt.Fprintf(w, "The account %s already existed: it now manages this site, with its usual password.\n", res.Admin.User.Email)
-		} else {
-			fmt.Fprintln(w, "It already has an account. Lost phone: graphorama-server user unlock <email address> (add -new-password if the password is lost too)")
-		}
-		return nil
-	}
-	if signIn == "" {
-		signIn = "<address of the site>/admin"
-	}
-	uri := domain.TOTPURI(res.Admin.TOTPSecret, "Graphorama", res.Portfolio.Name+" · "+res.Admin.User.Email)
-	fmt.Fprintf(w, `
-Your account. Write this down now: it is shown only once.
-
-  Sign in at   %s
-  Email        %s
-  Password     %s
-
-On your phone, open an authenticator app (Aegis, FreeOTP, Google Authenticator, 1Password...),
-add an account and scan this code. The app then shows the 6-digit code asked at each sign-in.
-
-`, signIn, res.Admin.User.Email, res.Admin.Password)
-	if err := qrcode.Terminal(w, uri); err != nil {
+	message, err := template.ParseFS(initMessages, "messages/init."+string(locale)+".txt")
+	if err != nil {
 		return err
 	}
-	_, err := fmt.Fprintf(w, "\nNo camera? Enter this key in the app instead: %s\n", res.Admin.TOTPSecret)
-	return err
+	var code strings.Builder
+	if res.AdminCreated {
+		uri := domain.TOTPURI(res.Admin.TOTPSecret, "Graphorama", res.Portfolio.Name+" · "+res.Admin.User.Email)
+		if err := qrcode.Terminal(&code, uri); err != nil {
+			return err
+		}
+	}
+	return message.Execute(w, struct {
+		app.InitResult
+		SignIn, QRCode string
+	}{res, signIn, code.String()})
 }
