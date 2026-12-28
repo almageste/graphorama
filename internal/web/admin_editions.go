@@ -136,7 +136,7 @@ func editionMessage(tr *translator, r *http.Request) (notice, errMsg string) {
 	case "edition-closed":
 		notice = tr.T("Edition closed: no more prints will be sold.")
 	case "edition-deleted":
-		notice = tr.T("Edition deleted: this size is free again.")
+		notice = tr.T("Edition deleted: this photo no longer offers this size.")
 	}
 	if e, ok := editionErrors[r.URL.Query().Get("edition")]; ok {
 		errMsg = tr.T(e.msg)

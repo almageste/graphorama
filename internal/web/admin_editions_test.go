@@ -70,12 +70,12 @@ func TestAdminEditions(t *testing.T) {
 		t.Error("30 + 2 prints: reminder missing")
 	}
 	body := page(public)
-	for _, want := range []string{"Série limitée à 30 exemplaires · signés · 30 restants", "Série limitée à 2 exemplaires · 2 restants"} {
+	for _, want := range []string{"Édition limitée à 30 exemplaires · signés · 30 restants", "Édition limitée à 2 exemplaires · 2 restants"} {
 		if !strings.Contains(body, want) {
 			t.Errorf("public page: missing %q", want)
 		}
 	}
-	if n := strings.Count(body, "Série limitée"); n != 2 {
+	if n := strings.Count(body, "Édition limitée"); n != 2 {
 		t.Errorf("%d limited sizes, want 2: A4 and the mug stay free", n)
 	}
 
@@ -108,7 +108,7 @@ func TestAdminEditions(t *testing.T) {
 	}
 	post(small+"/close", url.Values{"confirm": {"1"}})
 	body = page(public)
-	for _, want := range []string{"Série limitée à 12 exemplaires · signés · vente terminée", "Série limitée à 2 exemplaires · épuisée"} {
+	for _, want := range []string{"Édition limitée à 12 exemplaires · signés · vente terminée", "Édition limitée à 2 exemplaires · épuisée"} {
 		if !strings.Contains(body, want) {
 			t.Errorf("public page: missing %q", want)
 		}
