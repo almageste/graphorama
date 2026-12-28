@@ -59,7 +59,8 @@ par exemple 2 en 40 × 60 cm. Le format doit être un tirage coché dans les pro
 - Annuler une commande qui n'est pas partie au labo rend son numéro. Une fois au labo, le tirage
   existe peut-être : libérez ou retirez le numéro vous-même dans le registre. Un tirage abîmé peut être
   remplacé par un nouveau avec le même numéro. Aucune ligne n'est jamais effacée.
-- Un achat en mode test de Stripe ne prend pas de vrai numéro.
+- Un achat en mode test de Stripe ne prend pas de vrai numéro : le registre l'affiche *Test 1*, *Test 2*…,
+  à côté des vrais tirages 1, 2…
 - Avec l'impression automatique, les tirages limités ne partent pas encore chez Gelato : commandez-les
   à la main.
 - Le nombre d'exemplaires peut changer jusqu'au premier tirage numéroté. Ensuite, il ne peut que

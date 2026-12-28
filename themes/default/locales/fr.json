@@ -905,6 +905,8 @@
   "Destroyed, number withdrawn": "Détruit, numéro retiré",
   "Replaced by a new print": "Remplacé par un nouveau tirage",
   "AP %d": "EA %d",
+  "Test %d": "Test %d",
+  "Test 1, Test 2…: purchases paid with a test card. They are numbered apart and take no real number.": "Test 1, Test 2… : achats payés avec une carte de test. Ils sont numérotés à part et ne prennent aucun vrai numéro.",
   "Register": "Registre",
   "Register updated.": "Registre mis à jour.",
   "Download as CSV": "Télécharger en CSV",

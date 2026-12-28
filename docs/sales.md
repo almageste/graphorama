@@ -56,7 +56,8 @@ example 2 in 40 × 60 cm. The size must be a print ticked in *Products on offer*
 - Cancelling an order that was not sent to the lab gives its number back. Once at the lab, the print
   may exist: free or withdraw the number yourself in the register. A damaged print can be replaced by
   a new one with the same number. No line is ever erased.
-- A purchase in Stripe test mode takes no real number.
+- A purchase in Stripe test mode takes no real number: the register shows it as *Test 1*, *Test 2*…, next
+  to the real prints 1, 2…
 - With automatic printing, limited prints are not sent to Gelato yet: order them by hand.
 - The number of prints can change until the first one is numbered. After that it only goes down,
   and prints announced as signed stay so: these are promises to the buyers.
