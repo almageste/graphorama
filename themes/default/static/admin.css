@@ -189,7 +189,7 @@ code { font-family: ui-monospace, "SF Mono", Menlo, monospace; font-size: .875em
 .admin-tab.is-active { background: var(--color-text); color: var(--color-background); border-color: var(--color-text); }
 .admin-tab__count { font-size: .75rem; opacity: .75; }
 
-.admin-table-wrap { overflow-x: auto; background: var(--color-surface); border: 1px solid var(--color-rule); border-radius: 8px; }
+.admin-table-wrap { position: relative; overflow-x: auto; background: var(--color-surface); border: 1px solid var(--color-rule); border-radius: 8px; }
 .admin-table { border-collapse: collapse; width: 100%; }
 .admin-table th { font-size: .75rem; font-weight: 500; letter-spacing: .06em; text-transform: uppercase; color: var(--color-muted); text-align: left; padding: .75rem 1rem; border-bottom: 1px solid var(--color-rule); background: var(--color-background); white-space: nowrap; }
 .admin-table td { padding: .625rem 1rem; border-bottom: 1px solid var(--color-rule); font-size: .875rem; vertical-align: middle; }
@@ -293,6 +293,11 @@ code { font-family: ui-monospace, "SF Mono", Menlo, monospace; font-size: .875em
 .admin-secret { border-color: var(--color-accent, var(--color-text)); }
 .admin-secret__value { width: 100%; font-family: ui-monospace, SFMono-Regular, Menlo, monospace; font-size: .8125rem; padding: .625rem .75rem; border: 1px solid var(--color-border); border-radius: 6px; background: var(--color-background); color: var(--color-text); resize: none; overflow-wrap: anywhere; }
 .admin-split + .admin-card, .admin-table-wrap + .admin-card { margin-top: 1.5rem; }
+.admin-register { margin-bottom: 1.5rem; }
+.admin-table tr.is-off td { color: var(--color-muted); }
+.admin-copy summary { cursor: pointer; }
+.admin-copy .admin-form { display: flex; flex-direction: column; align-items: flex-start; gap: .5rem; margin-top: .5rem; min-width: 15rem; }
+.admin-copy .btn { margin: 0; text-align: left; white-space: normal; }
 #editions .admin-table-wrap { margin-bottom: 1.25rem; }
 .admin-editions__reminder { border-left: 3px solid var(--color-rule); padding-left: .875rem; }
 .admin-form + .admin-table-wrap { margin-top: 2rem; }

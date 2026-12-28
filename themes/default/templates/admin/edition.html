@@ -4,6 +4,51 @@
 <h1 class="admin-title">{{.Body.Label}}</h1>
 <p class="admin-head__aside">{{if .Body.ClosedAt}}<span class="chip chip--hidden">{{t "Closed on %s" .Body.ClosedAt}}</span> {{end}}{{.Body.Left}} {{.Body.Size}}</p>
 </div>
+<section class="admin-register" id="register">
+<div class="admin-head">
+<h2 class="admin-subtitle">{{t "Register"}}</h2>
+{{if .Body.Copies}}<p class="admin-head__aside"><a class="admin-link" href="{{base}}/admin/editions/{{.Body.ID}}/register.csv">{{t "Download as CSV"}}</a></p>{{end}}
+</div>
+{{if .Body.Copies}}<div class="admin-table-wrap"><table class="admin-table">
+<thead><tr><th scope="col">{{t "Number"}}</th><th scope="col">{{t "Owner"}}</th><th scope="col">{{t "Date"}}</th><th scope="col">{{t "Signature"}}</th><th scope="col">{{t "State"}}</th><th scope="col"><span class="visually-hidden">{{t "Change"}}</span></th></tr></thead>
+<tbody>{{range .Body.Copies}}<tr{{if not .Held}} class="is-off"{{end}}>
+<td class="admin-num">{{.Number}}</td>
+<td>{{.Holder}}{{if .OrderURL}} <a class="admin-link" href="{{.OrderURL}}">{{.Order}}</a>{{if .OrderCancelled}} <span class="chip chip--draft">{{t "Order cancelled"}}</span>{{end}}{{end}}{{with .Note}}<br><span class="admin-muted">{{.}}</span>{{end}}</td>
+<td>{{.Date}}</td>
+<td>{{if .Signed}}{{.Signed}}{{else}}<span class="admin-muted">{{t "Not signed"}}</span>{{end}}</td>
+<td>{{.Status}}{{with .StatusAt}}<br><span class="admin-muted">{{.}}</span>{{end}}</td>
+<td>{{if .Held}}<details class="admin-copy"><summary class="admin-link" aria-label="{{t "Change print %s" .Number}}">{{t "Change"}}</summary>
+<form class="admin-form" method="post" action="{{base}}/admin/editions/{{$.Body.ID}}/copies/{{.ID}}">
+<input type="hidden" name="csrf" value="{{$.CSRF}}">
+{{if .Signed}}<button class="btn btn--small btn--secondary" name="do" value="unsign">{{t "Erase the signature"}}</button>
+{{else}}<label for="sign-{{.ID}}">{{t "Signed on"}}</label><input id="sign-{{.ID}}" type="date" name="date" value="{{$.Body.Today}}" max="{{$.Body.Today}}">
+<button class="btn btn--small" name="do" value="sign">{{t "Record the signature"}}</button>{{end}}
+<button class="btn btn--small btn--secondary" name="do" value="replace">{{t "Print damaged: make another one with this number"}}</button>
+<button class="btn btn--small btn--secondary btn--danger-text" name="do" value="destroy">{{t "Print destroyed: withdraw this number"}}</button>
+{{if .CanRelease}}<button class="btn btn--small btn--secondary btn--danger-text" name="do" value="release">{{t "Print never made: free this number"}}</button>{{end}}
+</form></details>{{end}}</td>
+</tr>{{end}}</tbody>
+</table></div>
+{{if .Body.HasTest}}<p class="admin-help">{{t "Test 1, Test 2…: purchases paid with a test card. They are numbered apart and take no real number."}}</p>{{end}}
+{{else}}<p class="admin-help">{{t "No print yet. The sales of the site are added here by themselves."}}</p>{{end}}
+</section>
+<section class="admin-card">
+<h2 class="admin-subtitle">{{t "Add a print by hand"}}</h2>
+<p class="admin-help">{{t "Sold at a fair, given or kept: its number is no longer for sale. Prints of this size made before the edition count too."}}</p>
+<form class="admin-form" method="post" action="{{base}}/admin/editions/{{.Body.ID}}/copies">
+<input type="hidden" name="csrf" value="{{.CSRF}}">
+<label class="admin-check"><input type="radio" name="kind" value="print" checked> {{t "Numbered print"}}</label>
+<label class="admin-check"><input type="radio" name="kind" value="proof"> {{t "Artist's proof, numbered apart and never sold online"}}</label>
+<label for="number">{{t "Number"}} <span class="admin-muted">{{t "(empty: the lowest free one)"}}</span></label>
+<input id="number" name="number" type="number" min="1" max="{{.Body.Size}}" step="1">
+<label for="holder">{{t "Owner"}} <span class="admin-muted">{{t "(optional)"}}</span></label>
+<input id="holder" name="holder" maxlength="200" autocomplete="off">
+<label for="note">{{t "Note"}} <span class="admin-muted">{{t "(optional)"}}</span></label>
+<input id="note" name="note" maxlength="200" autocomplete="off">
+<div class="admin-actions"><button class="btn" type="submit">{{t "Add to the register"}}</button></div>
+</form>
+</section>
+<h2 class="admin-subtitle">{{t "Settings of the edition"}}</h2>
 <form class="admin-form admin-form--wide" method="post" action="{{base}}/admin/editions/{{.Body.ID}}">
 <input type="hidden" name="csrf" value="{{.CSRF}}">
 {{template "edition-fields" .Body}}

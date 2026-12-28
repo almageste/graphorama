@@ -3,6 +3,7 @@ package app
 import (
 	"context"
 	"errors"
+	"fmt"
 
 	"github.com/almageste/graphorama/internal/domain"
 )
@@ -55,6 +56,8 @@ type ManageOrders struct {
 	Clock      Clock
 	// Printing stops the automatic printing of a cancelled order; nil: every order is printed by hand.
 	Printing *PrintOrder
+	// Editions takes back the numbers of the cancelled orders (F-73); nil: no limited edition.
+	Editions EditionRepository
 }
 
 func (uc ManageOrders) List(ctx context.Context, pid domain.PortfolioID) ([]OrderView, error) {
@@ -132,6 +135,13 @@ func (uc ManageOrders) Move(ctx context.Context, pid domain.PortfolioID, id doma
 	}
 	if err := uc.Orders.UpdateStatus(ctx, moved, from); err != nil {
 		return moved, err
+	}
+	// Sent to the lab, or perhaps still printed there: the prints may exist, the photographer decides in
+	// the register.
+	if to == domain.OrderCancelled && from == domain.OrderPaid && notStopped == nil {
+		if err := releaseOrder(ctx, uc.Editions, moved, uc.Clock.Now()); err != nil {
+			return moved, fmt.Errorf("order cancelled, but its numbers are not free: %w", err)
+		}
 	}
 	return moved, notStopped
 }

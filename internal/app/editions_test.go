@@ -96,7 +96,7 @@ func newSaleFixture(t *testing.T, size int) *saleFixture {
 	if err := f.g.Photos.SetProducts(ctx, "p1", "ph", []domain.ProductID{"limited", "free"}); err != nil {
 		t.Fatal(err)
 	}
-	f.editions = app.Editions{Editions: f.g.Editions, Photos: f.g.Photos, IDs: ids, Clock: f.clock}
+	f.editions = app.Editions{Editions: f.g.Editions, Photos: f.g.Photos, Orders: f.g.Orders, IDs: ids, Clock: f.clock}
 	f.checkout = app.StartCheckout{Photos: f.g.Photos, Editions: f.g.Editions, Payments: payments, Holds: f.g.Orders, Clock: f.clock, IDs: ids}
 	f.record = app.RecordPayment{Payments: payments, Orders: f.g.Orders, Photos: f.g.Photos, Products: f.g.Products, IDs: ids, Clock: f.clock, Editions: f.g.Editions}
 	var err error
