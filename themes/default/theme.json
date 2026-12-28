@@ -3,7 +3,7 @@
   "colors": [
     {"token": "--color-background", "label": "Background", "default": "#fafaf7", "swatches": [{"label": "Paper", "value": "#fafaf7"}, {"label": "White", "value": "#ffffff"}, {"label": "Cream", "value": "#f3ebdd"}, {"label": "Mist", "value": "#e6ecee"}, {"label": "Black", "value": "#141416"}]},
     {"token": "--color-text", "label": "Text", "default": "#16161a", "swatches": [{"label": "Ink", "value": "#16161a"}, {"label": "Brown", "value": "#2e2419"}, {"label": "Midnight blue", "value": "#1c2a31"}, {"label": "Gray", "value": "#6b6a66"}, {"label": "Off-white", "value": "#f2f0ea"}]},
-    {"token": "--color-accent", "label": "Touch of color", "hint": "(small markers)", "default": "#d7372b", "swatches": [{"label": "Red", "value": "#d7372b"}, {"label": "Earth", "value": "#9a4b1f"}, {"label": "Blue", "value": "#1f4fd8"}, {"label": "Teal", "value": "#22687a"}, {"label": "Green", "value": "#2f6b3a"}]}
+    {"token": "--color-accent", "label": "Touch of color", "hint": "(dots and underlines)", "default": "#d7372b", "swatches": [{"label": "Red", "value": "#d7372b"}, {"label": "Earth", "value": "#9a4b1f"}, {"label": "Blue", "value": "#1f4fd8"}, {"label": "Teal", "value": "#22687a"}, {"label": "Green", "value": "#2f6b3a"}]}
   ],
   "contrast": [
     ["--color-text", "--color-background"]

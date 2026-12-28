@@ -11,6 +11,8 @@ const shot = (name) => {
 	if (!file) throw new Error(`missing picture ${lang}/${name}`);
 	return file;
 };
+// The final period of the heading is the red dot of the logo: it stays on the line of the last word.
+const [, opening, lastWord] = t.heading.match(/^(.*\s)(\S+)\.$/);
 const styles = Object.entries(t.looks.names);
 const command = 'curl -fsSL https://graphorama.app/install.sh | sudo bash';
 const wide = { widths: [640, 1000, 1600], quality: 82 };
@@ -19,7 +21,7 @@ const wide = { widths: [640, 1000, 1600], quality: 82 };
 <div class="home not-content">
 	<section class="opening">
 		<div class="wrap opening__text">
-			<h1 id="_top">{t.heading}</h1>
+			<h1 id="_top">{opening}<span class="last">{lastWord}<span class="stop">.</span></span></h1>
 			<div>
 				<p>{t.intro}</p>
 				<p class="actions"><a class="button" href={`${root}quickstart/`}>{t.start}</a><a class="more" href={repository}>{t.code}</a></p>
@@ -119,22 +121,24 @@ const wide = { widths: [640, 1000, 1600], quality: 82 };
 </script>
 
 <style>
-	.home { --ink: #16161a; --paper: #fafaf7; --line: var(--sl-color-hairline-light); color: var(--sl-color-white); font-size: 1.0625rem; line-height: 1.6; overflow-x: clip; }
+	.home { --ink: #16161a; --paper: #fafaf7; --red: #d7372b; --line: var(--sl-color-hairline-light); color: var(--sl-color-white); font-size: 1.0625rem; line-height: 1.6; overflow-x: clip; }
 	.wrap { width: min(75rem, 100% - 2 * clamp(1rem, 4vw, 3rem)); margin-inline: auto; }
 	h1, h2 { font-family: 'Instrument Serif', Georgia, serif; font-weight: 400; line-height: 1.04; letter-spacing: -.01em; text-wrap: balance; }
 	h1 { font-size: clamp(2.9rem, 7vw, 5.5rem); }
+	.last { white-space: nowrap; }
+	.stop { display: inline-block; width: .17em; height: .17em; margin-left: .06em; border-radius: 50%; background: var(--red); color: transparent; line-height: 0; overflow: hidden; }
 	h2 { font-size: clamp(2.1rem, 4vw, 3.25rem); }
 	p { text-wrap: pretty; }
 	p, dd, li { max-width: 34rem; }
 	.home :global(img) { display: block; max-width: 100%; height: auto; }
 	.window { border: 1px solid var(--line); border-radius: .625rem; box-shadow: 0 1.5rem 4rem -1.5rem rgb(0 0 0 / .35); }
 	a { color: inherit; text-underline-offset: .25em; text-decoration-thickness: 1px; }
-	a:hover { text-decoration-color: var(--sl-color-text-accent); }
-	.more { display: inline-flex; align-items: center; min-height: 2.75rem; font-weight: 600; text-decoration: underline; }
+	a:hover { text-decoration-color: var(--red); }
+	.more { display: inline-flex; align-items: center; min-height: 2.75rem; font-weight: 600; text-decoration: underline var(--red) 2px; }
 	.actions { display: flex; flex-wrap: wrap; gap: .5rem 1.75rem; align-items: center; margin-top: 1.25rem; }
-	.button { display: inline-flex; align-items: center; min-height: 3rem; padding-inline: 1.5rem; border-radius: .375rem; background: var(--sl-color-white); color: var(--sl-color-black); font-weight: 600; text-decoration: none; }
-	.button:hover { background: #d7372b; color: #fff; }
-	:is(a, button, input, code):focus-visible { outline: 2px solid #d7372b; outline-offset: 3px; }
+	.button { display: inline-flex; align-items: center; min-height: 3rem; padding-inline: 1.5rem; border-radius: .375rem; background: var(--red); color: #fff; font-weight: 600; text-decoration: none; }
+	.button:hover, .command button:hover { background: #b3271c; }
+	:is(a, button, input, code):focus-visible { outline: 2px solid var(--sl-color-white); outline-offset: 3px; }
 
 	.opening { padding-top: clamp(2.5rem, 6vw, 5rem); }
 	.opening__text, .looks__text, .build__text { display: grid; gap: 1.5rem 4rem; }
@@ -143,6 +147,8 @@ const wide = { widths: [640, 1000, 1600], quality: 82 };
 	.phone { position: absolute; right: -1rem; bottom: -3.5rem; width: 14.5rem; border: .45rem solid var(--ink); border-radius: 2rem; box-shadow: 0 1.5rem 3rem -1rem rgb(0 0 0 / .5); }
 
 	.doors { display: grid; gap: 2.5rem; padding-block: clamp(5.5rem, 10vw, 8.5rem) clamp(4rem, 8vw, 7rem); }
+	.doors > div, .own dl > div { position: relative; }
+	.doors > div::before, .own dl > div::before { content: ''; position: absolute; left: 0; top: -7px; width: 12px; height: 12px; border-radius: 50%; background: var(--red); }
 	.doors > div { border-top: 2px solid var(--sl-color-white); padding-top: 1.25rem; }
 	.doors h2 { font-size: 2rem; margin-bottom: .6rem; }
 	.doors ul { list-style: none; padding: 0; margin-top: .75rem; }
@@ -156,7 +162,7 @@ const wide = { widths: [640, 1000, 1600], quality: 82 };
 	.looks__choices label { position: relative; cursor: pointer; }
 	.looks__choices input { position: absolute; inset: 0; opacity: 0; cursor: pointer; }
 	.looks__choices span { display: flex; align-items: center; min-height: 2.75rem; padding-inline: 1.1rem; border: 1px solid #55555c; border-radius: 2rem; }
-	.looks__choices input:checked + span { background: var(--paper); border-color: var(--paper); color: var(--ink); font-weight: 600; }
+	.looks__choices input:checked + span { background: var(--red); border-color: var(--red); color: #fff; font-weight: 600; }
 	.looks__choices input:focus-visible + span { outline: 2px solid #ff6a5d; outline-offset: 3px; }
 	.looks__shots { display: grid; }
 	.looks__shots :global(img) { grid-area: 1 / 1; width: 100%; border-radius: .625rem; border: 1px solid #3a3a40; visibility: hidden; opacity: 0; transition: opacity .35s; }
@@ -167,7 +173,9 @@ const wide = { widths: [640, 1000, 1600], quality: 82 };
 	.job { display: grid; gap: 2.5rem; align-items: center; padding-top: clamp(4rem, 9vw, 7.5rem); }
 	.job p { margin-top: 1rem; }
 	.job ul { list-style: none; padding: 0; margin: 1.5rem 0 1rem; }
-	.job li { padding-block: .7rem; border-top: 1px solid var(--line); }
+	.job li { display: flex; align-items: baseline; gap: .875rem; padding-block: .7rem; border-top: 1px solid var(--line); }
+
+	.job li::before { content: ''; flex: none; width: .5rem; height: .5rem; border-radius: 50%; background: var(--red); }
 
 	.own { padding-block: clamp(4.5rem, 9vw, 8rem); }
 	.own dl { display: grid; gap: 2rem 2.5rem; grid-template-columns: repeat(auto-fit, minmax(min(100%, 14rem), 1fr)); margin-top: 2.5rem; }
@@ -182,13 +190,13 @@ const wide = { widths: [640, 1000, 1600], quality: 82 };
 	.build__map h3 { font-size: 1.15rem; margin-bottom: .75rem; }
 	.build__map ul { list-style: none; padding: 0; }
 	.build__map li { padding-block: .45rem; }
-	.build__map .core { background: #d7372b; border-color: #d7372b; color: #fff; }
+	.build__map .core { background: var(--red); border-color: var(--red); color: #fff; }
 
 	.end { padding-block: clamp(4.5rem, 9vw, 8rem); }
 	.end p { margin-top: 1rem; }
 	.command { display: flex; align-items: center; gap: .75rem; margin-block: 1.5rem 1rem; padding: .5rem .5rem .5rem 1.25rem; width: fit-content; max-width: 100%; background: var(--ink); color: var(--paper); border: 1px solid #3a3a40; border-radius: .5rem; }
 	.command code { overflow-x: auto; white-space: nowrap; padding-block: .6rem; font-family: var(--__sl-font-mono); font-size: 1rem; }
-	.command button { flex: none; min-height: 2.75rem; padding-inline: 1rem; border: 0; border-radius: .3rem; background: var(--paper); color: var(--ink); font: inherit; font-weight: 600; cursor: pointer; }
+	.command button { flex: none; min-height: 2.75rem; padding-inline: 1rem; border: 0; border-radius: .3rem; background: var(--red); color: #fff; font: inherit; font-weight: 600; cursor: pointer; }
 	.command button[hidden] { display: none; }
 
 	footer { display: flex; flex-wrap: wrap; justify-content: space-between; gap: .5rem 3rem; padding-block: 1.5rem 2.5rem; border-top: 1px solid var(--line); font-size: .9375rem; color: var(--sl-color-gray-2); }
