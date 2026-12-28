@@ -5,8 +5,8 @@ An order has just been paid on {{.PortfolioName}}.
 
 Order     {{.Reference}}, {{.Date}}
 {{range .Items}}
-Photo     {{.PhotoTitle}}
-Size      {{.Product}}{{with .LabRef}} (lab reference: {{.}}){{end}}{{with .Edition}}
+{{if .Book}}Book {{else}}Photo{{end}}     {{.PhotoTitle}}
+{{if .Book}}Format{{else}}Size  {{end}}    {{.Product}}{{with .LabRef}} (lab reference: {{.}}){{end}}{{with .Edition}}
 Edition   {{.}}{{end}}{{if .Refund}}
 Edition   SOLD OUT, no print for this buyer{{end}}
 Quantity  {{.Quantity}} at {{.Unit}}

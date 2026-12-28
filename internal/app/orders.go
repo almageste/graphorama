@@ -10,41 +10,107 @@ import (
 
 // Order tracking from the admin (F-35).
 
-// ErrNoPrintFile: the ordered photo has no (or no longer a) print file.
+// ErrNoPrintFile: the ordered photo or book has no (or no longer a) print file.
 var ErrNoPrintFile = errors.New("no print file for this photo")
 
-// OrderView is an order with, for each item, its current photo and product (empty if they are gone;
+// OrderView is an order with, for each item, its current photo or book and product (empty if they are gone;
 // the title and label of the purchase stay in the item).
 type OrderView struct {
 	Order domain.Order
 	Items []OrderItemView
 }
 
-// OrderItemView is an item with its photo and its product.
+// OrderItemView is an item with its photo, or its book, and its product.
 type OrderItemView struct {
 	domain.OrderItem
-	Photo   domain.Photo
+	Photo domain.Photo
+	// Book is nil for a photo.
+	Book    *domain.Book
 	Product domain.Product
 }
 
-// orderView completes the items; photos and products serve as a cache between orders.
-func orderView(ctx context.Context, photosRepo PhotoRepository, productsRepo ProductRepository, pid domain.PortfolioID, o domain.Order,
-	photos map[domain.PhotoID]domain.Photo, products map[domain.ProductID]domain.Product) OrderView {
+// Picture is the photo, or the cover of the book.
+func (it OrderItemView) Picture() domain.Photo {
+	if it.Book == nil {
+		return it.Photo
+	}
+	cover, _ := it.Book.Cover()
+	return cover.Photo()
+}
+
+// PublicPath is the path of the page of the photo or of the book, empty if visitors do not see it.
+func (it OrderItemView) PublicPath() string {
+	switch {
+	case it.Book != nil && it.Book.Published:
+		return "/books/" + it.Book.Slug
+	case it.Photo.Status == domain.PhotoPublished:
+		return "/photos/" + it.Photo.Slug
+	}
+	return ""
+}
+
+// PrintKey is the private file to print, empty if there is none (S-01).
+func (it OrderItemView) PrintKey() string {
+	if it.Book != nil {
+		return it.Book.File.Key
+	}
+	return it.Photo.PrintKey
+}
+
+// orderReader completes the items of the orders. It remembers what it read, from one order to the next.
+type orderReader struct {
+	Photos   PhotoRepository
+	Products ProductRepository
+	Books    BookRepository
+
+	photos   map[domain.PhotoID]domain.Photo
+	products map[domain.ProductID]domain.Product
+	books    map[domain.ProductID]*domain.Book
+}
+
+func newOrderReader(photos PhotoRepository, products ProductRepository, books BookRepository) orderReader {
+	return orderReader{Photos: photos, Products: products, Books: books, photos: map[domain.PhotoID]domain.Photo{},
+		products: map[domain.ProductID]domain.Product{}, books: map[domain.ProductID]*domain.Book{}}
+}
+
+func (r orderReader) view(ctx context.Context, o domain.Order) OrderView {
 	v := OrderView{Order: o, Items: make([]OrderItemView, len(o.Items))}
 	for i, it := range o.Items {
-		ph, ok := photos[it.PhotoID]
-		if !ok {
-			ph, _ = photosRepo.FindByID(ctx, pid, it.PhotoID)
-			photos[it.PhotoID] = ph
+		v.Items[i] = OrderItemView{OrderItem: it, Photo: r.photo(ctx, o.PortfolioID, it.PhotoID), Product: r.product(ctx, o.PortfolioID, it.ProductID)}
+		if it.PhotoID == "" {
+			v.Items[i].Book = r.book(ctx, o.PortfolioID, it.ProductID)
 		}
-		pr, ok := products[it.ProductID]
-		if !ok {
-			pr, _ = productsRepo.FindByID(ctx, pid, it.ProductID)
-			products[it.ProductID] = pr
-		}
-		v.Items[i] = OrderItemView{OrderItem: it, Photo: ph, Product: pr}
 	}
 	return v
+}
+
+func (r orderReader) photo(ctx context.Context, pid domain.PortfolioID, id domain.PhotoID) domain.Photo {
+	ph, ok := r.photos[id]
+	if !ok && id != "" {
+		ph, _ = r.Photos.FindByID(ctx, pid, id)
+		r.photos[id] = ph
+	}
+	return ph
+}
+
+func (r orderReader) product(ctx context.Context, pid domain.PortfolioID, id domain.ProductID) domain.Product {
+	p, ok := r.products[id]
+	if !ok {
+		p, _ = r.Products.FindByID(ctx, pid, id)
+		r.products[id] = p
+	}
+	return p
+}
+
+func (r orderReader) book(ctx context.Context, pid domain.PortfolioID, id domain.ProductID) *domain.Book {
+	b, ok := r.books[id]
+	if !ok && r.Books != nil {
+		if found, err := r.Books.FindByProduct(ctx, pid, id); err == nil {
+			b = &found
+		}
+		r.books[id] = b
+	}
+	return b
 }
 
 // ManageOrders groups the use cases of orders.
@@ -52,6 +118,7 @@ type ManageOrders struct {
 	Orders     OrderRepository
 	Photos     PhotoRepository
 	Products   ProductRepository
+	Books      BookRepository // nil: no book
 	PrintFiles PrivateFileStore
 	Clock      Clock
 	// Printing stops the automatic printing of a cancelled order; nil: every order is printed by hand.
@@ -69,14 +136,13 @@ func (uc ManageOrders) List(ctx context.Context, pid domain.PortfolioID) ([]Orde
 	if err != nil {
 		return nil, err
 	}
-	byID := map[domain.ProductID]domain.Product{}
+	reader := newOrderReader(uc.Photos, uc.Products, uc.Books)
 	for _, p := range products {
-		byID[p.ID] = p
+		reader.products[p.ID] = p
 	}
-	photos := map[domain.PhotoID]domain.Photo{}
 	out := make([]OrderView, len(orders))
 	for i, o := range orders {
-		out[i] = orderView(ctx, uc.Photos, uc.Products, pid, o, photos, byID)
+		out[i] = reader.view(ctx, o)
 	}
 	return out, nil
 }
@@ -86,7 +152,7 @@ func (uc ManageOrders) Find(ctx context.Context, pid domain.PortfolioID, id doma
 	if err != nil {
 		return OrderView{}, err
 	}
-	return orderView(ctx, uc.Photos, uc.Products, pid, o, map[domain.PhotoID]domain.Photo{}, map[domain.ProductID]domain.Product{}), nil
+	return newOrderReader(uc.Photos, uc.Products, uc.Books).view(ctx, o), nil
 }
 
 // ToProcess counts the paid orders not yet sent to the lab (menu badge).
@@ -156,9 +222,9 @@ func (uc ManageOrders) PrintFileURL(ctx context.Context, pid domain.PortfolioID,
 	if item < 0 || item >= len(o.Items) {
 		return "", ErrNoPrintFile
 	}
-	p, err := uc.Photos.FindByID(ctx, pid, o.Items[item].PhotoID)
-	if err != nil || p.PrintKey == "" || uc.PrintFiles == nil {
+	key := newOrderReader(uc.Photos, uc.Products, uc.Books).view(ctx, o).Items[item].PrintKey()
+	if key == "" || uc.PrintFiles == nil {
 		return "", ErrNoPrintFile
 	}
-	return uc.PrintFiles.SignedGetURL(ctx, p.PrintKey, MaxSignedURLTTL)
+	return uc.PrintFiles.SignedGetURL(ctx, key, MaxSignedURLTTL)
 }

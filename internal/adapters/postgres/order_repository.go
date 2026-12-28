@@ -94,7 +94,7 @@ func (r OrderRepository) Create(ctx context.Context, o domain.Order) (domain.Ord
 			if _, err := tx.Exec(ctx, `INSERT INTO order_items (portfolio_id, order_id, position, photo_id, product_id, quantity,
 				unit_amount_cents, photo_title, product_label, edition_id, edition_number, edition_size, artist_id)
 				VALUES ($1, $2, $3, $4, $5, $6, $7, $8, $9, $10, $11, $12, $13)`,
-				o.PortfolioID, o.ID, i, it.PhotoID, it.ProductID, it.Quantity, it.UnitAmountCents, it.PhotoTitle, it.ProductLabel, edition, number, size, artist); err != nil {
+				o.PortfolioID, o.ID, i, nullIfZero(it.PhotoID), it.ProductID, it.Quantity, it.UnitAmountCents, it.PhotoTitle, it.ProductLabel, edition, number, size, artist); err != nil {
 				return err
 			}
 		}
@@ -119,7 +119,7 @@ func (r OrderRepository) withItems(ctx context.Context, pid domain.PortfolioID, 
 	for i, o := range orders {
 		ids[i], index[o.ID] = string(o.ID), i
 	}
-	rows, err := r.Pool.Query(ctx, `SELECT order_id, photo_id, product_id, quantity, unit_amount_cents, photo_title, product_label,
+	rows, err := r.Pool.Query(ctx, `SELECT order_id, coalesce(photo_id::text, ''), product_id, quantity, unit_amount_cents, photo_title, product_label,
 		coalesce(edition_id::text, ''), coalesce(edition_number, 0), coalesce(edition_size, 0), coalesce(artist_id::text, '')
 		FROM order_items WHERE portfolio_id = $1 AND order_id = ANY($2::uuid[]) ORDER BY order_id, position`, pid, ids)
 	if err != nil {
@@ -249,7 +249,7 @@ func (r OrderRepository) ClaimNotification(ctx context.Context, pid domain.Portf
 }
 
 func (r OrderRepository) HoldForCheckout(ctx context.Context, pid domain.PortfolioID, photo domain.PhotoID, product domain.ProductID, until time.Time) error {
-	if !isUUID(string(photo)) {
+	if photo != "" && !isUUID(string(photo)) {
 		return app.ErrPhotoNotFound
 	}
 	if !isUUID(string(product)) {
@@ -257,7 +257,7 @@ func (r OrderRepository) HoldForCheckout(ctx context.Context, pid domain.Portfol
 	}
 	_, err := r.Pool.Exec(ctx, `INSERT INTO checkout_holds (portfolio_id, photo_id, product_id, expires_at) VALUES ($1, $2, $3, $4)
 		ON CONFLICT (portfolio_id, photo_id, product_id) DO UPDATE SET expires_at = greatest(checkout_holds.expires_at, excluded.expires_at)`,
-		pid, photo, product, until.UTC())
+		pid, nullIfZero(photo), product, until.UTC())
 	if isForeignKeyViolation(err) {
 		if c := foreignKeyConstraint(err); c == "checkout_holds_product_id_portfolio_id_fkey" {
 			return app.ErrProductNotFound

@@ -161,9 +161,9 @@ func TestBookInspectorContract(t *testing.T) {
 }
 
 func TestBooksContract(t *testing.T) {
-	contracttest.Books(t, func(*testing.T) (contracttest.GalleryRepos, app.BookRepository) {
+	contracttest.Books(t, func(*testing.T) (contracttest.GalleryRepos, app.BookRepository, app.OrderRepository) {
 		g := memory.NewGallery()
-		return contracttest.GalleryRepos{Portfolios: &memory.PortfolioRepository{}, Photos: g.Photos, Series: g.Series, Tags: g.Tags, Products: g.Products, Artists: g.Artists}, g.Books
+		return contracttest.GalleryRepos{Portfolios: &memory.PortfolioRepository{}, Photos: g.Photos, Series: g.Series, Tags: g.Tags, Products: g.Products, Artists: g.Artists}, g.Books, g.Orders
 	})
 }
 

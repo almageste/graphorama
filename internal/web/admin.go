@@ -92,7 +92,7 @@ func adminPages(tr *translator) map[string]any {
 		"orders": AdminOrdersView{Orders: []AdminOrderRow{{Thumb: "x"}}, Filters: []StatusFilter{{}}},
 		"order": AdminOrderView{Shipping: []string{"x"}, Steps: []OrderStep{{Done: true}, {}}, Actions: []OrderAction{{}, {Danger: true}},
 			PrintByHand: true, PrintNoAuthor: true, Prints: []OrderPrint{{Problem: "x", Artist: "x", CanSend: true, CanConfirm: true, Address: &AddressForm{}, Shipments: []ShipmentView{{URL: "x"}, {}}}},
-			Items: []AdminOrderItem{{Thumb: "x", PhotoID: "p", HasPrintFile: true}, {Edition: "x"}, {Refund: true}}},
+			Items: []AdminOrderItem{{Thumb: "x", PhotoID: "p", HasPrintFile: true}, {BookID: "b"}, {Edition: "x"}, {Refund: true}}},
 		"settings": SettingsView{Positions: []Option{{}}, Backup: &BackupView{Last: "x", State: "x", Failed: true, CanStart: true}},
 		"appearance": AppearanceView{Themes: []Option{{}, {}}, Styles: []SetCard{{}}, Pairs: []SetCard{{}}, Gallery: []Option{{}}, Photo: []Option{{}},
 			Colors: []ColorField{{Swatches: []SwatchView{{}}}}, Fonts: []FontField{{Options: []Option{{}}, Variants: []VariantField{{}}}},

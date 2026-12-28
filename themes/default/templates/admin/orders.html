@@ -9,7 +9,7 @@
 {{if .Body.Orders}}
 <div class="admin-table-wrap">
 <table class="admin-table">
-<thead><tr><th scope="col">{{t "No."}}</th><th scope="col">{{t "Photo"}}</th><th scope="col">{{t "Product"}}</th><th scope="col">{{t "Customer"}}</th><th scope="col" class="admin-num">{{t "Amount"}}</th><th scope="col">{{t "Date"}}</th><th scope="col">{{t "Status"}}</th></tr></thead>
+<thead><tr><th scope="col">{{t "No."}}</th><th scope="col">{{t "Item"}}</th><th scope="col">{{t "Product"}}</th><th scope="col">{{t "Customer"}}</th><th scope="col" class="admin-num">{{t "Amount"}}</th><th scope="col">{{t "Date"}}</th><th scope="col">{{t "Status"}}</th></tr></thead>
 <tbody>{{range .Body.Orders}}
 <tr>
 <td class="admin-num"><a class="admin-table__title" href="{{base}}/admin/orders/{{.ID}}">{{.Ref}}</a></td>

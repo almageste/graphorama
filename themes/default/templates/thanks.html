@@ -2,7 +2,7 @@
 {{with .Body}}<section class="wrap thanks">
 <span class="thanks__check rise" aria-hidden="true"><svg width="28" height="28" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.75"><path d="M5 12.5l4.5 4.5L19 7.5"/></svg></span>
 <h1 class="display display--text thanks__title rise">{{t "Thank you."}}</h1>
-{{if .Confirmed}}<p class="lead thanks__lead rise">{{t "Your payment is confirmed and your order is recorded."}}{{if .SendsEmail}} {{t "A summary is on its way to you by email."}}{{end}} {{if gt (len .Items) 1}}{{t "The prints are ordered from the lab within a few days, then shipped to the address you gave."}}{{else}}{{t "The print is ordered from the lab within a few days, then shipped to the address you gave."}}{{end}}</p>
+{{if .Confirmed}}<p class="lead thanks__lead rise">{{t "Your payment is confirmed and your order is recorded."}}{{if .SendsEmail}} {{t "A summary is on its way to you by email."}}{{end}} {{if .HasBook}}{{t "Your order is prepared within a few days, then shipped to the address you gave."}}{{else if gt (len .Items) 1}}{{t "The prints are ordered from the lab within a few days, then shipped to the address you gave."}}{{else}}{{t "The print is ordered from the lab within a few days, then shipped to the address you gave."}}{{end}}</p>
 <div class="thanks__order rise">
 <ul class="thanks__items">{{range .Items}}
 <li class="thanks__item">
@@ -20,6 +20,6 @@
 </div>
 </div>
 {{else}}<p class="lead thanks__lead rise">{{t "Your payment is being confirmed."}}{{if .SendsEmail}} {{t "You will receive a summary by email as soon as it goes through."}}{{end}} {{t "There is nothing else for you to do."}}</p>{{end}}
-<p class="thanks__actions rise"><a class="button" href="{{base}}/">{{t "Back to the gallery"}}</a>{{with .TrackingURL}} <a class="button button--ghost" href="{{.}}">{{t "Follow my order"}}</a>{{end}}{{with .PhotoURL}} <a class="button button--ghost" href="{{.}}">{{t "View the photo again"}}</a>{{end}}</p>
+<p class="thanks__actions rise"><a class="button" href="{{base}}/">{{t "Back to the gallery"}}</a>{{with .TrackingURL}} <a class="button button--ghost" href="{{.}}">{{t "Follow my order"}}</a>{{end}}{{with .PhotoURL}} <a class="button button--ghost" href="{{.}}">{{if $.Body.HasBook}}{{t "View the book again"}}{{else}}{{t "View the photo again"}}{{end}}</a>{{end}}</p>
 </section>{{end}}
 {{end}}

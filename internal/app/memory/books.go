@@ -98,6 +98,9 @@ func (r *BookRepository) Delete(_ context.Context, pid domain.PortfolioID, id do
 	if slices.ContainsFunc(r.d.orders, func(o domain.Order) bool { return o.HasProduct(b.Product.ID) }) {
 		return app.ErrBookHasOrders
 	}
+	if r.d.held(func(h checkoutHold) bool { return h.product == b.Product.ID }) {
+		return app.ErrCheckoutOpen
+	}
 	delete(r.d.books, id)
 	delete(r.d.products, b.Product.ID)
 	return nil

@@ -163,10 +163,10 @@ func TestPostgres(t *testing.T) {
 	})
 
 	t.Run("books contract (F-44)", func(t *testing.T) {
-		contracttest.Books(t, func(t *testing.T) (contracttest.GalleryRepos, app.BookRepository) {
+		contracttest.Books(t, func(t *testing.T) (contracttest.GalleryRepos, app.BookRepository, app.OrderRepository) {
 			reset(t)
 			return contracttest.GalleryRepos{Portfolios: PortfolioRepository{Pool: pool}, Photos: PhotoRepository{Pool: pool},
-				Series: SeriesRepository{Pool: pool}, Tags: TagRepository{Pool: pool}, Products: ProductRepository{Pool: pool}, Artists: ArtistRepository{Pool: pool}}, BookRepository{Pool: pool}
+				Series: SeriesRepository{Pool: pool}, Tags: TagRepository{Pool: pool}, Products: ProductRepository{Pool: pool}, Artists: ArtistRepository{Pool: pool}}, BookRepository{Pool: pool}, OrderRepository{Pool: pool}
 		})
 	})
 

@@ -33,13 +33,14 @@ const (
 
 // Keys of the metadata put on the session: they come back in the webhook. Each item has its key,
 // graphorama_item_0, graphorama_item_1…: “photo product quantity unit_price” (Stripe: at most 50
-// keys and 500 characters per value).
+// keys and 500 characters per value). “book” takes the place of the photo for a book.
 const (
 	metaPortfolio   = "graphorama_portfolio"
 	metaReservation = "graphorama_reservation"
 	metaItemPrefix  = "graphorama_item_"
 	// metaLimited ends the item of a limited print.
 	metaLimited = "limited"
+	metaBook    = "book"
 	// Sessions opened before the cart existed (a single item): still read when they are paid.
 	metaPhoto    = "graphorama_photo"
 	metaProduct  = "graphorama_product"
@@ -172,7 +173,11 @@ func (p *Provider) CreateCheckout(ctx context.Context, req app.CheckoutRequest) 
 		if strings.HasPrefix(it.ImageURL, "https://") {
 			f.Set(li+"[price_data][product_data][images][0]", it.ImageURL)
 		}
-		v := fmt.Sprintf("%s %s %d %d", it.Photo, it.Product, it.Quantity, it.UnitAmountCents)
+		photo := string(it.Photo)
+		if photo == "" {
+			photo = metaBook
+		}
+		v := fmt.Sprintf("%s %s %d %d", photo, it.Product, it.Quantity, it.UnitAmountCents)
 		if it.Limited {
 			v += " " + metaLimited
 		}
@@ -372,7 +377,11 @@ func paymentItems(s session) ([]app.PaymentItem, error) {
 		if err1 != nil || err2 != nil || qty < 1 || unit < 0 {
 			return nil, fmt.Errorf("unreadable item %d: %q", i, v)
 		}
-		items = append(items, app.PaymentItem{Photo: domain.PhotoID(f[0]), Product: domain.ProductID(f[1]), Quantity: qty, UnitAmountCents: unit, Limited: limited})
+		photo := domain.PhotoID(f[0])
+		if photo == metaBook {
+			photo = ""
+		}
+		items = append(items, app.PaymentItem{Photo: photo, Product: domain.ProductID(f[1]), Quantity: qty, UnitAmountCents: unit, Limited: limited})
 	}
 	if len(items) == 0 {
 		return nil, errors.New("no item")
