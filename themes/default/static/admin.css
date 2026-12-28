@@ -295,6 +295,8 @@ code { font-family: ui-monospace, "SF Mono", Menlo, monospace; font-size: .875em
 .admin-split + .admin-card, .admin-table-wrap + .admin-card { margin-top: 1.5rem; }
 .admin-register { margin-bottom: 1.5rem; }
 .admin-table tr.is-off td { color: var(--color-muted); }
+.admin-certificate__help { margin-bottom: 1.5rem; }
+.admin-certificate__help [hidden] { display: none; }
 .admin-certificate { max-width: 40rem; padding: 3rem; background: var(--color-surface); border: 1px solid var(--color-rule); text-align: center; }
 .admin-certificate__site { margin: 0 0 1rem; color: var(--color-muted); }
 .admin-certificate__image img { display: block; width: auto; max-width: 100%; height: auto; max-height: 20rem; margin: 2rem auto 1.5rem; }

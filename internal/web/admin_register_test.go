@@ -137,7 +137,7 @@ func TestAdminRegister(t *testing.T) {
 		if held := c.Status == domain.CopyHeld; held != (rec.Code == http.StatusOK) {
 			t.Errorf("certificate of %+v: %d", c, rec.Code)
 		} else if want := map[bool]string{true: "Épreuve d&#39;artiste n° 1", false: "sur 3"}[c.Proof]; held &&
-			(!strings.Contains(got, want) || !strings.Contains(got, "Lou Martin") || strings.Contains(got, "Galerie") || strings.Contains(got, "HYPERLINK")) {
+			(!strings.Contains(got, want) || !strings.Contains(got, "Lou Martin") || !strings.Contains(got, `id="certificate-print"`) || !strings.Contains(got, "/admin-certificate.js") || strings.Contains(got, "Galerie") || strings.Contains(got, "HYPERLINK")) {
 			t.Errorf("certificate of %+v", c)
 		}
 	}

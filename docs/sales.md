@@ -55,7 +55,8 @@ example 2 in 40 × 60 cm. The size must be a print ticked in *Products on offer*
   numbered apart (AP 1, AP 2…). The register downloads as CSV.
 - Each print has a **certificate of authenticity** to print from the register: photo, author, size,
   number and date of the signature. It does not name the buyer, and states the number of prints
-  announced when it was sold, even if you lowered it since. Sign it by hand.
+  announced when it was sold, even if you lowered it since. Press *Print the certificate*, then sign it
+  by hand.
 - Cancelling an order that was not sent to the lab gives its number back. Once at the lab, the print
   may exist: free or withdraw the number yourself in the register. A damaged print can be replaced by
   a new one with the same number. No line is ever erased.

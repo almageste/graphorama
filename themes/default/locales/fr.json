@@ -954,5 +954,6 @@
   "No. %d of %d": "N° %d sur %d",
   "Artist's proof no. %d": "Épreuve d'artiste n° %d",
   "Limited edition of %d print in this size|Limited edition of %d prints in this size": "Série limitée à %d tirage dans ce format|Série limitée à %d tirages dans ce format",
-  "Print this page from your browser: only the certificate comes out. Sign it by hand, and give it with the print.": "Imprimez cette page depuis votre navigateur : seul le certificat sort. Signez-le à la main et joignez-le au tirage."
+  "Only the certificate comes out on paper. Sign it by hand, and give it with the print.": "Seul le certificat sort sur le papier. Signez-le à la main et joignez-le au tirage.",
+  "Print the certificate": "Imprimer le certificat"
 }
