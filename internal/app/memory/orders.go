@@ -27,7 +27,7 @@ func (r *OrderRepository) Create(_ context.Context, o domain.Order) (domain.Orde
 		return o, domain.ErrEmptyOrder
 	}
 	for _, it := range o.Items {
-		if p, ok := r.d.photos[it.PhotoID]; !ok || p.PortfolioID != o.PortfolioID {
+		if p, ok := r.d.photos[it.PhotoID]; it.PhotoID != "" && (!ok || p.PortfolioID != o.PortfolioID) {
 			return o, fmt.Errorf("order: %w", app.ErrPhotoNotFound)
 		}
 		if p, ok := r.d.products[it.ProductID]; !ok || p.PortfolioID != o.PortfolioID {
@@ -155,7 +155,7 @@ func (r *OrderRepository) ClaimNotification(_ context.Context, pid domain.Portfo
 func (r *OrderRepository) HoldForCheckout(_ context.Context, pid domain.PortfolioID, photo domain.PhotoID, product domain.ProductID, until time.Time) error {
 	r.d.mu.Lock()
 	defer r.d.mu.Unlock()
-	if p, ok := r.d.photos[photo]; !ok || p.PortfolioID != pid {
+	if p, ok := r.d.photos[photo]; photo != "" && (!ok || p.PortfolioID != pid) {
 		return app.ErrPhotoNotFound
 	}
 	if p, ok := r.d.products[product]; !ok || p.PortfolioID != pid {

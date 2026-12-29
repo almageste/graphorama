@@ -35,6 +35,11 @@ type BookPicture struct {
 	Height       int    `json:"height"`
 }
 
+// Photo lends the picture to the code that shows the web sizes of a photo.
+func (p BookPicture) Photo() Photo {
+	return Photo{WebKeyPrefix: p.WebKeyPrefix, Width: p.Width, Height: p.Height}
+}
+
 // BookFile is the PDF sent to the lab. It is private, like a print file (S-01).
 type BookFile struct {
 	Key string // empty: no file

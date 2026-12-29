@@ -13,9 +13,18 @@
 </article>
 {{if .Price}}<aside class="purchase rise" aria-labelledby="purchase">
 <h2 id="purchase" class="purchase__title">{{t "Buy the book"}}</h2>
+{{with .PurchaseError}}<p class="purchase__error" role="alert">{{.}}</p>{{end}}
+{{with .CartNotice}}<p class="purchase__added" role="status">{{.}} <a class="link" href="{{base}}/cart">{{t "View the cart"}}</a></p>{{end}}
 <p class="format"><span class="format__name">{{.Format}}</span><span class="format__price">{{.Price}}</span></p>
-<p class="purchase__note">{{t "Online ordering is not open yet."}}{{if $.Portfolio.HasContact}} <a class="link" href="{{base}}/contact">{{t "Write from the Contact page"}}</a>{{end}}</p>
-</aside>{{end}}
+{{with .Purchase}}<form class="purchase__form" method="post" action="{{base}}/checkout" data-checkout>
+<input type="hidden" name="book" value="{{.Slug}}"><input type="hidden" name="product" value="{{.Product}}" data-price="{{.PriceCents}}">
+<label class="quantity"><span class="quantity__label">{{t "Quantity"}}</span><input class="quantity__input" type="number" name="quantity" value="1" min="1" max="{{.MaxQuantity}}" inputmode="numeric" required></label>
+<button type="submit" class="button button--wide">{{t "Order"}}<span data-checkout-total></span></button>
+{{if $.Portfolio.HasCart}}<button type="submit" class="button button--ghost button--wide purchase__add" formaction="{{base}}/cart/add">{{t "Add to cart"}}</button>{{end}}
+<p class="purchase__note purchase__secure">{{with .PaymentBy}}{{t "Secure payment by %s." .}}{{else}}{{t "Secure payment."}}{{end}} {{t "Delivery address at the next step."}}</p>
+</form>
+{{else}}<p class="purchase__note">{{t "Online ordering is not open yet."}}{{if $.Portfolio.HasContact}} <a class="link" href="{{base}}/contact">{{t "Write from the Contact page"}}</a>{{end}}</p>
+{{end}}</aside>{{end}}
 </section>
 
 {{with .Pictures}}<section class="wrap section">

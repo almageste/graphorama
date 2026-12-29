@@ -81,9 +81,9 @@ func newAdminFixture(t *testing.T, mutate ...func(*Options)) *adminFixture {
 	opts.Admin.Catalog = &app.Catalog{Products: f.gallery.Products, Editions: f.gallery.Editions, Clock: f.clock, IDs: ids}
 	opts.Admin.Editions = &app.Editions{Editions: f.gallery.Editions, Artists: f.gallery.Artists, Orders: f.gallery.Orders, Photos: f.gallery.Photos, IDs: ids, Clock: f.clock}
 	opts.Admin.Artists = &app.Artists{Artists: f.gallery.Artists, IDs: ids}
-	opts.Admin.Books = &app.Books{Books: f.gallery.Books, WebFiles: f.webFiles, PrintFiles: f.printFiles, Inspector: memory.BookInspector{}, IDs: ids, Clock: f.clock}
 	opts.Admin.Shipping = &app.ShippingGroups{Groups: f.gallery.Shipping, IDs: ids}
-	opts.Admin.Orders = &app.ManageOrders{Editions: f.gallery.Editions, Orders: f.gallery.Orders, Photos: f.gallery.Photos, Products: f.gallery.Products, PrintFiles: f.printFiles, Clock: f.clock}
+	opts.Admin.Books = &app.Books{Books: f.gallery.Books, WebFiles: f.webFiles, PrintFiles: f.printFiles, Inspector: memory.BookInspector{}, IDs: ids, Clock: f.clock}
+	opts.Admin.Orders = &app.ManageOrders{Books: f.gallery.Books, Editions: f.gallery.Editions, Orders: f.gallery.Orders, Photos: f.gallery.Photos, Products: f.gallery.Products, PrintFiles: f.printFiles, Clock: f.clock}
 	opts.Admin.Suggestions = &app.ReviewSuggestions{Gallery: g, Suggestions: f.suggestions, IDs: ids, Clock: f.clock}
 	f.portfolios, f.tokens = repo, memory.NewAPITokenRepository()
 	opts.Admin.Settings = &app.ManageSettings{Portfolios: repo}

@@ -5,7 +5,7 @@ Une commande vient d'être payée sur {{.PortfolioName}}.
 
 Commande  {{.Reference}}, le {{.Date}}
 {{range .Items}}
-Photo     {{.PhotoTitle}}
+{{if .Book}}Livre{{else}}Photo{{end}}     {{.PhotoTitle}}
 Format    {{.Product}}{{with .LabRef}} (référence labo : {{.}}){{end}}{{with .Edition}}
 Édition   {{.}}{{end}}{{if .Refund}}
 Édition   ÉPUISÉE, aucun tirage pour cet acheteur{{end}}

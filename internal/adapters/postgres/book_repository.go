@@ -113,6 +113,9 @@ func (r BookRepository) Delete(ctx context.Context, pid domain.PortfolioID, id d
 	if !isUUID(string(id)) {
 		return app.ErrBookNotFound
 	}
+	if err := purgeExpiredHolds(ctx, r.Pool, pid); err != nil {
+		return err
+	}
 	return pgx.BeginFunc(ctx, r.Pool, func(tx pgx.Tx) error {
 		var product domain.ProductID
 		err := tx.QueryRow(ctx, `DELETE FROM books WHERE portfolio_id = $1 AND id = $2 RETURNING product_id`, pid, id).Scan(&product)
@@ -123,6 +126,9 @@ func (r BookRepository) Delete(ctx context.Context, pid domain.PortfolioID, id d
 			return err
 		}
 		_, err = tx.Exec(ctx, `DELETE FROM products WHERE portfolio_id = $1 AND id = $2`, pid, product)
+		if heldByCheckout(err) {
+			return app.ErrCheckoutOpen
+		}
 		if isForeignKeyViolation(err) {
 			return app.ErrBookHasOrders
 		}

@@ -13,7 +13,7 @@ import (
 )
 
 // Cart (Q-03, F-40): kept in a browser cookie, without an account or storage on the server. The
-// cookie only contains the visitor's choices (photo, format, quantity): prices are always read
+// cookie only contains the visitor's choices (photo or book, format, quantity): prices are always read
 // again from the catalog. It is a cookie needed for the requested service, not a tracker.
 
 const (
@@ -24,8 +24,8 @@ const (
 	maxCartEntries = 2 * domain.MaxCartLines
 )
 
-// readCart reads the visitor's cart: “photo:product:quantity” separated by “|”. An unreadable entry
-// is ignored: the cookie may have been edited by hand.
+// readCart reads the visitor's cart: “photo:product:quantity” separated by “|”, “:product:quantity” for a
+// book. An unreadable entry is ignored: the cookie may have been edited by hand.
 func readCart(r *http.Request) []app.CartLine {
 	c, err := r.Cookie(cartCookie)
 	if err != nil {
@@ -37,7 +37,7 @@ func readCart(r *http.Request) []app.CartLine {
 			break
 		}
 		parts := strings.Split(entry, ":")
-		if len(parts) != 3 || !domain.IsValidSlug(parts[0]) || !validProductID(parts[1]) {
+		if len(parts) != 3 || (parts[0] != "" && !domain.IsValidSlug(parts[0])) || !validProductID(parts[1]) {
 			continue
 		}
 		qty, err := strconv.Atoi(parts[2])
@@ -96,7 +96,7 @@ type CartView struct {
 	Total string
 	// Shipping is included in Total; empty: the site charges none (F-80).
 	Shipping string
-	// Count is the number of prints (sum of the quantities).
+	// Count is the number of prints, or of items if there is a book (sum of the quantities).
 	Count string
 	// Notice reports an addition or removed items; Error a payment that could not be opened.
 	Notice, Error string
@@ -110,12 +110,12 @@ type CartItemView struct {
 	Title    string
 	PhotoURL string
 	Image    *ImageView
-	// Photo and Product identify the item in the edit forms.
-	Photo, Product string
-	Format         string
-	Unit           string
-	Quantity       int
-	Amount         string
+	// Photo or Book, and Product, identify the item in the edit forms.
+	Photo, Book, Product string
+	Format               string
+	Unit                 string
+	Quantity             int
+	Amount               string
 	// Edition describes a limited print, whose quantity stays at one.
 	Edition string
 }
@@ -127,6 +127,10 @@ func cartNotice(tr *translator, key string) string {
 		return tr.T("The print is in your cart.")
 	case "limited":
 		return tr.T("The print is in your cart: an order holds one print of a limited edition at most.")
+	case "book":
+		return tr.T("The book is in your cart.")
+	case "book-capped":
+		return tr.T("The book is in your cart, with %d copies: this is the maximum.", domain.MaxOrderQuantity)
 	case "removed":
 		return tr.T("The item has been removed from your cart.")
 	case "capped":
@@ -149,18 +153,23 @@ func (s *server) cart(w http.ResponseWriter, r *http.Request, p domain.Portfolio
 	q, tr := r.URL.Query(), s.tr(p)
 	view := CartView{Notice: cartNotice(tr, q.Get("cart")), Error: purchaseError(tr, q.Get("purchase")), PaymentBy: s.opts.PaymentBy}
 	if v.Dropped > 0 {
-		view.Notice = tr.T("Some prints are no longer on offer: they have been removed from your cart.")
+		view.Notice = tr.T("Some items are no longer on offer: they have been removed from your cart.")
 	}
 	for n := 1; n <= domain.MaxOrderQuantity; n++ {
 		view.Quantities = append(view.Quantities, n)
 	}
 	var stock func(domain.EditionRegister) app.Stock
-	count := 0
+	count, books := 0, false
 	for _, it := range v.Items {
-		item := CartItemView{Title: it.Photo.Title, PhotoURL: s.path(photoURL(it.Photo.Slug)), Photo: it.Photo.Slug, Product: string(it.Product.ID),
+		item := CartItemView{Title: it.Title(), PhotoURL: s.path(photoURL(it.Photo.Slug)), Photo: it.Photo.Slug, Product: string(it.Product.ID),
 			Format: it.Product.Label, Unit: tr.Price(it.Product.PriceCents, it.Product.Currency), Quantity: it.Quantity,
 			Amount: tr.Price(it.AmountCents(), it.Product.Currency)}
-		if img, err := s.image(it.Photo, "8rem", 480, false); err == nil {
+		picture := it.Photo
+		if b := it.Book; b != nil {
+			cover, _ := b.Cover()
+			books, item.Book, item.PhotoURL, picture = true, b.Slug, s.path(bookURL(b.Slug)), asPhoto(cover, b.Title)
+		}
+		if img, err := s.image(picture, "8rem", 480, false); err == nil {
 			item.Image = &img
 		}
 		if it.Edition != nil {
@@ -174,6 +183,9 @@ func (s *server) cart(w http.ResponseWriter, r *http.Request, p domain.Portfolio
 	}
 	if len(v.Items) > 0 {
 		view.Total, view.Count = tr.Price(v.TotalCents+v.Shipping.Cents, v.Currency), tr.N("%d print|%d prints", count)
+		if books {
+			view.Count = tr.N("%d item|%d items", count)
+		}
 	}
 	if v.Shipping.Charged {
 		view.Shipping = shippingPrice(tr, v.Shipping.Cents)
@@ -184,7 +196,23 @@ func (s *server) cart(w http.ResponseWriter, r *http.Request, p domain.Portfolio
 	s.render(w, r, http.StatusOK, "cart", data)
 }
 
-// cartForm reads the item of a cart form: photo, product and quantity.
+// itemPage is the page an order form was sent from: the one of a photo, or of a book.
+func itemPage(form url.Values) string {
+	if book := form.Get("book"); book != "" && form.Get("photo") == "" {
+		return "/books/" + url.PathEscape(book)
+	}
+	return "/photos/" + url.PathEscape(form.Get("photo"))
+}
+
+// badChoice is the reason of a refused purchase: a book has a single format.
+func badChoice(photo string) string {
+	if photo == "" {
+		return "quantity"
+	}
+	return "format"
+}
+
+// cartForm reads the item of a cart form: photo or book, product and quantity.
 func cartForm(w http.ResponseWriter, r *http.Request) (app.CartLine, bool) {
 	r.Body = http.MaxBytesReader(w, r.Body, 4<<10)
 	if err := r.ParseForm(); err != nil {
@@ -198,10 +226,14 @@ func cartForm(w http.ResponseWriter, r *http.Request) (app.CartLine, bool) {
 		}
 		l.Quantity = n
 	}
-	return l, domain.IsValidSlug(l.PhotoSlug) && validProductID(string(l.Product))
+	slug := l.PhotoSlug
+	if slug == "" {
+		slug = r.PostForm.Get("book")
+	}
+	return l, domain.IsValidSlug(slug) && validProductID(string(l.Product))
 }
 
-// cartAdd adds a print from the photo page, then goes back to it: the visitor carries on browsing.
+// cartAdd adds a print from the photo page, or a book from its page, then goes back to it: the visitor carries on browsing.
 func (s *server) cartAdd(w http.ResponseWriter, r *http.Request, p domain.Portfolio) {
 	w.Header().Set("Cache-Control", "no-store")
 	l, ok := cartForm(w, r)
@@ -210,10 +242,10 @@ func (s *server) cartAdd(w http.ResponseWriter, r *http.Request, p domain.Portfo
 		return
 	}
 	back := func(param string) {
-		s.redirect(w, r, "/photos/"+url.PathEscape(l.PhotoSlug)+"?"+param+"#purchase", http.StatusSeeOther)
+		s.redirect(w, r, itemPage(r.PostForm)+"?"+param+"#purchase", http.StatusSeeOther)
 	}
 	if l.Quantity < 1 || l.Quantity > domain.MaxOrderQuantity {
-		back("purchase=format")
+		back("purchase=" + badChoice(l.PhotoSlug))
 		return
 	}
 	// The print must be orderable: published photo, format sold online for it.
@@ -224,7 +256,7 @@ func (s *server) cartAdd(w http.ResponseWriter, r *http.Request, p domain.Portfo
 	}
 	if len(v.Items) == 0 {
 		// Photo hidden in the meantime: the page will answer “not found”.
-		back("purchase=format")
+		back("purchase=" + badChoice(l.PhotoSlug))
 		return
 	}
 	lines := app.MergeCartLines(append(readCart(r), l))
@@ -242,6 +274,14 @@ func (s *server) cartAdd(w http.ResponseWriter, r *http.Request, p domain.Portfo
 		return
 	}
 	s.writeCart(w, lines)
+	switch book := v.Items[0].Book != nil; {
+	case book && capped:
+		back("cart=book-capped")
+		return
+	case book:
+		back("cart=book")
+		return
+	}
 	if capped {
 		back("cart=capped")
 		return
@@ -279,7 +319,7 @@ func (s *server) cartUpdate(w http.ResponseWriter, r *http.Request, p domain.Por
 	s.redirect(w, r, next, http.StatusSeeOther)
 }
 
-// cartCount returns the number of orderable prints in the cart, for the menu link: public pages are
+// cartCount returns the number of orderable prints and books in the cart, for the menu link: public pages are
 // the same for everyone (cacheable), so the counter is filled by JavaScript. The cart read again
 // replaces the cookie, as on the “Cart” page.
 func (s *server) cartCount(w http.ResponseWriter, r *http.Request, p domain.Portfolio) {

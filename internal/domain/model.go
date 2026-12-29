@@ -152,7 +152,8 @@ type Order struct {
 	AdminNotifiedAt, CustomerNotifiedAt *time.Time
 }
 
-// OrderItem is an item of an order: a photo in one size, in one or more copies. The title and the
+// OrderItem is an item of an order: a photo in one size, in one or more copies, or a book, which has no
+// PhotoID: its product identifies it, and PhotoTitle is its title. The title and the
 // label are those at the time of purchase (history).
 type OrderItem struct {
 	PhotoID         PhotoID

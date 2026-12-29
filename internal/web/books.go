@@ -25,13 +25,26 @@ type BookView struct {
 	Pictures []ImageView
 	// Price is empty for a book that is only shown.
 	Price string
+	// Purchase is nil if the site does not sell online.
+	Purchase *BookPurchase
+	// PurchaseError and CartNotice answer the last try.
+	PurchaseError, CartNotice string
+}
+
+// BookPurchase is the order form of a book.
+type BookPurchase struct {
+	Slug, Product           string
+	PriceCents, MaxQuantity int
+	PaymentBy               string
 }
 
 func bookURL(slug string) string { return "/books/" + slug }
 
-// asPhoto lends a picture of a book to the code that shows the web sizes of a photo.
+// asPhoto names a picture of a book.
 func asPhoto(p domain.BookPicture, title string) domain.Photo {
-	return domain.Photo{WebKeyPrefix: p.WebKeyPrefix, Width: p.Width, Height: p.Height, Title: title}
+	ph := p.Photo()
+	ph.Title = title
+	return ph
 }
 
 func (s *server) books(w http.ResponseWriter, r *http.Request, p domain.Portfolio) {
@@ -81,6 +94,11 @@ func (s *server) book(w http.ResponseWriter, r *http.Request, p domain.Portfolio
 	view := BookView{Title: b.Title, Format: b.Product.Label}
 	if b.Product.Active {
 		view.Price = tr.Price(b.Product.PriceCents, b.Product.Currency)
+		view.PurchaseError, view.CartNotice = purchaseError(tr, r.URL.Query().Get("purchase")), cartNotice(tr, r.URL.Query().Get("cart"))
+	}
+	if b.SoldOnline() && s.canSell(r.Context(), p.ID) {
+		view.Purchase = &BookPurchase{Slug: b.Slug, Product: string(b.Product.ID), PriceCents: b.Product.PriceCents,
+			MaxQuantity: domain.MaxOrderQuantity, PaymentBy: s.opts.PaymentBy}
 	}
 	if view.Description, err = s.markdown(b.DescriptionMD); err != nil {
 		s.serverError(w, r, err)

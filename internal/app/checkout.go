@@ -31,21 +31,31 @@ var (
 // payment reference (Stripe's convention, followed by the others).
 const CheckoutSuccessPath = "/thanks?order={CHECKOUT_SESSION_ID}"
 
-// CartLine is an item requested by the visitor: a photo, a size, a quantity. The price is not part
-// of it: it always comes from the catalog.
+// CartLine is an item requested by the visitor: a photo, a size, a quantity. Without a photo, the
+// product is the one of a book. The price is not part of it: it always comes from the catalog.
 type CartLine struct {
 	PhotoSlug string
 	Product   domain.ProductID
 	Quantity  int
 }
 
-// CartItem is a checked item: published photo, size sold online for it.
+// CartItem is a checked item: published photo, size sold online for it; or published book.
 type CartItem struct {
-	Photo    domain.Photo
+	Photo domain.Photo
+	// Book is nil for a photo.
+	Book     *domain.Book
 	Product  domain.Product
 	Quantity int
 	// Edition is nil for a free size (F-70).
 	Edition *domain.EditionRegister
+}
+
+// Title is the title of the photo or of the book.
+func (i CartItem) Title() string {
+	if i.Book != nil {
+		return i.Book.Title
+	}
+	return i.Photo.Title
 }
 
 // AmountCents is the price of the item (unit price × quantity).
@@ -68,11 +78,26 @@ func MergeCartLines(lines []CartLine) []CartLine {
 	return out
 }
 
-// resolveCartLine checks an item: ErrPhotoNotFound (photo missing or not published),
+// resolveCartLine checks an item: ErrPhotoNotFound or ErrBookNotFound (missing or not published),
 // ErrProductNotOffered or domain.ErrInvalidQuantity.
-func resolveCartLine(ctx context.Context, photos PhotoRepository, editions EditionRepository, pid domain.PortfolioID, l CartLine) (CartItem, error) {
+func resolveCartLine(ctx context.Context, photos PhotoRepository, editions EditionRepository, books BookRepository, pid domain.PortfolioID, l CartLine) (CartItem, error) {
 	if l.Quantity < 1 || l.Quantity > domain.MaxOrderQuantity {
 		return CartItem{}, fmt.Errorf("%d: %w", l.Quantity, domain.ErrInvalidQuantity)
+	}
+	if l.PhotoSlug == "" {
+		if books == nil {
+			return CartItem{}, ErrBookNotFound
+		}
+		b, err := books.FindByProduct(ctx, pid, l.Product)
+		switch {
+		case err != nil:
+			return CartItem{}, err
+		case !b.Published:
+			return CartItem{}, ErrBookNotFound
+		case !b.SoldOnline():
+			return CartItem{}, ErrProductNotOffered
+		}
+		return CartItem{Book: &b, Product: b.Product, Quantity: l.Quantity}, nil
 	}
 	photo, err := photos.FindPublishedBySlug(ctx, pid, l.PhotoSlug)
 	if err != nil {
@@ -96,7 +121,7 @@ func resolveCartLine(ctx context.Context, photos PhotoRepository, editions Editi
 
 // unavailable reports an item that can no longer (or never could) be ordered, without a failure.
 func unavailable(err error) bool {
-	return errors.Is(err, ErrPhotoNotFound) || errors.Is(err, ErrProductNotOffered) || errors.Is(err, domain.ErrInvalidQuantity)
+	return errors.Is(err, ErrPhotoNotFound) || errors.Is(err, ErrBookNotFound) || errors.Is(err, ErrProductNotOffered) || errors.Is(err, domain.ErrInvalidQuantity)
 }
 
 // CartView is the checked content of a cart.
@@ -118,6 +143,8 @@ type ShowCart struct {
 	Photos PhotoRepository
 	// Editions gives the limited sizes; nil: every size is free.
 	Editions EditionRepository
+	// Books are the photo books; nil: none is sold.
+	Books BookRepository
 	// Payments tells whether the sales are in test mode; nil: real sales.
 	Payments Payments
 	// Shipping gives the shipping costs (F-80); nil: none.
@@ -142,7 +169,7 @@ func (uc ShowCart) Execute(ctx context.Context, pid domain.PortfolioID, lines []
 			v.Dropped++
 			continue
 		}
-		item, err := resolveCartLine(ctx, uc.Photos, uc.Editions, pid, l)
+		item, err := resolveCartLine(ctx, uc.Photos, uc.Editions, uc.Books, pid, l)
 		if unavailable(err) || (err == nil && v.Currency != "" && item.Product.Currency != v.Currency) {
 			v.Dropped++
 			continue
@@ -192,11 +219,13 @@ type CheckoutInput struct {
 	MayReserve func(domain.EditionID) bool
 }
 
-// StartCheckout opens the payment page for items offered for published photos.
+// StartCheckout opens the payment page for items offered for published photos, and for books.
 type StartCheckout struct {
 	Photos PhotoRepository
 	// Editions gives the limited sizes; nil: every size is free.
 	Editions EditionRepository
+	// Books are the photo books; nil: none is sold.
+	Books    BookRepository
 	Images   PublicFileStore
 	Payments Payments
 	// Holds prevents photos and products from being deleted while the payment is open.
@@ -243,7 +272,7 @@ const checkoutHoldMargin = 10 * time.Minute
 const ReservationTime = CheckoutLifetime + checkoutHoldMargin
 
 // Execute returns ErrEmptyCart, ErrCartTooLarge, or the error of the first refused item
-// (ErrPhotoNotFound, ErrProductNotOffered, domain.ErrInvalidQuantity, ErrOneCopy, and for a limited
+// (ErrPhotoNotFound, ErrBookNotFound, ErrProductNotOffered, domain.ErrInvalidQuantity, ErrOneCopy, and for a limited
 // edition domain.ErrEditionSoldOut, ErrEditionReserved, ErrEditionClosed or
 // ErrTooManyReservations).
 func (uc StartCheckout) Execute(ctx context.Context, pid domain.PortfolioID, in CheckoutInput) (CheckoutSession, error) {
@@ -269,7 +298,7 @@ func (uc StartCheckout) Execute(ctx context.Context, pid domain.PortfolioID, in 
 	var editions []domain.EditionID
 	var shipped []domain.ShippedItem
 	for _, l := range lines {
-		item, err := resolveCartLine(ctx, uc.Photos, uc.Editions, pid, l)
+		item, err := resolveCartLine(ctx, uc.Photos, uc.Editions, uc.Books, pid, l)
 		if err != nil {
 			return CheckoutSession{}, err
 		}
@@ -287,10 +316,15 @@ func (uc StartCheckout) Execute(ctx context.Context, pid domain.PortfolioID, in 
 			return CheckoutSession{}, fmt.Errorf("%s: currency %s: %w", item.Product.Label, item.Product.Currency, ErrProductNotOffered)
 		}
 		req.Currency = item.Product.Currency
-		ci := CheckoutItem{Photo: item.Photo.ID, Product: item.Product.ID, Label: item.Photo.Title + " · " + item.Product.Label,
+		ci := CheckoutItem{Photo: item.Photo.ID, Product: item.Product.ID, Label: item.Title() + " · " + item.Product.Label,
 			Quantity: item.Quantity, UnitAmountCents: item.Product.PriceCents, Limited: item.Edition != nil}
-		if sizes := item.Photo.WebSizes(); uc.Images != nil && len(sizes) > 0 {
-			if u, err := uc.Images.PublicURL(domain.WebKey(item.Photo.WebKeyPrefix, sizes[0])); err == nil {
+		picture := item.Photo
+		if item.Book != nil {
+			cover, _ := item.Book.Cover()
+			picture = cover.Photo()
+		}
+		if sizes := picture.WebSizes(); uc.Images != nil && len(sizes) > 0 {
+			if u, err := uc.Images.PublicURL(domain.WebKey(picture.WebKeyPrefix, sizes[0])); err == nil {
 				ci.ImageURL = AbsoluteURL(in.BaseURL, u)
 			}
 		}

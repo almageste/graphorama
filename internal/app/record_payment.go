@@ -21,6 +21,7 @@ type RecordPayment struct {
 	Orders   OrderRepository
 	Photos   PhotoRepository
 	Products ProductRepository
+	Books    BookRepository // nil: no book
 	IDs      IDGenerator
 	Clock    Clock
 	// Artists gives the author of a limited print (F-74); nil: no artist.
@@ -64,6 +65,14 @@ func (uc RecordPayment) Execute(ctx context.Context, e PaymentEndpoint, payload 
 	}
 	items := make([]domain.OrderItem, 0, len(p.Items))
 	for _, it := range p.Items {
+		if it.Photo == "" {
+			item, err := uc.book(ctx, p.Portfolio, it)
+			if err != nil {
+				return PaymentResult{}, fmt.Errorf("%s %s, book %s: %w (%v)", p.Provider, p.Ref, it.Product, ErrPaymentTarget, err)
+			}
+			items = append(items, item)
+			continue
+		}
 		// The photo may have been hidden since the purchase: the order is honored anyway.
 		photo, err := uc.Photos.FindByID(ctx, p.Portfolio, it.Photo)
 		if err != nil {
@@ -124,12 +133,23 @@ func (uc RecordPayment) Execute(ctx context.Context, e PaymentEndpoint, payload 
 	return PaymentResult{Order: created, Created: true}, nil
 }
 
+// book reads the item of a book. It may have been hidden since the purchase, like a photo.
+func (uc RecordPayment) book(ctx context.Context, pid domain.PortfolioID, it PaymentItem) (domain.OrderItem, error) {
+	if uc.Books == nil {
+		return domain.OrderItem{}, ErrBookNotFound
+	}
+	b, err := uc.Books.FindByProduct(ctx, pid, it.Product)
+	return domain.OrderItem{ProductID: it.Product, Quantity: it.Quantity, UnitAmountCents: it.UnitAmountCents,
+		PhotoTitle: b.Title, ProductLabel: b.Product.Label}, err
+}
+
 // ShowThanks prepares the summary of the “Thanks” page from the payment reference. ErrOrderNotFound
 // until the webhook has arrived.
 type ShowThanks struct {
 	Orders   OrderRepository
 	Photos   PhotoRepository
 	Products ProductRepository
+	Books    BookRepository // nil: no book
 	// Provider is the name of the provider that gives the references (“stripe”).
 	Provider string
 }
@@ -142,7 +162,7 @@ func (uc ShowThanks) Execute(ctx context.Context, pid domain.PortfolioID, ref st
 	if err != nil {
 		return OrderView{}, err
 	}
-	return orderView(ctx, uc.Photos, uc.Products, pid, o, map[domain.PhotoID]domain.Photo{}, map[domain.ProductID]domain.Product{}), nil
+	return newOrderReader(uc.Photos, uc.Products, uc.Books).view(ctx, o), nil
 }
 
 // MaxCustomerField bounds each text entered by the buyer (name, address line, email).

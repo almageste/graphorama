@@ -77,6 +77,13 @@ func (s *server) tracking(w http.ResponseWriter, r *http.Request, p domain.Portf
 				item.Image = &img
 			}
 		}
+		if it.Book != nil {
+			cover, _ := it.Book.Cover()
+			item.PhotoURL = s.path(bookURL(it.Book.Slug))
+			if img, err := s.image(asPhoto(cover, it.Title), "10rem", 480, true); err == nil {
+				item.Image = &img
+			}
+		}
 		view.Items = append(view.Items, item)
 	}
 	for _, x := range v.Shipments {

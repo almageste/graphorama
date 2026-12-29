@@ -5,9 +5,9 @@ Thank you for your order on {{.PortfolioName}}. The payment is confirmed.
 
 Order     {{.Reference}}, {{.Date}}
 {{range .Items}}
-Photo     {{.PhotoTitle}}{{with .PhotoURL}}
+{{if .Book}}Book {{else}}Photo{{end}}     {{.PhotoTitle}}{{with .PhotoURL}}
           {{.}}{{end}}
-Size      {{.Product}}{{with .Edition}}
+{{if .Book}}Format{{else}}Size  {{end}}    {{.Product}}{{with .Edition}}
 Edition   {{.}}{{end}}{{if .Refund}}
 Edition   sold out, to be refunded{{end}}
 Quantity  {{.Quantity}} at {{.Unit}}
@@ -21,9 +21,10 @@ contact you to refund the print marked above. We are sorry.
 {{end}}Delivery to
 {{range .Address}}  {{.}}
 {{end}}
-{{if gt (len .Items) 1}}The prints are made{{else}}The print is made{{end}} from the original file and ordered from the lab within a few
+{{if .HasBook}}Your order is prepared within a few days.
+{{else}}{{if gt (len .Items) 1}}The prints are made{{else}}The print is made{{end}} from the original file and ordered from the lab within a few
 days.
-
+{{end}}
 Follow your order (printing, shipping, tracking number):
 {{.TrackingURL}}
 {{if .CanReply}}

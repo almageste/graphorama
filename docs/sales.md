@@ -2,7 +2,7 @@
 
 [Français](fr/sales.md)
 
-Graphorama sells prints (or objects), paid by card with **Stripe Checkout**. The visitor chooses a
+Graphorama sells prints, objects and photo books, paid by card with **Stripe Checkout**. The visitor chooses a
 format and a quantity on the photo page, orders right away or fills a cart, pays on the Stripe
 page, and the order appears in the administration. You then pass it on to the lab.
 
@@ -29,19 +29,28 @@ your own research, or ask an expert in the field.
 2. "Order" opens the Stripe payment page, with the watermarked web thumbnail, the format, the
    quantity and the price. Stripe asks for the delivery address.
 3. Or "Add to cart": they stay on the page and carry on with their visit. The "Cart" link of the
-   menu (with the number of prints) leads to the cart page: quantities, removal of an item,
-   total, then "Order" opens a single payment page with one line per print.
+   menu (with the number of items) leads to the cart page: quantities, removal of an item,
+   total, then "Order" opens a single payment page with one line per item.
 4. After the payment, they come back to the "Thank you" page of the gallery, and the cart is
    emptied.
 
 The cart is kept in a browser cookie for 30 days, without an account: it only contains the choices
-of the visitor (photo, format, quantity), never a price. This cookie is necessary for the service
+of the visitor (photo or book, format, quantity), never a price. This cookie is necessary for the service
 requested, it is not a tracker. It holds 20 items at most, and 10 copies per item. An item that is
-no longer offered (hidden photo, withdrawn format) is removed from the cart, with a message.
+no longer offered (hidden photo or book, withdrawn format) is removed from the cart, with a message.
 
 The price always comes from the catalog, never from the form: changing the page in the browser
 does not change the amount. A format below €0.50 (minimum of a card payment) stays displayed,
 without online purchase.
+
+## Photo books
+
+A [photo book](admin.md#photo-books) is bought from its page, in the same cart as the prints: one payment
+page, one order. The page of the order leads to the book and downloads its PDF, through a private link
+valid for 15 minutes. You print the book or take it from your stock, then mark the order as shipped.
+Automatic printing leaves the books to you: the order stays *Paid* until you mark it.
+
+An ordered book cannot be deleted: hide it, or withdraw it from sale.
 
 ## Shipping costs
 

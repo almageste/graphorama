@@ -90,12 +90,16 @@ type OrderMailView struct {
 	CanReply bool
 	// Refund: at least one limited print has no number.
 	Refund bool
+	// HasBook: at least one item is a book.
+	HasBook bool
 }
 
 // OrderMailItemView is an item of the email.
 type OrderMailItemView struct {
 	PhotoTitle, PhotoURL, Product, LabRef string
 	Quantity, Unit                        string
+	// Book: the item is a book, not a print.
+	Book bool
 	// Edition is the number of a limited print; Refund: sold out in the meantime, no print left.
 	Edition string
 	Refund  bool
@@ -125,6 +129,8 @@ func (m *MailTemplates) OrderMail(to domain.OrderRecipient, d app.OrderMail) (st
 	for _, it := range d.Items {
 		item := OrderMailItemView{PhotoTitle: oneLine(it.PhotoTitle), PhotoURL: it.PhotoURL, Product: oneLine(it.ProductLabel),
 			LabRef: oneLine(it.Product.ProviderRef), Quantity: copies(tr, it.Quantity), Unit: mailPrice(tr, it.UnitAmountCents, o.Currency)}
+		item.Book = it.PhotoID == ""
+		v.HasBook = v.HasBook || item.Book
 		if e := it.Edition; e != nil {
 			if item.Refund = e.Number == 0; !item.Refund {
 				item.Edition = tr.T("no. %d of %d", e.Number, e.Size)

@@ -96,6 +96,8 @@ func bookError(tr *translator, err error) string {
 		return tr.T("A book has %d pictures at most.", domain.MaxBookPictures)
 	case errors.Is(err, app.ErrBookHasOrders):
 		return tr.T("This book has been ordered: it cannot be deleted. Hide it or withdraw it from sale.")
+	case errors.Is(err, app.ErrCheckoutOpen):
+		return tr.T("A visitor opened the payment of this book less than 40 minutes ago: if they pay, the order must be recorded. Hide it now and delete it later.")
 	case errors.Is(err, app.ErrUnknownPicture):
 		return tr.T("This picture is no longer in the book.")
 	case errors.Is(err, app.ErrProtectedBookFile):

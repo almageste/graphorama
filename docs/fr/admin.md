@@ -93,7 +93,8 @@ page, ici, réunit ce que voient les visiteurs et ce qu'il faut à l'imprimeur.
    mot de passe. Il va dans le stockage privé : les visiteurs ne le voient jamais, et vous pouvez le
    télécharger à nouveau depuis cette page.
 4. Cochez *Afficher le livre sur le site*, puis *En vente*, et enregistrez. *Livres* apparaît dans le menu du
-   site dès qu'un livre est affiché. Un livre qui n'est pas en vente n'affiche pas de prix.
+   site dès qu'un livre est affiché. Un livre qui n'est pas en vente n'affiche pas de prix. Voir
+   [comment un livre se vend](sales.md#livres-photo).
 
 Avec des buckets S3, le PDF demande la même règle CORS que les fichiers d'impression, sur le bucket privé.
 

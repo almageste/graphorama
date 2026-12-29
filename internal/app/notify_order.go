@@ -94,6 +94,7 @@ type NotifyOrder struct {
 	Orders     OrderRepository
 	Photos     PhotoRepository
 	Products   ProductRepository
+	Books      BookRepository // nil: no book
 	Clock      Clock
 }
 
@@ -123,10 +124,10 @@ func (uc NotifyOrder) Execute(ctx context.Context, pid domain.PortfolioID, id do
 	}
 	base := baseURL(p)
 	m := OrderMail{Portfolio: p, Order: o, OrderURL: base + "/admin/orders/" + string(o.ID), TrackingURL: base + TrackingPath(o)}
-	for _, it := range orderView(ctx, uc.Photos, uc.Products, pid, o, map[domain.PhotoID]domain.Photo{}, map[domain.ProductID]domain.Product{}).Items {
+	for _, it := range newOrderReader(uc.Photos, uc.Products, uc.Books).view(ctx, o).Items {
 		mi := OrderMailItem{OrderItemView: it}
-		if it.Photo.Status == domain.PhotoPublished {
-			mi.PhotoURL = base + "/photos/" + it.Photo.Slug
+		if path := it.PublicPath(); path != "" {
+			mi.PhotoURL = base + path
 		}
 		m.Items = append(m.Items, mi)
 	}

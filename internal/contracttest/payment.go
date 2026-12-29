@@ -34,7 +34,7 @@ type PaymentSimulator interface {
 // PaymentProvider checks the contract of app.PaymentProvider (F-40, F-41, S-06).
 func PaymentProvider(t *testing.T, newProvider func(t *testing.T) (app.PaymentProvider, PaymentSimulator)) {
 	ctx := context.Background()
-	// Two items (cart, Q-03): the provider returns them in order, with their price.
+	// Three items (cart, Q-03), the last one a book, without a photo (F-44): the provider returns them in order, with their price.
 	req := app.CheckoutRequest{
 		Portfolio: "10000000-0000-4000-8000-0000000000f1",
 		Items: []app.CheckoutItem{
@@ -42,6 +42,7 @@ func PaymentProvider(t *testing.T, newProvider func(t *testing.T) (app.PaymentPr
 				Label: "Lac d'hiver · Tirage 30 × 40 cm", ImageURL: "https://images.example.com/lac/1200.jpg", Quantity: 2, UnitAmountCents: 6500},
 			{Photo: "20000000-0000-4000-8000-0000000000f2", Product: "50000000-0000-4000-8000-0000000000f2",
 				Label: "Dune · Tirage 20 × 30 cm", Quantity: 1, UnitAmountCents: 4500, Limited: true},
+			{Product: "50000000-0000-4000-8000-0000000000f3", Label: "North Coast · Hardcover", Quantity: 1, UnitAmountCents: 4900},
 		},
 		Currency:      "EUR",
 		ShippingCents: 590, ShippingLabel: "Frais de port",
@@ -81,8 +82,9 @@ func PaymentProvider(t *testing.T, newProvider func(t *testing.T) (app.PaymentPr
 			Items: []app.PaymentItem{
 				{Photo: req.Items[0].Photo, Product: req.Items[0].Product, Quantity: 2, UnitAmountCents: 6500},
 				{Photo: req.Items[1].Photo, Product: req.Items[1].Product, Quantity: 1, UnitAmountCents: 4500, Limited: true},
+				{Product: req.Items[2].Product, Quantity: 1, UnitAmountCents: 4900},
 			},
-			AmountCents: 18090, ShippingCents: 590, Currency: "EUR", CustomerName: buyer.Name, CustomerEmail: buyer.Email, Shipping: buyer.Shipping}
+			AmountCents: 22990, ShippingCents: 590, Currency: "EUR", CustomerName: buyer.Name, CustomerEmail: buyer.Email, Shipping: buyer.Shipping}
 		if !reflect.DeepEqual(got, want) {
 			t.Errorf("payment read:\n%+v\nwant:\n%+v", got, want)
 		}

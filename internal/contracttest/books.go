@@ -13,14 +13,14 @@ import (
 
 // Books checks the contract of app.BookRepository (F-44). newRepos returns empty repositories that
 // share their data.
-func Books(t *testing.T, newRepos func(t *testing.T) (GalleryRepos, app.BookRepository)) {
+func Books(t *testing.T, newRepos func(t *testing.T) (GalleryRepos, app.BookRepository, app.OrderRepository)) {
 	ctx := context.Background()
 	at := time.Date(2026, 12, 28, 9, 0, 0, 0, time.UTC)
 	const (
 		a = domain.PortfolioID("10000000-0000-4000-8000-0000000000b1")
 		b = domain.PortfolioID("10000000-0000-4000-8000-0000000000b2")
 	)
-	g, repo := newRepos(t)
+	g, repo, orders := newRepos(t)
 	for i, pid := range []domain.PortfolioID{a, b} {
 		p, _ := domain.NewPortfolio(pid, []string{"book-a", "book-b"}[i], "P", nil, at)
 		if err := g.Portfolios.Create(ctx, p); err != nil {
@@ -110,6 +110,38 @@ func Books(t *testing.T, newRepos func(t *testing.T) (GalleryRepos, app.BookRepo
 	thief.Product.ID = "50000000-0000-4000-8000-000000000008"
 	if err := repo.Save(ctx, thief); !errors.Is(err, app.ErrBookNotFound) {
 		t.Errorf("book changed from another portfolio (F-51): %v", err)
+	}
+
+	// A book is ordered without a photo. An open payment, then an order, keep it.
+	now := time.Now()
+	if err := orders.HoldForCheckout(ctx, b, "", second.Product.ID, now.Add(time.Hour)); !errors.Is(err, app.ErrProductNotFound) {
+		t.Errorf("payment of a book of another portfolio (F-51): %v", err)
+	}
+	for _, until := range []time.Duration{time.Hour, time.Minute} { // the longest wins
+		if err := orders.HoldForCheckout(ctx, a, "", second.Product.ID, now.Add(until)); err != nil {
+			t.Fatal(err)
+		}
+	}
+	if err := orders.HoldForCheckout(ctx, a, "", first.Product.ID, now.Add(-time.Minute)); err != nil {
+		t.Fatal(err)
+	}
+	if err := repo.Delete(ctx, a, second.ID); !errors.Is(err, app.ErrCheckoutOpen) {
+		t.Errorf("deletion of a book being paid for: %v", err)
+	}
+	item := domain.OrderItem{ProductID: other.Product.ID, Quantity: 2, UnitAmountCents: 4900, PhotoTitle: "Shores", ProductLabel: "Hardcover"}
+	o, err := orders.Create(ctx, domain.Order{ID: "60000000-0000-4000-8000-0000000000b1", PortfolioID: b, Items: []domain.OrderItem{item}, AmountCents: 9800,
+		Currency: "EUR", Status: domain.OrderPaid, PaymentProvider: "stripe", PaymentRef: "cs_book", CreatedAt: at})
+	if err != nil {
+		t.Fatal(err)
+	}
+	if got, err := orders.FindByID(ctx, b, o.ID); err != nil || len(got.Items) != 1 || got.Items[0] != item {
+		t.Errorf("order of a book: %+v, %v", got.Items, err)
+	}
+	if err := repo.Delete(ctx, b, other.ID); !errors.Is(err, app.ErrBookHasOrders) {
+		t.Errorf("deletion of an ordered book: %v", err)
+	}
+	if _, err := repo.FindByID(ctx, b, other.ID); err != nil {
+		t.Errorf("ordered book after a refused deletion: %v", err)
 	}
 
 	if err := repo.Delete(ctx, b, first.ID); !errors.Is(err, app.ErrBookNotFound) {

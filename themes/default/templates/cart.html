@@ -12,13 +12,13 @@
 <span class="cart__meta">{{.}}</span>{{end}}
 <div class="cart__actions">
 {{if not .Edition}}<form class="cart__form" method="post" action="{{base}}/cart/update" data-cart-quantity>
-<input type="hidden" name="photo" value="{{.Photo}}"><input type="hidden" name="product" value="{{.Product}}">
+{{if .Book}}<input type="hidden" name="book" value="{{.Book}}">{{else}}<input type="hidden" name="photo" value="{{.Photo}}">{{end}}<input type="hidden" name="product" value="{{.Product}}">
 <label class="cart__quantity"><span class="visually-hidden">{{t "Quantity for %s" .Title}}</span>
 <select name="quantity">{{$q := .Quantity}}{{range $.Body.Quantities}}<option value="{{.}}"{{if eq . $q}} selected{{end}}>{{.}}</option>{{end}}</select></label>
 <button class="link cart__update" type="submit">{{t "Update"}}</button>
 </form>
 {{end}}<form class="cart__form" method="post" action="{{base}}/cart/update">
-<input type="hidden" name="photo" value="{{.Photo}}"><input type="hidden" name="product" value="{{.Product}}"><input type="hidden" name="quantity" value="0">
+{{if .Book}}<input type="hidden" name="book" value="{{.Book}}">{{else}}<input type="hidden" name="photo" value="{{.Photo}}">{{end}}<input type="hidden" name="product" value="{{.Product}}"><input type="hidden" name="quantity" value="0">
 <button class="link cart__remove" type="submit">{{t "Remove"}}<span class="visually-hidden"> {{.Title}}</span></button>
 </form>
 </div>

@@ -15,6 +15,7 @@ import (
 type TrackOrder struct {
 	Orders OrderRepository
 	Photos PhotoRepository
+	Books  BookRepository // nil: no book
 	// Records gives the parcels of the print provider Lab; nil: every order is printed by hand.
 	Records PrintRecordRepository
 	Lab     string
@@ -30,11 +31,12 @@ type TrackedOrder struct {
 	Shipments []domain.Shipment
 }
 
-// TrackedItem is an item; Photo is nil if it is no longer published.
+// TrackedItem is an item; Photo and Book are nil if it is no longer published.
 type TrackedItem struct {
 	Title, Product string
 	Quantity       int
 	Photo          *domain.Photo
+	Book           *domain.Book
 	// Edition is set for a print of a limited edition (F-72).
 	Edition *domain.OrderEdition
 }
@@ -68,6 +70,19 @@ func (uc TrackOrder) Execute(ctx context.Context, pid domain.PortfolioID, token 
 	out.Steps = trackedSteps(o, delivered)
 	for _, it := range o.Items {
 		item := TrackedItem{Title: it.PhotoTitle, Product: it.ProductLabel, Quantity: it.Quantity, Edition: it.Edition}
+		if it.PhotoID == "" {
+			if uc.Books != nil {
+				b, err := uc.Books.FindByProduct(ctx, pid, it.ProductID)
+				if err != nil && !errors.Is(err, ErrBookNotFound) {
+					return TrackedOrder{}, err
+				}
+				if err == nil && b.Published {
+					item.Book = &b
+				}
+			}
+			out.Items = append(out.Items, item)
+			continue
+		}
 		photo, err := uc.Photos.FindByID(ctx, pid, it.PhotoID)
 		if err != nil && !errors.Is(err, ErrPhotoNotFound) {
 			return TrackedOrder{}, err

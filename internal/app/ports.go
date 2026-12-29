@@ -316,7 +316,7 @@ type BookRepository interface {
 	FindByProduct(ctx context.Context, portfolio domain.PortfolioID, product domain.ProductID) (domain.Book, error)
 	// List returns every book, published or not, most recent first.
 	List(ctx context.Context, portfolio domain.PortfolioID) ([]domain.Book, error)
-	// Delete deletes a book and its product. ErrBookHasOrders if it was ordered.
+	// Delete deletes a book and its product. ErrBookHasOrders if it was ordered, ErrCheckoutOpen during a payment.
 	Delete(ctx context.Context, portfolio domain.PortfolioID, id domain.BookID) error
 }
 
@@ -358,7 +358,7 @@ type OrderRepository interface {
 	ClaimNotification(ctx context.Context, portfolio domain.PortfolioID, id domain.OrderID, to domain.OrderRecipient, at, staleBefore time.Time) (bool, error)
 	// HoldForCheckout prevents the photo and the product of an open payment from being deleted
 	// until until (ErrCheckoutOpen on deletion): otherwise a settled payment could no longer have
-	// an order. ErrPhotoNotFound or ErrProductNotFound if they are missing.
+	// an order. ErrPhotoNotFound or ErrProductNotFound if they are missing. A book has no photo.
 	HoldForCheckout(ctx context.Context, portfolio domain.PortfolioID, photo domain.PhotoID, product domain.ProductID, until time.Time) error
 	// ReleaseNotification releases the claim after a failed send, so that it can be retried.
 	ReleaseNotification(ctx context.Context, portfolio domain.PortfolioID, id domain.OrderID, to domain.OrderRecipient) error
@@ -802,6 +802,7 @@ type PasswordHasher interface {
 
 // CheckoutItem is an item of the payment page: a photo in one size.
 type CheckoutItem struct {
+	// Photo is empty for a book, which its product identifies.
 	Photo   domain.PhotoID
 	Product domain.ProductID
 	// Label is the label displayed on the payment page: “Winter Lake · Print 30 × 40”.

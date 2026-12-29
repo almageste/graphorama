@@ -44,8 +44,10 @@ type AdminOrderRow struct {
 type AdminOrderItem struct {
 	Index                                     int
 	PhotoID, PhotoTitle, Thumb, Product, Unit string
-	Quantity                                  int
-	HasPrintFile                              bool
+	// BookID replaces PhotoID for a book.
+	BookID       string
+	Quantity     int
+	HasPrintFile bool
 	// Edition is the number of a limited print; Refund: its edition was sold out, there is no print.
 	Edition string
 	Refund  bool
@@ -138,14 +140,22 @@ func (s *server) orderRow(tr *translator, v app.OrderView) AdminOrderRow {
 // orderItem prepares an item: title and label at the time of purchase, current thumbnail and file.
 func (s *server) orderItem(tr *translator, i int, it app.OrderItemView) AdminOrderItem {
 	out := AdminOrderItem{Index: i, PhotoTitle: it.PhotoTitle, Product: it.ProductLabel, Quantity: it.Quantity,
-		Unit: tr.Price(it.UnitAmountCents, "EUR"), PhotoID: string(it.Photo.ID), HasPrintFile: it.Photo.PrintKey != ""}
+		Unit: tr.Price(it.UnitAmountCents, "EUR"), PhotoID: string(it.Photo.ID), HasPrintFile: it.PrintKey() != ""}
+	if it.Book != nil {
+		if s.canManageBooks() {
+			out.BookID = string(it.Book.ID)
+		}
+		if out.PhotoTitle == "" {
+			out.PhotoTitle = it.Book.Title
+		}
+	}
 	if e := it.Edition; e != nil {
 		if out.Refund = e.Number == 0; !out.Refund {
 			out.Edition = tr.T("Limited edition, no. %d of %d", e.Number, e.Size)
 		}
 	}
-	if it.Photo.WebKeyPrefix != "" {
-		out.Thumb = s.thumb(it.Photo.WebKeyPrefix, domain.WebWidths[0])
+	if p := it.Picture(); p.WebKeyPrefix != "" {
+		out.Thumb = s.thumb(p.WebKeyPrefix, domain.WebWidths[0])
 	}
 	if out.PhotoTitle == "" {
 		out.PhotoTitle = it.Photo.Title
@@ -296,7 +306,7 @@ func (s *server) adminOrder(w http.ResponseWriter, r *http.Request, a adminReque
 	case "print-unavailable":
 		data.Error = a.T("Gelato does not answer: nothing has changed. Try again in a few minutes.")
 	case "file":
-		data.Error = a.T("This photo no longer has a print file.")
+		data.Error = a.T("There is no print file left for this item.")
 	case "emails":
 		data.Error = a.T("The email server refused the message or does not respond. Try again later.")
 	case "emails-admin":

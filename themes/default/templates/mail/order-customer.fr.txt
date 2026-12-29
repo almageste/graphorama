@@ -5,7 +5,7 @@ Merci pour votre commande sur {{.PortfolioName}}. Le paiement est confirmé.
 
 Commande  {{.Reference}}, le {{.Date}}
 {{range .Items}}
-Photo     {{.PhotoTitle}}{{with .PhotoURL}}
+{{if .Book}}Livre{{else}}Photo{{end}}     {{.PhotoTitle}}{{with .PhotoURL}}
           {{.}}{{end}}
 Format    {{.Product}}{{with .Edition}}
 Édition   {{.}}{{end}}{{if .Refund}}
@@ -22,9 +22,10 @@ excuses.
 {{end}}Livraison à
 {{range .Address}}  {{.}}
 {{end}}
-{{if gt (len .Items) 1}}Les tirages sont réalisés à partir du fichier original et commandés{{else}}Le tirage est réalisé à partir du fichier original et commandé{{end}} au laboratoire sous
+{{if .HasBook}}Votre commande est préparée sous quelques jours.
+{{else}}{{if gt (len .Items) 1}}Les tirages sont réalisés à partir du fichier original et commandés{{else}}Le tirage est réalisé à partir du fichier original et commandé{{end}} au laboratoire sous
 quelques jours.
-
+{{end}}
 Suivez votre commande (impression, expédition, numéro de suivi) :
 {{.TrackingURL}}
 {{if .CanReply}}

@@ -23,6 +23,8 @@ func purchaseError(tr *translator, key string) string {
 	switch key {
 	case "format":
 		return tr.T("Choose one of the sizes on offer and a quantity from 1 to %d.", domain.MaxOrderQuantity)
+	case "quantity":
+		return tr.T("Choose a quantity from 1 to %d.", domain.MaxOrderQuantity)
 	case "unavailable":
 		return tr.T("Payment is unavailable at the moment. Try again in a few minutes.")
 	case "too-many":
@@ -147,9 +149,9 @@ func (s *server) checkout(w http.ResponseWriter, r *http.Request, p domain.Portf
 	}
 	// Two origins: the cart (“cart” field) or direct purchase from the photo page.
 	fromCart := r.PostForm.Get("cart") != "" && s.opts.Cart != nil
-	slug := r.PostForm.Get("photo")
-	backTo := "/photos/" + url.PathEscape(slug) + "?purchase="
-	in := app.CheckoutInput{BaseURL: s.baseURL(p), CancelPath: "/photos/" + url.PathEscape(slug) + "#purchase", Locale: p.Settings.Locale, ShippingLabel: s.tr(p).T("Shipping")}
+	slug, page := r.PostForm.Get("photo"), itemPage(r.PostForm)
+	backTo := page + "?purchase="
+	in := app.CheckoutInput{BaseURL: s.baseURL(p), CancelPath: page + "#purchase", Locale: p.Settings.Locale, ShippingLabel: s.tr(p).T("Shipping")}
 	if fromCart {
 		backTo = "/cart?purchase="
 		in.Lines, in.CancelPath, in.FromCart = readCart(r), "/cart", true
@@ -202,12 +204,12 @@ func (s *server) checkout(w http.ResponseWriter, r *http.Request, p domain.Portf
 		back("empty")
 	case errors.Is(err, app.ErrCartTooLarge):
 		back("cart-full")
-	case fromCart && (errors.Is(err, app.ErrPhotoNotFound) || errors.Is(err, app.ErrProductNotOffered) || errors.Is(err, domain.ErrInvalidQuantity)):
+	case fromCart && (errors.Is(err, app.ErrPhotoNotFound) || errors.Is(err, app.ErrBookNotFound) || errors.Is(err, app.ErrProductNotOffered) || errors.Is(err, domain.ErrInvalidQuantity)):
 		back("cart")
-	case errors.Is(err, app.ErrPhotoNotFound):
+	case errors.Is(err, app.ErrPhotoNotFound), errors.Is(err, app.ErrBookNotFound):
 		s.notFound(w, r, p)
 	case errors.Is(err, app.ErrProductNotOffered), errors.Is(err, domain.ErrInvalidQuantity):
-		back("format")
+		back(badChoice(slug))
 	case errors.Is(err, app.ErrPaymentUnavailable):
 		s.opts.Logger.ErrorContext(r.Context(), "payment opening", "err", err)
 		back("unavailable")
@@ -313,9 +315,11 @@ type ThanksView struct {
 	// Confirmed is false until the payment notification has arrived.
 	Confirmed bool
 	Items     []ThanksItem
-	// PhotoURL: “See the photo again”, for an order with a single published photo.
+	// PhotoURL: “View the photo again”, for an order with a single published photo or book.
 	PhotoURL string
-	Total    string
+	// HasBook: the order holds a book.
+	HasBook bool
+	Total   string
 	// Shipping is the part of Total paid for shipping; empty: none.
 	Shipping  string
 	Reference string
@@ -359,9 +363,10 @@ func (s *server) thanks(w http.ResponseWriter, r *http.Request, p domain.Portfol
 			}
 			for _, it := range v.Items {
 				item := ThanksItem{Title: it.PhotoTitle, Product: it.ProductLabel, Quantity: copies(tr, it.Quantity), Edition: soldEdition(tr, it.Edition)}
-				if it.Photo.Status == domain.PhotoPublished {
-					item.PhotoURL = s.path(photoURL(it.Photo.Slug))
-					if img, err := s.image(it.Photo, "10rem", 480, true); err == nil {
+				view.HasBook = view.HasBook || it.PhotoID == ""
+				if path := it.PublicPath(); path != "" {
+					item.PhotoURL = s.path(path)
+					if img, err := s.image(it.Picture(), "10rem", 480, true); err == nil {
 						item.Image = &img
 					}
 				}

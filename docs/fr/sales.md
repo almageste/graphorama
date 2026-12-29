@@ -2,7 +2,7 @@
 
 [English](../sales.md)
 
-Graphorama vend des tirages (ou des objets), payés par carte avec **Stripe Checkout**. Le
+Graphorama vend des tirages, des objets et des livres photo, payés par carte avec **Stripe Checkout**. Le
 visiteur choisit un format et une quantité sur la fiche photo, commande tout de suite ou
 remplit un panier, paie sur la page de Stripe, et la commande apparaît dans l'administration.
 Vous la transmettez ensuite au laboratoire.
@@ -31,20 +31,30 @@ conseil juridique** : faites vos propres recherches, ou consultez un expert du d
 2. « Commander » ouvre la page de paiement de Stripe, avec la vignette web filigranée, le
    format, la quantité et le prix. Stripe demande l'adresse de livraison.
 3. Ou bien « Ajouter au panier » : il reste sur la fiche et continue sa visite. Le lien
-   « Panier » du menu (avec le nombre de tirages) mène à la page du panier : quantités,
+   « Panier » du menu (avec le nombre d'articles) mène à la page du panier : quantités,
    retrait d'un article, total, puis « Commander » ouvre une seule page de paiement avec
-   un article par tirage.
+   une ligne par article.
 4. Après le paiement, il revient sur la page « Merci » de la galerie, et le panier se vide.
 
 Le panier est gardé dans un cookie du navigateur pendant 30 jours, sans compte : il ne
-contient que les choix du visiteur (photo, format, quantité), jamais un prix. C'est un
+contient que les choix du visiteur (photo ou livre, format, quantité), jamais un prix. C'est un
 cookie nécessaire au service demandé, pas un traceur. Il compte 20 articles au plus, et
-10 exemplaires par article. Un article qui n'est plus proposé (photo masquée, format
-retiré) est retiré du panier, avec un message.
+10 exemplaires par article. Un article qui n'est plus proposé (photo ou livre masqué,
+format retiré) est retiré du panier, avec un message.
 
 Le prix vient toujours du catalogue, jamais du formulaire : modifier la page dans le
 navigateur ne change pas le montant. Un format à moins de 0,50 € (minimum d'un paiement par
 carte) reste affiché, sans achat en ligne.
+
+## Livres photo
+
+Un [livre photo](admin.md#livres-photo) s'achète depuis sa page, dans le même panier que les tirages : une
+seule page de paiement, une seule commande. La page de la commande mène au livre et télécharge son PDF,
+par un lien privé valable 15 minutes. Vous imprimez le livre ou le prenez dans votre stock, puis vous
+marquez la commande comme expédiée. L'impression automatique vous laisse les livres : la commande reste
+*Payée* tant que vous ne l'avez pas marquée.
+
+Un livre commandé ne se supprime pas : masquez-le, ou retirez-le de la vente.
 
 ## Frais de port
 
