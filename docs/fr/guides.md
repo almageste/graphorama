@@ -14,6 +14,8 @@ Une page pour chaque tâche. Si la galerie n'est pas encore installée, commence
 | Publier un dossier entier depuis votre ordinateur | [La commande `graphorama`](cli.md) |
 | Vendre des tirages par carte, et les faire imprimer | [Vendre des tirages en ligne](sales.md) |
 | Vendre des tirages numérotés, tenir leur registre, imprimer un certificat | [Éditions limitées](sales.md#éditions-limitées) |
+| Montrer et vendre vos livres photo | [Livres photo](admin.md#livres-photo) |
+| Facturer le port, par groupe de produits | [Frais de port](sales.md#frais-de-port) |
 | Afficher l'auteur de chaque photo sur un site partagé | [Artistes](admin.md#artistes) |
 
 ## Votre serveur
