@@ -4,7 +4,7 @@ const pages = (...slugs) => slugs.map((slug) => ({ slug }));
 const group = (label, fr, items) => ({ label, translations: { fr }, items });
 
 export const sections = [
-  { label: 'Quick start', fr: 'Démarrage rapide', slug: 'quickstart', items: pages('quickstart', 'install') },
+  { label: 'Quick start', fr: 'Démarrage rapide', slug: 'quickstart', items: pages('tour', 'quickstart', 'install') },
   {
     label: 'Guides', fr: 'Guides', slug: 'guides', items: [
       ...pages('guides'),

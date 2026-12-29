@@ -21,7 +21,7 @@ var _ app.OrderRepository = OrderRepository{}
 
 const orderColumns = `id, portfolio_id, number, amount_cents, currency, status,
 	payment_provider, payment_ref, customer_name, customer_email, shipping_address, coalesce(print_provider_ref, ''),
-	created_at, sent_to_lab_at, shipped_at, cancelled_at, admin_notified_at, customer_notified_at, tracking_token, test`
+	created_at, sent_to_lab_at, shipped_at, cancelled_at, admin_notified_at, customer_notified_at, tracking_token, test, shipping_cents`
 
 func utcPtr(t *time.Time) *time.Time {
 	if t == nil {
@@ -36,7 +36,7 @@ func scanOrder(row pgx.Row) (domain.Order, error) {
 	var addr []byte
 	err := row.Scan(&o.ID, &o.PortfolioID, &o.Number, &o.AmountCents, &o.Currency, &o.Status,
 		&o.PaymentProvider, &o.PaymentRef, &o.CustomerName, &o.CustomerEmail, &addr, &o.PrintProviderRef,
-		&o.CreatedAt, &o.SentToLabAt, &o.ShippedAt, &o.CancelledAt, &o.AdminNotifiedAt, &o.CustomerNotifiedAt, &o.TrackingToken, &o.Test)
+		&o.CreatedAt, &o.SentToLabAt, &o.ShippedAt, &o.CancelledAt, &o.AdminNotifiedAt, &o.CustomerNotifiedAt, &o.TrackingToken, &o.Test, &o.ShippingCents)
 	if err != nil {
 		return o, err
 	}
@@ -69,13 +69,13 @@ func (r OrderRepository) Create(ctx context.Context, o domain.Order) (domain.Ord
 		saved, err = scanOrder(tx.QueryRow(ctx, `
 			INSERT INTO orders (id, portfolio_id, number, amount_cents, currency, status,
 				payment_provider, payment_ref, customer_name, customer_email, shipping_address, print_provider_ref, created_at,
-				admin_notified_at, customer_notified_at, test)
+				admin_notified_at, customer_notified_at, test, shipping_cents)
 			VALUES ($1, $2, (SELECT coalesce(max(number), 0) + 1 FROM orders WHERE portfolio_id = $2), $3, $4, $5,
-				$6, $7, $8, $9, $10, $11, $12, $13, $14, $15)
+				$6, $7, $8, $9, $10, $11, $12, $13, $14, $15, $16)
 			RETURNING `+orderColumns,
 			o.ID, o.PortfolioID, o.AmountCents, o.Currency, o.Status,
 			o.PaymentProvider, o.PaymentRef, o.CustomerName, o.CustomerEmail, addr, nullIfZero(o.PrintProviderRef), o.CreatedAt,
-			o.AdminNotifiedAt, o.CustomerNotifiedAt, o.Test))
+			o.AdminNotifiedAt, o.CustomerNotifiedAt, o.Test, o.ShippingCents))
 		if err != nil {
 			return err
 		}

@@ -151,7 +151,7 @@ func (s *server) checkout(w http.ResponseWriter, r *http.Request, p domain.Portf
 	fromCart := r.PostForm.Get("cart") != "" && s.opts.Cart != nil
 	slug, page := r.PostForm.Get("photo"), itemPage(r.PostForm)
 	backTo := page + "?purchase="
-	in := app.CheckoutInput{BaseURL: s.baseURL(p), CancelPath: page + "#purchase", Locale: p.Settings.Locale}
+	in := app.CheckoutInput{BaseURL: s.baseURL(p), CancelPath: page + "#purchase", Locale: p.Settings.Locale, ShippingLabel: s.tr(p).T("Shipping")}
 	if fromCart {
 		backTo = "/cart?purchase="
 		in.Lines, in.CancelPath, in.FromCart = readCart(r), "/cart", true
@@ -318,8 +318,10 @@ type ThanksView struct {
 	// PhotoURL: “View the photo again”, for an order with a single published photo or book.
 	PhotoURL string
 	// HasBook: the order holds a book.
-	HasBook   bool
-	Total     string
+	HasBook bool
+	Total   string
+	// Shipping is the part of Total paid for shipping; empty: none.
+	Shipping  string
 	Reference string
 	// TrackingURL is the page that follows the order (F-46).
 	TrackingURL string
@@ -353,6 +355,9 @@ func (s *server) thanks(w http.ResponseWriter, r *http.Request, p domain.Portfol
 		case err == nil:
 			o := v.Order
 			view = ThanksView{Confirmed: true, Total: tr.Price(o.AmountCents, o.Currency), Reference: o.Reference()}
+			if o.ShippingCents > 0 {
+				view.Shipping = tr.Price(o.ShippingCents, o.Currency)
+			}
 			if s.opts.Track != nil {
 				view.TrackingURL = s.path(app.TrackingPath(o))
 			}

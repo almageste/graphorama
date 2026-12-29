@@ -45,6 +45,8 @@ type Admin struct {
 	Artists *app.Artists
 	// Books: photo books (F-44); nil: section missing.
 	Books *app.Books
+	// Shipping: shipping costs (F-80); nil: section missing.
+	Shipping *app.ShippingGroups
 	// Orders: order tracking (F-35); nil: missing.
 	Orders *app.ManageOrders
 	// Settings: portfolio settings (F-34); nil: section missing.
@@ -75,22 +77,24 @@ func adminPages(tr *translator) map[string]any {
 		"photo": AdminPhotoEditView{Series: []SeriesChoice{{}}, StatusList: []StatusFilter{{}},
 			Suggestions: sampleSuggestions(), Vocabulary: []string{"v"}, Products: []ProductChoice{{Active: true, Numbered: true, Waiting: true}, {}}, Artists: []Option{{}},
 			Editions: &PhotoEditionsView{Editions: []EditionRow{{Signed: true}, {Closed: true}}, Sizes: []Option{{}}, Total: 31}}, "photo-delete": AdminPhotoEditView{},
-		"upload":        AdminUploadView{Config: "{}", Series: []string{"s"}, Products: []ProductChoice{{Numbered: true}}},
-		"series-list":   AdminSeriesListView{Series: []AdminSeriesRow{{Thumb: "x"}}},
-		"series":        AdminSeriesView{Photos: []AdminSeriesPhoto{{}}, Others: []SeriesOption{{}}},
-		"series-delete": AdminSeriesView{Photos: []AdminSeriesPhoto{{}}},
-		"tags":          AdminTagsView{Tags: []AdminTagRow{{}, {}}},
-		"products":      AdminProductsView{Products: []AdminProductRow{{Active: true}, {}}, Form: productForm(tr, domain.Product{}, "")},
-		"product":       productForm(tr, domain.Product{}, ""),
-		"certificate":   CertificateView{Author: "x", Image: "x"},
-		"edition":       AdminEditionView{Copies: []CopyRow{{Held: true, CertificateURL: "x", CanRelease: true, OrderURL: "x"}, {Held: true, Signed: "x"}, {Test: true, StatusAt: "x"}}, HasTest: true},
-		"artists":       AdminArtistsView{Artists: []AdminArtistRow{{Default: true, HasAddress: true}, {}}},
-		"artist":        ArtistFormView{},
-		"books":         AdminBooksView{Books: []AdminBookRow{{Thumb: "x", Published: true, ForSale: true}, {}}, Form: BookFormView{Providers: []Option{{}}}},
+		"upload":         AdminUploadView{Config: "{}", Series: []string{"s"}, Products: []ProductChoice{{Numbered: true}}},
+		"series-list":    AdminSeriesListView{Series: []AdminSeriesRow{{Thumb: "x"}}},
+		"series":         AdminSeriesView{Photos: []AdminSeriesPhoto{{}}, Others: []SeriesOption{{}}},
+		"series-delete":  AdminSeriesView{Photos: []AdminSeriesPhoto{{}}},
+		"tags":           AdminTagsView{Tags: []AdminTagRow{{}, {}}},
+		"products":       AdminProductsView{Products: []AdminProductRow{{Active: true, Shipping: "x"}, {}}, Form: sampleProductForm(tr), HasShipping: true},
+		"product":        sampleProductForm(tr),
+		"shipping":       AdminShippingView{Groups: []ShippingRow{{Above: "x"}, {}}, Unassigned: []Link{{}, {}}},
+		"shipping-group": ShippingFormView{},
+		"certificate":    CertificateView{Author: "x", Image: "x"},
+		"edition":        AdminEditionView{Copies: []CopyRow{{Held: true, CertificateURL: "x", CanRelease: true, OrderURL: "x"}, {Held: true, Signed: "x"}, {Test: true, StatusAt: "x"}}, HasTest: true},
+		"artists":        AdminArtistsView{Artists: []AdminArtistRow{{Default: true, HasAddress: true}, {}}},
+		"artist":         ArtistFormView{},
+		"books":          AdminBooksView{Books: []AdminBookRow{{Thumb: "x", Published: true, ForSale: true}, {}}, Form: BookFormView{Providers: []Option{{}}}},
 		"book": AdminBookView{Config: "{}", Form: BookFormView{Providers: []Option{{Selected: true}, {}}}, CanAddPicture: true, Pictures: []AdminBookPicture{{Cover: true}, {}},
 			File: &AdminBookFile{Pages: 2}},
 		"orders": AdminOrdersView{Orders: []AdminOrderRow{{Thumb: "x"}}, Filters: []StatusFilter{{}}},
-		"order": AdminOrderView{Shipping: []string{"x"}, Steps: []OrderStep{{Done: true}, {}}, Actions: []OrderAction{{}, {Danger: true}},
+		"order": AdminOrderView{ShippingCost: "x", Shipping: []string{"x"}, Steps: []OrderStep{{Done: true}, {}}, Actions: []OrderAction{{}, {Danger: true}},
 			PrintByHand: true, PrintNoAuthor: true, Prints: []OrderPrint{{Problem: "x", Artist: "x", CanSend: true, CanConfirm: true, Address: &AddressForm{}, Shipments: []ShipmentView{{URL: "x"}, {}}}},
 			Items: []AdminOrderItem{{Thumb: "x", PhotoID: "p", HasPrintFile: true}, {BookID: "b"}, {Edition: "x"}, {Refund: true}}},
 		"settings": SettingsView{Positions: []Option{{}}, Backup: &BackupView{Last: "x", State: "x", Failed: true, CanStart: true}},
@@ -102,6 +106,12 @@ func adminPages(tr *translator) map[string]any {
 		"tokens":      TokensView{Tokens: []TokenRow{{Usable: true}, {}}, Validities: []Option{{}}, NewSecret: "gra_x"},
 		"suggestions": AdminSuggestionsView{Groups: []*AdminSuggestionGroup{sampleSuggestions()}, Stats: []SuggestionStatRow{{}}, Vocabulary: []string{"v"}},
 	}
+}
+
+func sampleProductForm(tr *translator) ProductFormView {
+	f := productForm(tr, domain.Product{}, "")
+	f.Shipping = &ProductShipping{Groups: []Option{{}}}
+	return f
 }
 
 func sampleSuggestions() *AdminSuggestionGroup {
@@ -153,6 +163,7 @@ func (s *server) menu(tr *translator, nav string, pending, toProcess int) []Menu
 	}
 	add("products", tr.T("Products"), "/admin/products", s.opts.Admin.Catalog != nil)
 	add("books", tr.T("Books"), "/admin/books", s.canManageBooks())
+	add("shipping", tr.T("Shipping costs"), "/admin/shipping", s.opts.Admin.Shipping != nil)
 	add("artists", tr.T("Artists"), "/admin/artists", s.opts.Admin.Artists != nil)
 	add("orders", tr.T("Orders"), "/admin/orders", s.opts.Admin.Orders != nil)
 	if n := len(items); n > 0 && items[n-1].Key == "orders" {
@@ -237,6 +248,7 @@ func (s *server) registerAdmin(mux *http.ServeMux) {
 	s.registerAdminCatalog(admin)
 	s.registerAdminBooks(admin)
 	s.registerAdminArtists(admin)
+	s.registerAdminShipping(admin)
 	s.registerAdminEditions(admin)
 	s.registerAdminOrders(admin)
 	s.registerAdminSettings(admin)

@@ -130,8 +130,10 @@ type CartView struct {
 	// Lines are the lines kept, to write back to the visitor's cart.
 	Lines []CartLine
 	// Dropped counts the items removed: hidden photo, withdrawn size, cart too long.
-	Dropped    int
+	Dropped int
+	// TotalCents is the price of the items, without Shipping (F-80).
 	TotalCents int
+	Shipping   domain.ShippingCost
 	Currency   string
 }
 
@@ -145,6 +147,8 @@ type ShowCart struct {
 	Books BookRepository
 	// Payments tells whether the sales are in test mode; nil: real sales.
 	Payments Payments
+	// Shipping gives the shipping costs (F-80); nil: none.
+	Shipping ShippingGroupRepository
 }
 
 // salesInTest tells whether the payments of the portfolio move no real money: the test sales have
@@ -187,6 +191,11 @@ func (uc ShowCart) Execute(ctx context.Context, pid domain.PortfolioID, lines []
 		v.Lines = append(v.Lines, l)
 		v.TotalCents += item.AmountCents()
 	}
+	shipping, err := shippingOf(ctx, uc.Shipping, pid)
+	if err != nil {
+		return CartView{}, err
+	}
+	v.Shipping = shipping(shippedItems(v.Items)...)
 	return v, nil
 }
 
@@ -201,6 +210,8 @@ type CheckoutInput struct {
 	FromCart bool
 	// Locale is the language of the portfolio (F-55).
 	Locale domain.Locale
+	// ShippingLabel names the shipping costs on the payment page.
+	ShippingLabel string
 	// Buyer is a random identifier of the browser: all its payment pages
 	// together hold one copy of a limited print.
 	Buyer string
@@ -222,6 +233,13 @@ type StartCheckout struct {
 	Clock Clock
 	// IDs names the reservations of the limited prints; without it, they are not sold.
 	IDs IDGenerator
+	// Shipping gives the shipping costs (F-80); nil: none.
+	Shipping ShippingGroupRepository
+}
+
+// ShippingRates returns the shipping costs of the portfolio, for a page that shows them.
+func (uc StartCheckout) ShippingRates(ctx context.Context, pid domain.PortfolioID) (Shipping, error) {
+	return shippingOf(ctx, uc.Shipping, pid)
 }
 
 // Stock describes the prints of an edition for a visitor (F-71).
@@ -278,6 +296,7 @@ func (uc StartCheckout) Execute(ctx context.Context, pid domain.PortfolioID, in 
 	}
 	req := CheckoutRequest{Portfolio: pid, SuccessURL: success, CancelURL: in.BaseURL + in.CancelPath, Locale: in.Locale}
 	var editions []domain.EditionID
+	var shipped []domain.ShippedItem
 	for _, l := range lines {
 		item, err := resolveCartLine(ctx, uc.Photos, uc.Editions, uc.Books, pid, l)
 		if err != nil {
@@ -310,6 +329,14 @@ func (uc StartCheckout) Execute(ctx context.Context, pid domain.PortfolioID, in 
 			}
 		}
 		req.Items = append(req.Items, ci)
+		shipped = append(shipped, domain.ShippedItem{Product: item.Product, Quantity: item.Quantity})
+	}
+	shipping, err := uc.ShippingRates(ctx, pid)
+	if err != nil {
+		return CheckoutSession{}, err
+	}
+	if cost := shipping(shipped...); cost.Charged {
+		req.ShippingCents, req.ShippingLabel = cost.Cents, in.ShippingLabel
 	}
 	if uc.Clock != nil {
 		req.ExpiresAt = uc.Clock.Now().Add(CheckoutLifetime)

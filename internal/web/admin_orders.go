@@ -77,9 +77,11 @@ type AdminOrderView struct {
 	AdminOrderRow
 	Email, PaymentProvider, PaymentRef string
 	Shipping                           []string
-	Steps                              []OrderStep
-	Actions                            []OrderAction
-	Items                              []AdminOrderItem
+	// ShippingCost is the part of the amount paid for shipping (F-80); empty: none.
+	ShippingCost string
+	Steps        []OrderStep
+	Actions      []OrderAction
+	Items        []AdminOrderItem
 	// Prints is the automatic printing (F-43), one per recipient; empty: the order is printed by hand.
 	Prints []OrderPrint
 	// PrintByHand: other items are printed by hand. PrintNoAuthor: a limited print has nobody to go to.
@@ -199,6 +201,9 @@ func (s *server) orderView(tr *translator, p domain.Portfolio, v app.OrderView) 
 		out.Items = append(out.Items, item)
 	}
 	out.Date = tr.Time(o.CreatedAt)
+	if o.ShippingCents > 0 {
+		out.ShippingCost = tr.Price(o.ShippingCents, o.Currency)
+	}
 	if s.opts.Track != nil {
 		out.TrackingURL = s.path(app.TrackingPath(o))
 	}

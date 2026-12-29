@@ -281,8 +281,9 @@ func run(ctx context.Context, logger *slog.Logger, lookup config.Lookup) error {
 	}
 	orders := postgres.OrderRepository{Pool: pool}
 	products := postgres.ProductRepository{Pool: pool}
-	webOpts.Checkout = &app.StartCheckout{Photos: gallery.Photos, Books: gallery.Books, Editions: gallery.Editions, Images: publicFiles, Payments: payments, Holds: orders, Clock: clock, IDs: ids}
-	webOpts.Cart = &app.ShowCart{Photos: gallery.Photos, Books: gallery.Books, Editions: gallery.Editions, Payments: payments}
+	shipping := postgres.ShippingGroupRepository{Pool: pool}
+	webOpts.Checkout = &app.StartCheckout{Shipping: shipping, Photos: gallery.Photos, Books: gallery.Books, Editions: gallery.Editions, Images: publicFiles, Payments: payments, Holds: orders, Clock: clock, IDs: ids}
+	webOpts.Cart = &app.ShowCart{Shipping: shipping, Photos: gallery.Photos, Books: gallery.Books, Editions: gallery.Editions, Payments: payments}
 	webOpts.PaymentWebhook = &web.PaymentWebhook{Path: "/webhooks/stripe", SignatureHeader: "Stripe-Signature",
 		Record: app.RecordPayment{Books: gallery.Books, Payments: payments, Orders: orders, Photos: gallery.Photos, Products: products, IDs: ids, Clock: clock, Editions: gallery.Editions, Artists: gallery.Artists}}
 	webOpts.Thanks = &app.ShowThanks{Books: gallery.Books, Orders: orders, Photos: gallery.Photos, Products: products, Provider: "stripe"}
@@ -361,6 +362,7 @@ func run(ctx context.Context, logger *slog.Logger, lookup config.Lookup) error {
 		Artists:  &app.Artists{Artists: gallery.Artists, IDs: ids},
 		Books: &app.Books{Books: gallery.Books, WebFiles: publicFiles, PrintFiles: privateFiles,
 			Inspector: pdf.Inspector{}, IDs: ids, Clock: clock, CheckLab: printing.CheckProduct},
+		Shipping: &app.ShippingGroups{Groups: shipping, IDs: ids},
 		Orders: &app.ManageOrders{Books: gallery.Books, Editions: gallery.Editions, Orders: orders, Photos: gallery.Photos, Products: products,
 			PrintFiles: privateFiles, Clock: clock, Printing: webOpts.PrintOrder},
 		Suggestions: &app.ReviewSuggestions{Gallery: gallery, Suggestions: suggestions, IDs: ids, Clock: clock},

@@ -3,6 +3,7 @@
 [Français](fr/guides.md)
 
 One page for each job. If the gallery is not installed yet, begin with the [quick start](quickstart.md).
+To see what it does first, watch the [video tour](tour.md).
 
 ## Your gallery
 
@@ -12,6 +13,8 @@ One page for each job. If the gallery is not installed yet, begin with the [quic
 | Change the colors, the fonts, the logo and the texts | [Themes and appearance](themes.md) |
 | Publish a whole folder from your computer | [The `graphorama` command](cli.md) |
 | Sell prints by card, and have them printed | [Sell prints online](sales.md) |
+| Sell numbered prints, keep their register, print a certificate | [Limited editions](sales.md#limited-editions) |
+| Show the author of each photo on a shared site | [Artists](admin.md#artists) |
 
 ## Your server
 

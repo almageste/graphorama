@@ -5,8 +5,8 @@
 A JSON API over HTTP to publish and manage the photos of a site from a program: an export plugin, a script,
 a sync with another tool. The [`graphorama` command](cli.md) uses nothing else.
 
-It covers photos, tags and copies of the server. Orders, appearance and settings are only in the
-administration.
+It covers photos, tags and copies of the server. Orders, limited editions, artists, appearance and settings are only
+in the administration.
 
 :::caution
 The API has no version number yet. A release may change it; the release notes will say so.
@@ -126,7 +126,7 @@ The photo is online as soon as the answer arrives: `201` if it is new, `200` if 
 | `width`, `height` | required | Size of the original in pixels, once upright |
 | `web_key_prefix` | required | Given in step 2 |
 | `print_key` | | Given in step 2, for a photo on sale |
-| `products` | | Print sizes on offer, by their name in the catalog. Requires a print file |
+| `products` | | Print sizes on offer, by their name in the catalog. Requires a print file. A numbered art print only shows on the site once its [edition](sales.md#limited-editions) is created in the administration |
 | `slug` | | End of the address. By default, made from the title and then kept |
 | `caption_md` | | Caption, in Markdown |
 | `taken_at` | | Date of the shot |

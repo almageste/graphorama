@@ -12,7 +12,8 @@ Edition   {{.}}{{end}}{{if .Refund}}
 Edition   sold out, to be refunded{{end}}
 Quantity  {{.Quantity}} at {{.Unit}}
 {{end}}
-Total     {{.Total}}
+{{with .Shipping}}Shipping  {{.}}
+{{end}}Total     {{.Total}}
 
 {{if .Refund}}A limited edition sold out just before your payment was confirmed: the photographer will
 contact you to refund the print marked above. We are sorry.

@@ -31,7 +31,8 @@ type galleryData struct {
 	editions []domain.EditionRegister
 	artists  map[domain.ArtistID]domain.Artist
 	// books: without their product, which is in products.
-	books map[domain.BookID]domain.Book
+	books    map[domain.BookID]domain.Book
+	shipping map[domain.ShippingGroupID]domain.ShippingGroup
 }
 
 // Gallery groups the in-memory gallery repositories, which share their data.
@@ -44,6 +45,7 @@ type Gallery struct {
 	Editions *EditionRepository
 	Artists  *ArtistRepository
 	Books    *BookRepository
+	Shipping *ShippingGroupRepository
 }
 
 func NewGallery() Gallery {
@@ -56,8 +58,9 @@ func NewGallery() Gallery {
 		photoProducts: map[domain.PhotoID][]domain.ProductID{},
 		artists:       map[domain.ArtistID]domain.Artist{},
 		books:         map[domain.BookID]domain.Book{},
+		shipping:      map[domain.ShippingGroupID]domain.ShippingGroup{},
 	}
-	return Gallery{&PhotoRepository{d}, &SeriesRepository{d}, &TagRepository{d}, &ProductRepository{d}, &OrderRepository{d}, &EditionRepository{d}, &ArtistRepository{d}, &BookRepository{d}}
+	return Gallery{&PhotoRepository{d}, &SeriesRepository{d}, &TagRepository{d}, &ProductRepository{d}, &OrderRepository{d}, &EditionRepository{d}, &ArtistRepository{d}, &BookRepository{d}, &ShippingGroupRepository{d}}
 }
 
 // ---- Photos -----------------------------------------------------------------------------
@@ -383,6 +386,9 @@ func (r *ProductRepository) Save(_ context.Context, p domain.Product) error {
 	defer r.d.mu.Unlock()
 	if old, ok := r.d.products[p.ID]; ok && old.PortfolioID != p.PortfolioID {
 		return fmt.Errorf("product %s: %w", p.ID, app.ErrProductNotFound)
+	}
+	if g, ok := r.d.shipping[p.ShippingGroup]; p.ShippingGroup != "" && (!ok || g.PortfolioID != p.PortfolioID) {
+		return fmt.Errorf("product %s: %w", p.ID, app.ErrShippingGroupNotFound)
 	}
 	r.d.products[p.ID] = p
 	return nil

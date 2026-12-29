@@ -312,7 +312,7 @@ func (r PhotoRepository) SetProducts(ctx context.Context, pid domain.PortfolioID
 
 func (r PhotoRepository) ActiveProductsOf(ctx context.Context, pid domain.PortfolioID, photo domain.PhotoID) ([]domain.Product, error) {
 	rows, err := r.Pool.Query(ctx, `
-		SELECT pr.id, pr.portfolio_id, pr.kind, pr.label, pr.provider, coalesce(pr.provider_ref, ''), pr.price_cents, pr.currency, pr.active
+		SELECT `+productColumns+`
 		FROM photo_products pp JOIN products pr ON pr.id = pp.product_id AND pr.portfolio_id = pp.portfolio_id
 		WHERE pp.portfolio_id = $1 AND pp.photo_id = $2 AND pr.active
 		ORDER BY pr.price_cents, pr.label`, pid, photo)
@@ -322,8 +322,8 @@ func (r PhotoRepository) ActiveProductsOf(ctx context.Context, pid domain.Portfo
 	defer rows.Close()
 	out := []domain.Product{}
 	for rows.Next() {
-		var p domain.Product
-		if err := rows.Scan(&p.ID, &p.PortfolioID, &p.Kind, &p.Label, &p.Provider, &p.ProviderRef, &p.PriceCents, &p.Currency, &p.Active); err != nil {
+		p, err := scanProduct(rows)
+		if err != nil {
 			return nil, err
 		}
 		out = append(out, p)
@@ -487,19 +487,43 @@ type execer interface {
 	Exec(ctx context.Context, sql string, args ...any) (pgconn.CommandTag, error)
 }
 
+// productColumns reads a product of the table named pr.
+const productColumns = `pr.id, pr.portfolio_id, pr.kind, pr.label, pr.provider, coalesce(pr.provider_ref, ''), pr.price_cents, pr.currency, pr.active,
+	coalesce(pr.shipping_group_id::text, ''), pr.shipping_first_cents IS NOT NULL, coalesce(pr.shipping_first_cents, 0), coalesce(pr.shipping_extra_cents, 0)`
+
+func scanProduct(row pgx.Row) (domain.Product, error) {
+	var p domain.Product
+	err := row.Scan(&p.ID, &p.PortfolioID, &p.Kind, &p.Label, &p.Provider, &p.ProviderRef, &p.PriceCents, &p.Currency, &p.Active,
+		&p.ShippingGroup, &p.OwnShipping, &p.Shipping.FirstCents, &p.Shipping.ExtraCents)
+	return p, err
+}
+
 func (r ProductRepository) Save(ctx context.Context, p domain.Product) error {
 	return saveProduct(ctx, r.Pool, p)
 }
 
 func saveProduct(ctx context.Context, db execer, p domain.Product) error {
+	if p.ShippingGroup != "" && !isUUID(string(p.ShippingGroup)) {
+		return fmt.Errorf("product %s: %w", p.ID, app.ErrShippingGroupNotFound)
+	}
+	var first, extra any
+	if p.OwnShipping {
+		first, extra = p.Shipping.FirstCents, p.Shipping.ExtraCents
+	}
 	tag, err := db.Exec(ctx, `
-		INSERT INTO products (id, portfolio_id, kind, label, provider, provider_ref, price_cents, currency, active)
-		VALUES ($1, $2, $3, $4, $5, $6, $7, $8, $9)
+		INSERT INTO products (id, portfolio_id, kind, label, provider, provider_ref, price_cents, currency, active,
+			shipping_group_id, shipping_first_cents, shipping_extra_cents)
+		VALUES ($1, $2, $3, $4, $5, $6, $7, $8, $9, $10, $11, $12)
 		ON CONFLICT (id) DO UPDATE SET kind = EXCLUDED.kind, label = EXCLUDED.label, provider = EXCLUDED.provider,
 			provider_ref = EXCLUDED.provider_ref, price_cents = EXCLUDED.price_cents, currency = EXCLUDED.currency,
-			active = EXCLUDED.active
+			active = EXCLUDED.active, shipping_group_id = EXCLUDED.shipping_group_id,
+			shipping_first_cents = EXCLUDED.shipping_first_cents, shipping_extra_cents = EXCLUDED.shipping_extra_cents
 		WHERE products.portfolio_id = EXCLUDED.portfolio_id`,
-		p.ID, p.PortfolioID, p.Kind, p.Label, p.Provider, nullIfZero(p.ProviderRef), p.PriceCents, p.Currency, p.Active)
+		p.ID, p.PortfolioID, p.Kind, p.Label, p.Provider, nullIfZero(p.ProviderRef), p.PriceCents, p.Currency, p.Active,
+		nullIfZero(p.ShippingGroup), first, extra)
+	if isForeignKeyViolation(err) && foreignKeyConstraint(err) == "products_shipping_group_fkey" {
+		return fmt.Errorf("product %s: %w", p.ID, app.ErrShippingGroupNotFound)
+	}
 	if err != nil {
 		return err
 	}
@@ -511,9 +535,9 @@ func saveProduct(ctx context.Context, db execer, p domain.Product) error {
 
 func (r ProductRepository) List(ctx context.Context, pid domain.PortfolioID) ([]domain.Product, error) {
 	rows, err := r.Pool.Query(ctx, `
-		SELECT id, portfolio_id, kind, label, provider, coalesce(provider_ref, ''), price_cents, currency, active
-		FROM products p WHERE portfolio_id = $1
-			AND NOT EXISTS (SELECT 1 FROM books b WHERE b.portfolio_id = p.portfolio_id AND b.product_id = p.id)
+		SELECT `+productColumns+`
+		FROM products pr WHERE portfolio_id = $1
+			AND NOT EXISTS (SELECT 1 FROM books b WHERE b.portfolio_id = pr.portfolio_id AND b.product_id = pr.id)
 		ORDER BY price_cents, label, id`, pid)
 	if err != nil {
 		return nil, err
@@ -521,8 +545,8 @@ func (r ProductRepository) List(ctx context.Context, pid domain.PortfolioID) ([]
 	defer rows.Close()
 	out := []domain.Product{}
 	for rows.Next() {
-		var p domain.Product
-		if err := rows.Scan(&p.ID, &p.PortfolioID, &p.Kind, &p.Label, &p.Provider, &p.ProviderRef, &p.PriceCents, &p.Currency, &p.Active); err != nil {
+		p, err := scanProduct(rows)
+		if err != nil {
 			return nil, err
 		}
 		out = append(out, p)
@@ -534,11 +558,9 @@ func (r ProductRepository) FindByID(ctx context.Context, pid domain.PortfolioID,
 	if !isUUID(string(id)) {
 		return domain.Product{}, app.ErrProductNotFound
 	}
-	var p domain.Product
-	err := r.Pool.QueryRow(ctx, `
-		SELECT id, portfolio_id, kind, label, provider, coalesce(provider_ref, ''), price_cents, currency, active
-		FROM products WHERE portfolio_id = $1 AND id = $2`, pid, id).
-		Scan(&p.ID, &p.PortfolioID, &p.Kind, &p.Label, &p.Provider, &p.ProviderRef, &p.PriceCents, &p.Currency, &p.Active)
+	p, err := scanProduct(r.Pool.QueryRow(ctx, `
+		SELECT `+productColumns+`
+		FROM products pr WHERE portfolio_id = $1 AND id = $2`, pid, id))
 	if errors.Is(err, pgx.ErrNoRows) {
 		return domain.Product{}, app.ErrProductNotFound
 	}

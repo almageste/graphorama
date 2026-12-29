@@ -5,12 +5,13 @@ export default {
   heading: 'Your photos, on your own site.',
   intro: 'Graphorama is a free photo gallery that runs on your own server. Publish from your browser, choose how it looks, and sell prints if you want to.',
   start: 'Get started',
+  watch: 'Watch the video tour',
   code: 'See the code',
   shots: {
     home: 'Home page of a sample gallery: a large photo of ridges at sunrise, under the name of the photographer',
     phone: 'Page of a photo on a phone: a lighthouse at dusk',
     upload: 'Upload page of the administration: three photos ready to publish, with their titles, series, tags and print sizes',
-    sale: 'Page of a photo with its technical details and three print sizes for sale',
+    sale: 'Page of a photo with its technical details and four print sizes for sale, one of them in a limited edition of 30, with 26 left',
   },
   doors: {
     label: 'Documentation',
@@ -20,9 +21,15 @@ export default {
       { title: 'Contribute', text: 'How the code is organized, the HTTP API, and how to propose a change.', links: [['Architecture', 'architecture/'], ['API reference', 'api/'], ['Work on the code', 'contributing/']] },
     ],
   },
+  tour: {
+    title: 'See it at work',
+    text: 'Publish, choose a look, sell a numbered print: the whole tour in less than two minutes, without sound.',
+    label: 'Video tour of Graphorama, without sound',
+    link: ['What the video shows, step by step', 'tour/'],
+  },
   looks: {
     title: 'A look you choose',
-    text: 'Start from one of six styles, then change the colors, the fonts, the logo and the texts with a live preview. Visitors see nothing until you publish.',
+    text: 'Start from one of six styles, then change the colors, the logo, the texts and the fonts (19 to choose from) with a live preview. Visitors see nothing until you publish.',
     legend: 'Style of the sample gallery',
     names: { light: 'Light gallery', darkroom: 'Darkroom', 'old-paper': 'Old paper', workshop: 'Workshop', mist: 'Mist', notebook: 'Notebook' },
     alt: 'The same series page in the style',
@@ -37,7 +44,7 @@ export default {
   sell: {
     title: 'Sell prints, if you want to',
     text: 'Choose the sizes and the prices. Your visitors pay by card through your own Stripe account, without creating an account on your site.',
-    points: ['You check each order before it goes to the lab, or let Gelato print and ship it', 'The buyer follows the order on a private page', 'Print files stay private: nobody downloads them from the site'],
+    points: ['Numbered prints in limited editions, with a register and a certificate to sign', 'You check each order before it goes to the lab, or let Gelato print and ship it', 'The buyer follows the order on a private page', 'Print files stay private: nobody downloads them from the site'],
     link: ['How selling works', 'sales/'],
   },
   own: {
