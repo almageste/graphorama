@@ -38,7 +38,7 @@
 - several artists on the same site: each photo shows its author;
 - automatic printing and shipping with Gelato, and a page where the buyer follows the order;
 - 20 demo photos to try it without publishing anything;
-- a server that starts with a PostgreSQL database and storage on disk or S3-compatible;
+- a server that starts with a PostgreSQL database (version 15 or later) and storage on disk or S3-compatible;
 - a gallery at the root of a domain or [in a subfolder of an existing site](docs/proxy.md) (`https://example.com/gallery`), behind Caddy or nginx;
 - an installation on a server with one command: database, automatic HTTPS, nightly backups and updates included;
 - [several sites on one installation](docs/portfolios.md), each with its own domain and accounts;
