@@ -32,6 +32,8 @@ type PrintItem struct {
 	Quantity int
 	// FileURL is a signed link to the print file (S-01: 15 minutes at most).
 	FileURL string
+	// Pages counts the pages of the PDF of a book (F-44); 0: a single image.
+	Pages int
 }
 
 // PrintJob is an order known by the print provider.

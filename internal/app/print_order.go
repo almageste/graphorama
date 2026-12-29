@@ -148,6 +148,7 @@ type PrintOrder struct {
 	Portfolios PortfolioRepository
 	Photos     PhotoRepository
 	Products   ProductRepository
+	Books      BookRepository // nil: no book
 	// Artists and Users give the address and the email of the author of a limited print (F-74).
 	Artists    ArtistRepository
 	Users      UserRepository
@@ -256,7 +257,7 @@ type labParts struct {
 	all bool
 }
 
-// parts reads the items of the order. A photo or a product that cannot be read is an error: an order
+// parts reads the items of the order. A photo, a book or a product that cannot be read is an error: an order
 // is never sent in part.
 func (uc PrintOrder) parts(ctx context.Context, o domain.Order) (labParts, error) {
 	out := labParts{items: map[domain.ArtistID][]labItem{}, all: true}
@@ -270,11 +271,22 @@ func (uc PrintOrder) parts(ctx context.Context, o domain.Order) (labParts, error
 			out.all = false
 			continue
 		}
-		photo, err := uc.Photos.FindByID(ctx, o.PortfolioID, it.PhotoID)
-		if err != nil {
-			return out, fmt.Errorf("photo %s: %w", it.PhotoID, err)
+		item := labItem{OrderItemView{OrderItem: it, Product: product}, strconv.Itoa(i + 1)}
+		if it.PhotoID != "" {
+			if item.Photo, err = uc.Photos.FindByID(ctx, o.PortfolioID, it.PhotoID); err != nil {
+				return out, fmt.Errorf("photo %s: %w", it.PhotoID, err)
+			}
+		} else {
+			if uc.Books == nil {
+				return out, fmt.Errorf("product %s: %w", it.ProductID, ErrBookNotFound)
+			}
+			b, err := uc.Books.FindByProduct(ctx, o.PortfolioID, it.ProductID)
+			if err != nil {
+				return out, fmt.Errorf("book of product %s: %w", it.ProductID, err)
+			}
+			item.Book = &b
 		}
-		out.items[artist] = append(out.items[artist], labItem{OrderItemView{OrderItem: it, Photo: photo, Product: product}, strconv.Itoa(i + 1)})
+		out.items[artist] = append(out.items[artist], item)
 	}
 	out.to = slices.Sorted(maps.Keys(out.items))
 	return out, nil
@@ -292,10 +304,11 @@ func printReference(order domain.OrderID, artist domain.ArtistID) string {
 
 // file returns an absolute signed link to the print file of an item (S-01).
 func (uc PrintOrder) file(ctx context.Context, it labItem, base string) (string, error) {
-	if it.Photo.PrintKey == "" || uc.PrintFiles == nil {
-		return "", fmt.Errorf("photo %s: %w", it.PhotoID, ErrNoPrintFile)
+	key := it.PrintKey()
+	if key == "" || uc.PrintFiles == nil {
+		return "", fmt.Errorf("“%s”: %w", it.PhotoTitle, ErrNoPrintFile)
 	}
-	u, err := uc.PrintFiles.SignedGetURL(ctx, it.Photo.PrintKey, MaxSignedURLTTL)
+	u, err := uc.PrintFiles.SignedGetURL(ctx, key, MaxSignedURLTTL)
 	if err != nil {
 		return "", err
 	}
@@ -454,7 +467,11 @@ func (uc PrintOrder) send(ctx context.Context, p domain.Portfolio, r *PrintRecor
 		if err != nil {
 			return PrintJob{}, err
 		}
-		req.Items = append(req.Items, PrintItem{Reference: it.ref, Product: it.Product.ProviderRef, Quantity: it.Quantity, FileURL: file})
+		item := PrintItem{Reference: it.ref, Product: it.Product.ProviderRef, Quantity: it.Quantity, FileURL: file}
+		if it.Book != nil {
+			item.Pages = it.Book.File.Pages
+		}
+		req.Items = append(req.Items, item)
 	}
 	r.KeyHint = account.KeyHint
 	if err := uc.Records.Sending(ctx, *r); err != nil {

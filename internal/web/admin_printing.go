@@ -224,9 +224,9 @@ func printProblemText(tr *translator, p app.PrintProblem) string {
 	case "author":
 		return tr.T("The author of this photo has no delivery address, to receive the print and sign it. Add it in Artists, then try again.")
 	case "file":
-		return tr.T("A photo of this order has no print file.")
+		return tr.T("A photo or a book of this order has no print file.")
 	case "product":
-		return tr.T("A product of this order has no lab reference, or Gelato does not know it. Correct it in Products.")
+		return tr.T("A product of this order has no lab reference, or Gelato does not know it. Correct it in Products, or on the page of the book.")
 	case "key":
 		return tr.T("Gelato refuses the key of this site. Enter it again in Printing.")
 	case "refused":

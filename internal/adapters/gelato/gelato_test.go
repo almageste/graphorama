@@ -63,6 +63,23 @@ func TestContract(t *testing.T) {
 	})
 }
 
+// A book (F-44): its number of pages goes with it.
+func TestBook(t *testing.T) {
+	ctx := context.Background()
+	p, fake := newFake(t)
+	req := app.PrintRequest{Reference: "o-1", Draft: true, Currency: "EUR", Email: "camille@example.com",
+		Shipping: domain.Address{Name: "Camille Rivière", Line1: "12 rue des Lilas", PostalCode: "35000", City: "Rennes", Country: "FR"},
+		Items: []app.PrintItem{{Reference: "1", Product: "softcover_200x200", Quantity: 1, FileURL: "https://files.example.com/a", Pages: 33},
+			{Reference: "2", Product: "poster_a3", Quantity: 1, FileURL: "https://files.example.com/c"}}}
+	if _, err := p.Create(ctx, req); err != nil {
+		t.Fatal(err)
+	}
+	// 30 inner pages: 33 pages in the PDF, 34 for Gelato.
+	if o := fake.Orders()[0]; o.Items[0].PageCount != 34 || o.Items[1].PageCount != 0 {
+		t.Errorf("page counts: %+v", o.Items)
+	}
+}
+
 func TestRefusedKey(t *testing.T) {
 	p, fake := newFake(t)
 	fake.APIKey = "key-2"

@@ -32,6 +32,7 @@ type Item struct {
 	ItemReferenceID   string `json:"itemReferenceId"`
 	ProductUID        string `json:"productUid"`
 	Quantity          int    `json:"quantity"`
+	PageCount         int    `json:"pageCount,omitempty"`
 	Files             []File `json:"files,omitempty"`
 	FulfillmentStatus string `json:"fulfillmentStatus"`
 }

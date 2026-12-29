@@ -304,7 +304,7 @@ func run(ctx context.Context, logger *slog.Logger, lookup config.Lookup) error {
 	}
 	printing := app.SitePrinting{Accounts: postgres.PrintAccountRepository{Pool: pool}, Box: users.Box, Lab: "gelato", Open: openGelato}
 	webOpts.PrintOrder = &app.PrintOrder{Printing: printing, Records: postgres.PrintRecordRepository{Pool: pool}, Orders: orders,
-		Portfolios: portfolios, Photos: gallery.Photos, Products: products, Artists: gallery.Artists, Users: users, PrintFiles: privateFiles, Clock: clock}
+		Portfolios: portfolios, Photos: gallery.Photos, Products: products, Books: gallery.Books, Artists: gallery.Artists, Users: users, PrintFiles: privateFiles, Clock: clock}
 	webOpts.Track = &app.TrackOrder{Books: gallery.Books, Orders: orders, Photos: gallery.Photos, Records: postgres.PrintRecordRepository{Pool: pool}, Lab: printing.Lab}
 	webOpts.PrintWebhook = &web.PrintWebhook{Path: "/webhooks/gelato", SignatureHeader: gelato.SignatureHeader}
 	tokens := postgres.APITokenRepository{Pool: pool}
@@ -361,7 +361,7 @@ func run(ctx context.Context, logger *slog.Logger, lookup config.Lookup) error {
 		Editions: &app.Editions{Editions: gallery.Editions, Artists: gallery.Artists, Photos: gallery.Photos, Orders: postgres.OrderRepository{Pool: pool}, IDs: ids, Clock: clock},
 		Artists:  &app.Artists{Artists: gallery.Artists, IDs: ids},
 		Books: &app.Books{Books: gallery.Books, WebFiles: publicFiles, PrintFiles: privateFiles,
-			Inspector: pdf.Inspector{}, IDs: ids, Clock: clock},
+			Inspector: pdf.Inspector{}, IDs: ids, Clock: clock, CheckLab: printing.CheckProduct},
 		Shipping: &app.ShippingGroups{Groups: shipping, IDs: ids},
 		Orders: &app.ManageOrders{Books: gallery.Books, Editions: gallery.Editions, Orders: orders, Photos: gallery.Photos, Products: products,
 			PrintFiles: privateFiles, Clock: clock, Printing: webOpts.PrintOrder},

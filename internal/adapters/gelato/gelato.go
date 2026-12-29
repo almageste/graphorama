@@ -159,6 +159,7 @@ type item struct {
 	ProductUID string `json:"productUid,omitempty"`
 	Files      []file `json:"files,omitempty"`
 	Quantity   int    `json:"quantity,omitempty"`
+	PageCount  int    `json:"pageCount,omitempty"`
 }
 
 type address struct {
@@ -276,6 +277,17 @@ func (p *Provider) CheckProduct(ctx context.Context, product string) error {
 	return err
 }
 
+// newItem describes an item to print.
+func newItem(it app.PrintItem) item {
+	out := item{Reference: it.Reference, ProductUID: it.Product, Quantity: it.Quantity, Files: []file{{"default", it.FileURL}}}
+	if it.Pages > 0 {
+		// Gelato counts the front and the back of the cover apart, whereas they share the first page of
+		// the PDF of a book: 30 inner pages make a PDF of 33 pages and a pageCount of 34.
+		out.PageCount = it.Pages + 1
+	}
+	return out
+}
+
 func (p *Provider) Create(ctx context.Context, req app.PrintRequest) (app.PrintJob, error) {
 	to, err := shippingAddress(req.Shipping, req.Email)
 	if err != nil {
@@ -287,7 +299,7 @@ func (p *Provider) Create(ctx context.Context, req app.PrintRequest) (app.PrintJ
 		in.OrderType = "draft"
 	}
 	for _, it := range req.Items {
-		in.Items = append(in.Items, item{Reference: it.Reference, ProductUID: it.Product, Quantity: it.Quantity, Files: []file{{"default", it.FileURL}}})
+		in.Items = append(in.Items, newItem(it))
 	}
 	var out order
 	err = p.call(ctx, http.MethodPost, p.orderAPI+"/v4/orders", in, &out)

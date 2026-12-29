@@ -20,6 +20,8 @@ type Books struct {
 	Inspector  BookInspector
 	IDs        IDGenerator
 	Clock      Clock
+	// CheckLab refuses a book for sale whose lab does not know its reference (ErrPrintProduct); nil: no check.
+	CheckLab func(ctx context.Context, portfolio domain.PortfolioID, lab, ref string) error
 }
 
 var (
@@ -40,6 +42,8 @@ type BookInput struct {
 	Title, DescriptionMD, Label string
 	PriceCents                  int
 	Published, ForSale          bool
+	// Provider prints the book, under the reference ProviderRef; empty: by hand.
+	Provider, ProviderRef string
 }
 
 func (uc Books) List(ctx context.Context, pid domain.PortfolioID) ([]domain.Book, error) {
@@ -68,12 +72,13 @@ func (uc Books) Create(ctx context.Context, pid domain.PortfolioID, in BookInput
 	}
 	in.Published, in.ForSale = false, false
 	return uc.save(ctx, in.on(domain.Book{ID: domain.BookID(uc.IDs.NewID()), PortfolioID: pid, Slug: slug, CreatedAt: uc.Clock.Now().UTC(),
-		Product: domain.Product{ID: domain.ProductID(uc.IDs.NewID()), Provider: "manual"}}))
+		Product: domain.Product{ID: domain.ProductID(uc.IDs.NewID())}}))
 }
 
 func (in BookInput) on(b domain.Book) domain.Book {
 	b.Title, b.DescriptionMD, b.Published = in.Title, in.DescriptionMD, in.Published
 	b.Product.Label, b.Product.PriceCents, b.Product.Active = in.Label, in.PriceCents, in.ForSale
+	b.Product.Provider, b.Product.ProviderRef = in.Provider, in.ProviderRef
 	return b
 }
 
@@ -92,7 +97,13 @@ func (uc Books) Update(ctx context.Context, pid domain.PortfolioID, id domain.Bo
 	if err != nil {
 		return domain.Book{}, err
 	}
-	return uc.save(ctx, in.on(b))
+	b = in.on(b)
+	if uc.CheckLab != nil && in.ForSale {
+		if err := uc.CheckLab(ctx, pid, in.Provider, in.ProviderRef); err != nil {
+			return domain.Book{}, err
+		}
+	}
+	return uc.save(ctx, b)
 }
 
 // Delete removes a book that was never ordered (ErrBookHasOrders), then its files.

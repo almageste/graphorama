@@ -79,10 +79,15 @@ func productForm(tr *translator, p domain.Product, price string) ProductFormView
 		}
 		f.Kinds = append(f.Kinds, Option{Value: string(k), Label: tr.T(productKindLabels[k]), Selected: k == p.Kind})
 	}
-	for _, l := range domain.PrintLabs {
-		f.Providers = append(f.Providers, Option{Value: l, Label: tr.T(printLabLabels[l]), Selected: l == p.Provider})
-	}
+	f.Providers = printLabOptions(tr, p.Provider)
 	return f
+}
+
+func printLabOptions(tr *translator, selected string) (out []Option) {
+	for _, l := range domain.PrintLabs {
+		out = append(out, Option{Value: l, Label: tr.T(printLabLabels[l]), Selected: l == selected})
+	}
+	return out
 }
 
 // priceInput shows a price in a field: “65” or “65.50”.
