@@ -104,7 +104,7 @@ func (uc RecordPayment) Execute(ctx context.Context, e PaymentEndpoint, payload 
 	o := domain.Order{
 		ID: domain.OrderID(uc.IDs.NewID()), PortfolioID: p.Portfolio,
 		Items:       items,
-		AmountCents: p.AmountCents, Currency: p.Currency, Status: domain.OrderPaid,
+		AmountCents: p.AmountCents, ShippingCents: p.ShippingCents, Currency: p.Currency, Status: domain.OrderPaid,
 		PaymentProvider: p.Provider, PaymentRef: p.Ref, Test: p.Test, Reservation: p.Reservation,
 		CustomerName: p.CustomerName, CustomerEmail: p.CustomerEmail, Shipping: p.Shipping,
 		CreatedAt: uc.Clock.Now().UTC(),

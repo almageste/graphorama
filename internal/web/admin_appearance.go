@@ -47,8 +47,11 @@ type VariantField struct {
 // FontField is an adjustable font of the theme.
 type FontField struct {
 	ID, Token, Label string
-	Options          []Option
-	Variants         []VariantField
+	// Sample is the text shown in each font offered; Chosen, the font in use.
+	Sample   string
+	Chosen   Option
+	Options  []Option
+	Variants []VariantField
 	// NoteID and Note: the font lacks a variant, the browser imitates it.
 	NoteID, Note string
 }
@@ -162,6 +165,19 @@ func fontNote(tr *translator, d themeDesc, f fontDesc, values map[string]string)
 	return ""
 }
 
+// fontSample is the text that shows the fonts offered for a token: the kind of text it is used for.
+func fontSample(tr *translator, token, siteName string) string {
+	switch token {
+	case "--font-site-name":
+		return siteName
+	case "--font-photo-title":
+		return tr.T("The pier")
+	case "--font-body":
+		return tr.T("Long exposure, January 2026.")
+	}
+	return tr.T("Winter coast")
+}
+
 func (s *server) appearanceView(ctx context.Context, tr *translator, st app.AppearanceState) AppearanceView {
 	a := st.Draft.Appearance()
 	t := s.theme(a.Theme)
@@ -216,9 +232,13 @@ func (s *server) appearanceView(ctx context.Context, tr *translator, st app.Appe
 	}
 	variantLabels := []string{tr.T("Italics"), tr.T("Bold"), tr.T("Small capitals")}
 	for _, f := range d.Fonts {
-		field := FontField{ID: tokenID(f.Token), Token: f.Token, Label: tr.T(f.Label), NoteID: "note-" + tokenID(f.Token), Note: fontNote(tr, d, f, values)}
+		field := FontField{ID: tokenID(f.Token), Token: f.Token, Label: tr.T(f.Label), Sample: fontSample(tr, f.Token, v.Name), NoteID: "note-" + tokenID(f.Token), Note: fontNote(tr, d, f, values)}
 		for _, c := range d.Choices {
-			field.Options = append(field.Options, Option{Value: c.Key, Label: c.Label, Selected: c.Key == values[f.Token]})
+			o := Option{Value: c.Key, Label: c.Label, Selected: c.Key == values[f.Token]}
+			if o.Selected {
+				field.Chosen = o
+			}
+			field.Options = append(field.Options, o)
 		}
 		if f.Variants != "" {
 			for i, x := range fontVariants {
@@ -619,7 +639,7 @@ func removedCSS(tr *translator, removed []domain.CSSRemoval) (out []string) {
 	return out
 }
 
-// adminAppearanceChoices is the style sheet of the samples (styles, pairs of fonts, colors), made
+// adminAppearanceChoices is the style sheet of the samples (styles, fonts, pairs of fonts, colors), made
 // from the values of the themes.
 func (s *server) adminAppearanceChoices(w http.ResponseWriter, r *http.Request, a adminRequest) {
 	st, err := s.opts.Admin.Appearance.State(r.Context(), a.Portfolio.ID)
@@ -644,6 +664,9 @@ func (s *server) adminAppearanceChoices(w http.ResponseWriter, r *http.Request, 
 		font(".pair-"+x.Key+" .pair__series", v["--font-headings"], "")
 		font(".pair-"+x.Key+" .pair__photo", v["--font-photo-title"], " font-style: "+v["--photo-title-style"]+";")
 		font(".pair-"+x.Key+" .pair__text", v["--font-body"], "")
+	}
+	for _, c := range d.Choices {
+		font(".font-"+c.Key, c.Key, "")
 	}
 	for _, c := range d.Colors {
 		for _, sw := range c.Swatches {

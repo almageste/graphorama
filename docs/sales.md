@@ -9,6 +9,19 @@ page, and the order appears in the administration. You then pass it on to the la
 Sales are optional: without a Stripe account, the photo page shows the formats and their
 prices, with a link to the Contact page.
 
+## Before you sell
+
+:::caution
+Selling or shipping some products can come with legal obligations. They depend on your country, on your
+status and on what you sell. For example:
+
+- **limited editions**: rules may apply to works of art, or to sales made with the status of an artist;
+- **books**: a work sold to the public may have to be registered or deposited (legal deposit).
+
+These are only examples, and Graphorama does not check any of it for you. **This is not legal advice**: do
+your own research, or ask an expert in the field.
+:::
+
 ## What the buyer sees
 
 1. On the photo page, they choose a format (Admin > Products, then the page of each photo) and a
@@ -30,10 +43,40 @@ The price always comes from the catalog, never from the form: changing the page 
 does not change the amount. A format below €0.50 (minimum of a card payment) stays displayed,
 without online purchase.
 
+## Shipping costs
+
+By default, nothing is added to the price of the products: include the shipping in your prices, or set
+the shipping costs in *Admin > Shipping costs*. Graphorama sets no amount of its own.
+
+1. Create a **group**, with the name you want. One group per lab is a good start, since each lab sends its
+   own parcel; "Signed prints" can be another, with a higher price if the prints go through your home.
+2. Give it a price for the **first copy**, and one for **each extra copy**.
+3. On the page of each product, in *Products*, choose its group.
+
+In a cart, the products of a group share their shipping, and the costs of the different groups add up.
+With €5 then €1 for "Lab", and €15 then €5 for "Signed prints", two prints of the lab and a signed one
+cost €6 + €15 = €21 to ship.
+
+- **A rate of its own**: a product, a large size for example, can replace the rate of its group with its
+  own. In the parcel of a group, the highest "first copy" price is paid once, and all the other copies pay
+  their "extra copy" price. A product with its own rate and no group ships alone.
+- **Another price from a given amount**: a group can cost another price, or nothing, once the cart holds
+  enough of its products. Only the products of the group count. Example: €3, then €0.01 from €35.
+- A product without a group nor a rate ships for free. The *Shipping costs* page lists those for sale.
+- The buyer sees the shipping of one copy on the page of the photo, then the exact amount in the cart, on
+  the payment page and in the emails. The names of the groups are only shown to you.
+- A size sold in limited editions is a product of its own: put it in the group of the signed prints.
+- The rates are the same for all the delivery countries.
+- A change applies right away. An order keeps the amount that was paid.
+
+Some products have legal rules on shipping, depending on the country: it is up to you to set prices that
+follow them.
+
 ## Limited editions
 
 A size sold in limited editions is a product of its own in the catalog, of the type **Numbered art
-print**. The other products stay free, without a limit.
+print**. The other products stay free, without a limit. Legal rules may apply: see
+[Before you sell](#before-you-sell).
 
 1. In *Products*, add for example "20 × 30 cm, numbered", of the type *Numbered art print*.
 2. On the page of a photo, tick it in *Products on offer* and save. The site does not show it yet.
@@ -83,9 +126,8 @@ numbered art print.
   catalog. Its price and its lab can still change: a new lab reference must be for the same size.
 - Closing an edition ends its sale for good. An edition can only be deleted while no print is
   numbered.
-- In France, a photograph only counts as a work of art for taxes up to 30 signed and numbered
-  prints, all sizes and media together. The administration reminds you of it above 30, without
-  blocking anything.
+- Above 30 prints of a photo, the administration shows a reminder about the French tax rules on works of
+  art, without blocking anything. It is not legal advice: see [Before you sell](#before-you-sell).
 
 ## Connect your Stripe account
 

@@ -115,6 +115,18 @@ func TestCheckoutRequestShape(t *testing.T) {
 	if got.AmountTotal != 15650 {
 		t.Errorf("total %d", got.AmountTotal)
 	}
+	if got.Form.Has("metadata[graphorama_shipping]") {
+		t.Error("shipping costs on a site that sets none")
+	}
+	shipped := request()
+	shipped.ShippingCents, shipped.ShippingLabel = 590, "Frais de port"
+	if s, err = p.CreateCheckout(context.Background(), shipped); err != nil {
+		t.Fatal(err)
+	}
+	if l, _ := fake.Session(s.Ref); l.AmountTotal != 16240 || l.Form.Get("line_items[2][price_data][unit_amount]") != "590" || l.Form.Get("line_items[2][quantity]") != "1" ||
+		l.Form.Get("line_items[2][price_data][product_data][name]") != "Frais de port" || l.Form.Get("metadata[graphorama_shipping]") != "590" || l.Form.Has("metadata[graphorama_item_2]") {
+		t.Errorf("shipping costs (F-80): %v", l.Form)
+	}
 	// Limited prints (F-72): card only, and the reservation comes back with the payment.
 	if got.Form.Has("allowed_payment_method_types[0]") || got.Form.Has("metadata[graphorama_reservation]") {
 		t.Error("an ordinary cart keeps the payment methods of the account")

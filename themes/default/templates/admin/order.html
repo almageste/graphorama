@@ -18,6 +18,7 @@
 </form>{{end}}</div>
 </li>{{end}}
 </ul>
+{{with .Body.ShippingCost}}<p class="admin-order__total"><span class="admin-label">{{t "Of which shipping"}}</span> {{.}}</p>{{end}}
 <p class="admin-order__total"><span class="admin-label">{{t "Total paid"}}</span> {{.Body.Amount}}</p>
 <p class="admin-muted">{{t "Print files: private link, created on click and valid for 15 minutes."}}</p>
 <div class="admin-order__block">

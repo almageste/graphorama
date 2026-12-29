@@ -23,8 +23,10 @@ type ProductChoice struct {
 // AdminProductRow is a product of the catalog.
 type AdminProductRow struct {
 	ID, Kind, KindLabel, Label, Price, Provider, ProviderRef string
-	Active                                                   bool
-	Photos                                                   int
+	// Shipping names the group, the rate of the product, or both; empty: not charged.
+	Shipping string
+	Active   bool
+	Photos   int
 }
 
 // Option is a choice of a drop-down list.
@@ -39,11 +41,15 @@ type ProductFormView struct {
 	Active                        bool
 	Kinds, Providers              []Option
 	Photos                        int
+	// Shipping is nil without shipping costs in the admin.
+	Shipping *ProductShipping
 }
 
 type AdminProductsView struct {
 	Products []AdminProductRow
-	Form     ProductFormView
+	// HasShipping: at least one product has shipping costs.
+	HasShipping bool
+	Form        ProductFormView
 }
 
 // productKindLabels and printLabLabels are message keys.
@@ -97,10 +103,25 @@ func (s *server) productsView(r *http.Request, a adminRequest) (AdminProductsVie
 		return AdminProductsView{}, err
 	}
 	v := AdminProductsView{Form: productForm(a.translator, domain.Product{Kind: domain.ProductPrint, Provider: "manual", Active: true}, "")}
+	if v.Form.Shipping, err = s.productShipping(r.Context(), a.translator, domain.Product{PortfolioID: a.Portfolio.ID}); err != nil {
+		return v, err
+	}
+	groups := map[string]string{}
+	if v.Form.Shipping != nil {
+		for _, g := range v.Form.Shipping.Groups[1:] {
+			groups[g.Value] = g.Label
+		}
+	}
 	for _, u := range list {
 		p := u.Product
+		shipping := groups[string(p.ShippingGroup)]
+		if p.OwnShipping {
+			own := a.T("%s, then %s", shippingPrice(a.translator, p.Shipping.FirstCents), shippingPrice(a.translator, p.Shipping.ExtraCents))
+			shipping = strings.TrimPrefix(shipping+" · "+own, " · ")
+		}
+		v.HasShipping = v.HasShipping || shipping != ""
 		v.Products = append(v.Products, AdminProductRow{ID: string(p.ID), Kind: string(p.Kind), KindLabel: a.T(productKindLabels[p.Kind]), Label: p.Label,
-			Price: a.Price(p.PriceCents, p.Currency), Provider: a.T(printLabLabels[p.Provider]), ProviderRef: p.ProviderRef, Active: p.Active, Photos: u.Photos})
+			Price: a.Price(p.PriceCents, p.Currency), Provider: a.T(printLabLabels[p.Provider]), ProviderRef: p.ProviderRef, Active: p.Active, Photos: u.Photos, Shipping: shipping})
 	}
 	return v, nil
 }
@@ -132,7 +153,9 @@ func productInput(tr *translator, r *http.Request) (app.ProductInput, string) {
 		return in, tr.T("Enter the price in euros, for example 65 or 65.50 (€100,000 at most).")
 	}
 	in.PriceCents = cents
-	return in, ""
+	var msg string
+	in.ShippingGroup, in.OwnShipping, in.Shipping, msg = productShippingInput(tr, r)
+	return in, msg
 }
 
 func productError(tr *translator, err error) string {
@@ -149,6 +172,8 @@ func productError(tr *translator, err error) string {
 		return tr.T("A photo has a limited edition in this size: its type can no longer change. Add another product instead.")
 	case errors.Is(err, app.ErrPrintProduct):
 		return tr.T("Gelato does not know this lab reference: copy the product UID from your Gelato account.")
+	case errors.Is(err, app.ErrShippingGroupNotFound):
+		return tr.T("This shipping group does not exist any more: choose another one.")
 	case errors.Is(err, domain.ErrInvalidPrintLab):
 		return tr.T("Unknown print provider.")
 	}
@@ -156,10 +181,16 @@ func productError(tr *translator, err error) string {
 }
 
 // formBack puts the refused input back in the form.
-func formBack(tr *translator, r *http.Request, in app.ProductInput, id string) ProductFormView {
-	f := productForm(tr, domain.Product{ID: domain.ProductID(id), Kind: in.Kind, Label: in.Label, Provider: in.Provider, ProviderRef: in.ProviderRef, Active: in.Active},
+func (s *server) formBack(a adminRequest, r *http.Request, in app.ProductInput, id string) (ProductFormView, error) {
+	f := productForm(a.translator, domain.Product{ID: domain.ProductID(id), Kind: in.Kind, Label: in.Label, Provider: in.Provider, ProviderRef: in.ProviderRef, Active: in.Active},
 		strings.TrimSpace(r.PostFormValue("price")))
-	return f
+	var err error
+	f.Shipping, err = s.productShipping(r.Context(), a.translator, domain.Product{PortfolioID: a.Portfolio.ID,
+		ShippingGroup: domain.ShippingGroupID(r.PostFormValue("shipping_group"))})
+	if f.Shipping != nil {
+		f.Shipping.First, f.Shipping.Extra = r.PostFormValue("shipping_first"), r.PostFormValue("shipping_extra")
+	}
+	return f, err
 }
 
 func (s *server) adminProductCreate(w http.ResponseWriter, r *http.Request, a adminRequest) {
@@ -180,7 +211,10 @@ func (s *server) adminProductCreate(w http.ResponseWriter, r *http.Request, a ad
 		s.serverError(w, r, err)
 		return
 	}
-	v.Form = formBack(a.translator, r, in, "")
+	if v.Form, err = s.formBack(a, r, in, ""); err != nil {
+		s.serverError(w, r, err)
+		return
+	}
 	data := s.adminPage(a, a.T("Products"), "products", v)
 	data.Error = msg
 	s.renderAdmin(w, r, http.StatusUnprocessableEntity, "products", data)
@@ -223,7 +257,12 @@ func (s *server) adminProductForm(w http.ResponseWriter, r *http.Request, a admi
 	if r.URL.Query().Get("error") == "payment" {
 		msg = a.T("A visitor opened the payment of this product less than 40 minutes ago: untick “For sale” now and delete it later.")
 	}
-	s.productPage(w, r, a, http.StatusOK, productForm(a.translator, p, priceInput(a.translator, p.PriceCents)), msg)
+	f := productForm(a.translator, p, priceInput(a.translator, p.PriceCents))
+	if f.Shipping, err = s.productShipping(r.Context(), a.translator, p); err != nil {
+		s.serverError(w, r, err)
+		return
+	}
+	s.productPage(w, r, a, http.StatusOK, f, msg)
 }
 
 func (s *server) adminProductSave(w http.ResponseWriter, r *http.Request, a adminRequest) {
@@ -244,7 +283,12 @@ func (s *server) adminProductSave(w http.ResponseWriter, r *http.Request, a admi
 		s.productNotFound(w, r, a, err)
 		return
 	}
-	s.productPage(w, r, a, http.StatusUnprocessableEntity, formBack(a.translator, r, in, id), msg)
+	f, err := s.formBack(a, r, in, id)
+	if err != nil {
+		s.serverError(w, r, err)
+		return
+	}
+	s.productPage(w, r, a, http.StatusUnprocessableEntity, f, msg)
 }
 
 func (s *server) adminProductDelete(w http.ResponseWriter, r *http.Request, a adminRequest) {

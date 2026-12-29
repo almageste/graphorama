@@ -42,6 +42,8 @@ const (
 	metaPortfolio   = "graphorama_portfolio"
 	metaReservation = "graphorama_reservation"
 	metaItemPrefix  = "graphorama_item_"
+	// metaShipping is the amount of the shipping costs, in cents (F-80).
+	metaShipping = "graphorama_shipping"
 	// metaLimited ends the item of a limited print.
 	metaLimited = "limited"
 	// Sessions opened before the cart existed (a single item): still read when they are paid.
@@ -181,6 +183,16 @@ func (p *Provider) CreateCheckout(ctx context.Context, req app.CheckoutRequest) 
 			v += " " + metaLimited
 		}
 		meta[metaItemPrefix+strconv.Itoa(i)] = v
+	}
+	// The shipping costs are one more line, and not a shipping rate of Stripe: a restricted key would
+	// need one more permission to create it.
+	if req.ShippingLabel != "" {
+		li := fmt.Sprintf("line_items[%d]", len(req.Items))
+		f.Set(li+"[quantity]", "1")
+		f.Set(li+"[price_data][currency]", strings.ToLower(req.Currency))
+		f.Set(li+"[price_data][unit_amount]", strconv.Itoa(req.ShippingCents))
+		f.Set(li+"[price_data][product_data][name]", req.ShippingLabel)
+		meta[metaShipping] = strconv.Itoa(req.ShippingCents)
 	}
 	for i, c := range p.o.ShippingCountries {
 		f.Set(fmt.Sprintf("shipping_address_collection[allowed_countries][%d]", i), c)
@@ -325,6 +337,12 @@ func (p *Provider) ParseWebhook(payload []byte, signature string) (app.Payment, 
 	if err != nil {
 		return app.Payment{}, false, fmt.Errorf("%w: %v", app.ErrUnexpectedPayment, err)
 	}
+	shippingCents := 0
+	if v, ok := s.Metadata[metaShipping]; ok {
+		if shippingCents, err = strconv.Atoi(v); err != nil || shippingCents < 0 {
+			return app.Payment{}, false, fmt.Errorf("%w: unreadable shipping costs %q", app.ErrUnexpectedPayment, v)
+		}
+	}
 	ship := s.CollectedInformation.ShippingDetails
 	if ship == nil {
 		ship = s.ShippingDetails
@@ -340,7 +358,7 @@ func (p *Provider) ParseWebhook(payload []byte, signature string) (app.Payment, 
 		Provider: p.Name(), Ref: s.ID, Test: !s.Livemode,
 		Portfolio: domain.PortfolioID(s.Metadata[metaPortfolio]), Items: items,
 		Reservation: domain.ReservationID(s.Metadata[metaReservation]),
-		AmountCents: s.AmountTotal, Currency: strings.ToUpper(s.Currency),
+		AmountCents: s.AmountTotal, ShippingCents: shippingCents, Currency: strings.ToUpper(s.Currency),
 		CustomerName: name, CustomerEmail: s.CustomerDetails.Email,
 		Shipping: domain.Address{Name: ship.Name, Line1: ship.Address.Line1, Line2: ship.Address.Line2,
 			PostalCode: ship.Address.PostalCode, City: ship.Address.City, Country: ship.Address.Country},

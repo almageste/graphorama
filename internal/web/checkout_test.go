@@ -26,9 +26,9 @@ func salesFixture(t *testing.T, mutate ...func(*Options)) (fixture, *memory.Paym
 			m(o)
 		}
 		o.Checkout = &app.StartCheckout{Photos: g.Photos, Images: &memory.PublicFileStore{}, Payments: memory.Payments{Provider: pay},
-			Editions: g.Editions, Clock: saleClock, IDs: &memory.IDGenerator{}}
+			Editions: g.Editions, Clock: saleClock, IDs: &memory.IDGenerator{}, Shipping: g.Shipping}
 		o.Gallery.Editions = g.Editions
-		o.Cart = &app.ShowCart{Photos: g.Photos, Editions: g.Editions, Payments: memory.Payments{Provider: pay}}
+		o.Cart = &app.ShowCart{Shipping: g.Shipping, Photos: g.Photos, Editions: g.Editions, Payments: memory.Payments{Provider: pay}}
 		o.PaymentBy, o.CheckoutOrigin = "Stripe", "https://checkout.stripe.com"
 		o.PaymentWebhook = &PaymentWebhook{Path: "/webhooks/test", SignatureHeader: "Test-Signature", Record: app.RecordPayment{
 			Payments: memory.Payments{Provider: pay}, Orders: g.Orders, Photos: g.Photos, Products: g.Products, IDs: &memory.IDGenerator{}, Clock: saleClock, Editions: g.Editions}}
