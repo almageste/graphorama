@@ -10,6 +10,20 @@ Vous la transmettez ensuite au laboratoire.
 La vente est facultative : sans compte Stripe, la fiche photo affiche les formats et
 leurs prix, avec un renvoi vers la page Contact.
 
+## Avant de vendre
+
+:::caution[Attention]
+Vendre ou expédier certains produits peut s'accompagner d'obligations légales. Elles dépendent de votre
+pays, de votre statut et de ce que vous vendez. Par exemple :
+
+- **les éditions limitées** : des règles peuvent s'appliquer aux œuvres d'art, ou aux ventes sous le statut
+  d'artiste-auteur ;
+- **les livres** : un ouvrage vendu au public peut devoir être déclaré ou déposé (dépôt légal).
+
+Ce ne sont que des exemples, et Graphorama ne vérifie rien de tout cela à votre place. **Ceci n'est pas un
+conseil juridique** : faites vos propres recherches, ou consultez un expert du domaine.
+:::
+
 ## Ce que voit l'acheteur
 
 1. Sur la fiche photo, il choisit un format (Admin > Produits, puis la fiche de chaque photo)
@@ -36,7 +50,8 @@ carte) reste affiché, sans achat en ligne.
 
 Un [livre photo](admin.md#livres-photo) s'achète depuis sa page, dans le même panier que les tirages : une
 seule page de paiement, une seule commande. La page de la commande mène au livre et télécharge son PDF,
-par un lien privé valable 15 minutes.
+par un lien privé valable 15 minutes. Des règles légales peuvent s'appliquer : voir
+[Avant de vendre](#avant-de-vendre).
 
 - **À la main** : vous imprimez le livre ou le prenez dans votre stock, puis vous marquez la commande
   comme expédiée.
@@ -92,7 +107,8 @@ respectent.
 ## Éditions limitées
 
 Un format vendu en édition limitée est un produit à part dans le catalogue, du type **Tirage d'art
-numéroté**. Les autres produits restent libres, sans limite.
+numéroté**. Les autres produits restent libres, sans limite. Des règles légales peuvent s'appliquer : voir
+[Avant de vendre](#avant-de-vendre).
 
 1. Dans *Produits*, ajoutez par exemple « 20 × 30 cm, numéroté », du type *Tirage d'art numéroté*.
 2. Sur la page d'une photo, cochez-le dans les produits proposés et enregistrez. Le site ne l'affiche
@@ -146,9 +162,9 @@ dans un format, son produit reste un tirage d'art numéroté.
   correspondre au même format.
 - Terminer une édition arrête sa vente pour de bon. Une édition ne se supprime que tant qu'aucun tirage
   n'est numéroté.
-- En France, une photographie n'est une œuvre d'art pour les impôts que dans la limite de 30
-  exemplaires signés et numérotés, tous formats et supports confondus. L'administration le rappelle
-  au-delà de 30, sans rien bloquer.
+- Au-delà de 30 exemplaires d'une photo, l'administration affiche un rappel sur les règles fiscales
+  françaises des œuvres d'art, sans rien bloquer. Ce n'est pas un conseil juridique : voir
+  [Avant de vendre](#avant-de-vendre).
 
 ## Connecter votre compte Stripe
 
