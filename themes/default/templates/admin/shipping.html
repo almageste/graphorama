@@ -3,7 +3,7 @@
 <h1 class="admin-title">{{t "Shipping costs"}}</h1>
 <p class="admin-head__aside">{{t "What the buyer pays on top of the products. Without a group, shipping is not charged."}}</p>
 </div>
-<p class="admin-help">{{t "Create the groups you want, for example one per lab, then choose a group on the page of each product. In a cart, the products of a group share their shipping, and the costs of the different groups add up."}}</p>
+<p class="admin-help">{{t "Create the groups you want, for example one per lab, then choose a group on the page of each product or book. In a cart, the products of a group share their shipping, and the costs of the different groups add up."}}</p>
 {{with .Body.Unassigned}}<p class="admin-help" role="status"><strong>{{t "Products for sale without shipping costs:"}}</strong> {{range $i, $p := .}}{{if $i}}, {{end}}<a class="admin-link" href="{{$p.URL}}">{{$p.Label}}</a>{{end}}.</p>{{end}}
 {{if .Body.Groups}}
 <div class="admin-table-wrap">

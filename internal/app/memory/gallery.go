@@ -387,8 +387,8 @@ func (r *ProductRepository) Save(_ context.Context, p domain.Product) error {
 	if old, ok := r.d.products[p.ID]; ok && old.PortfolioID != p.PortfolioID {
 		return fmt.Errorf("product %s: %w", p.ID, app.ErrProductNotFound)
 	}
-	if g, ok := r.d.shipping[p.ShippingGroup]; p.ShippingGroup != "" && (!ok || g.PortfolioID != p.PortfolioID) {
-		return fmt.Errorf("product %s: %w", p.ID, app.ErrShippingGroupNotFound)
+	if err := r.d.checkShipping(p); err != nil {
+		return err
 	}
 	r.d.products[p.ID] = p
 	return nil

@@ -12,13 +12,13 @@ import (
 
 // ShippingGroups checks the contract of app.ShippingGroupRepository and the shipping rates of the
 // products (F-80). newRepos returns empty repositories that share their data.
-func ShippingGroups(t *testing.T, newRepos func(t *testing.T) (GalleryRepos, app.ShippingGroupRepository)) {
+func ShippingGroups(t *testing.T, newRepos func(t *testing.T) (GalleryRepos, app.BookRepository, app.ShippingGroupRepository)) {
 	ctx := context.Background()
 	const (
 		a = domain.PortfolioID("10000000-0000-4000-8000-0000000000e1")
 		b = domain.PortfolioID("10000000-0000-4000-8000-0000000000e2")
 	)
-	g, repo := newRepos(t)
+	g, bookRepo, repo := newRepos(t)
 	for i, pid := range []domain.PortfolioID{a, b} {
 		p, _ := domain.NewPortfolio(pid, []string{"ship-a", "ship-b"}[i], "P", nil, time.Date(2026, 12, 29, 9, 0, 0, 0, time.UTC))
 		if err := g.Portfolios.Create(ctx, p); err != nil {
@@ -97,5 +97,28 @@ func ShippingGroups(t *testing.T, newRepos func(t *testing.T) (GalleryRepos, app
 	want("deleted", app.ShippingGroupUsage{Group: books})
 	if err := repo.Delete(ctx, a, lab.ID); !errors.Is(err, app.ErrShippingGroupNotFound) {
 		t.Errorf("second deletion: %v", err)
+	}
+
+	// A book ships like a product, and counts as one.
+	at := time.Date(2026, 12, 29, 9, 0, 0, 0, time.UTC)
+	book, err := domain.NewBook(domain.Book{ID: "b0000000-0000-4000-8000-0000000000e1", PortfolioID: a, Slug: "north", Title: "North", CreatedAt: at, UpdatedAt: at,
+		Product: domain.Product{ID: "50000000-0000-4000-8000-0000000000e2", Label: "Hardcover", PriceCents: 4500, Active: true,
+			ShippingGroup: books.ID, OwnShipping: true, Shipping: domain.ShippingRate{FirstCents: 700, ExtraCents: 200}}})
+	if err != nil {
+		t.Fatal(err)
+	}
+	if err := bookRepo.Save(ctx, book); err != nil {
+		t.Fatal(err)
+	}
+	if got, err := bookRepo.FindByID(ctx, a, book.ID); err != nil || got.Product != book.Product {
+		t.Errorf("book read back: %+v, %v", got.Product, err)
+	}
+	want("with a book", app.ShippingGroupUsage{Group: books, Products: 1})
+	if err := repo.Delete(ctx, a, books.ID); !errors.Is(err, app.ErrShippingGroupUsed) {
+		t.Errorf("deletion of the group of a book: %v", err)
+	}
+	book.Product.ShippingGroup = other.ID
+	if err := bookRepo.Save(ctx, book); !errors.Is(err, app.ErrShippingGroupNotFound) {
+		t.Errorf("book in a group of another portfolio (F-51): %v", err)
 	}
 }

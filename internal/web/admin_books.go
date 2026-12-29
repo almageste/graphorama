@@ -1,6 +1,7 @@
 package web
 
 import (
+	"cmp"
 	"context"
 	"encoding/json"
 	"errors"
@@ -31,6 +32,8 @@ type BookFormView struct {
 	// SeriesID is the series chosen, among Series (F-79).
 	SeriesID string
 	Series   []Option
+	// Shipping is nil without shipping costs in the admin.
+	Shipping *ProductShipping
 }
 
 type AdminBooksView struct {
@@ -124,17 +127,22 @@ func bookError(tr *translator, err error) string {
 		errors.Is(err, domain.ErrInvalidSize):
 		return tr.T("The upload failed. Try again.")
 	}
-	return ""
+	return productShippingError(tr, err)
 }
 
-func bookInput(tr *translator, r *http.Request) (app.BookInput, BookFormView, error) {
+func (s *server) bookInput(a adminRequest, r *http.Request) (app.BookInput, BookFormView, error) {
+	tr := a.translator
 	f := BookFormView{Title: r.PostFormValue("title"), Description: r.PostFormValue("description"), Label: r.PostFormValue("label"),
 		Price: strings.TrimSpace(r.PostFormValue("price")), Published: r.PostFormValue("published") == "1", ForSale: r.PostFormValue("for_sale") == "1",
 		ProviderRef: r.PostFormValue("provider_ref"), Providers: printLabOptions(tr, r.PostFormValue("provider")),
 		SeriesID: r.PostFormValue("series")}
-	cents, err := domain.ParsePrice(f.Price)
-	return app.BookInput{Title: f.Title, DescriptionMD: f.Description, Label: f.Label, PriceCents: cents, Published: f.Published, ForSale: f.ForSale,
-		Provider: r.PostFormValue("provider"), ProviderRef: f.ProviderRef, SeriesID: domain.SeriesID(f.SeriesID)}, f, err
+	in := app.BookInput{Title: f.Title, DescriptionMD: f.Description, Label: f.Label, Published: f.Published, ForSale: f.ForSale,
+		Provider: r.PostFormValue("provider"), ProviderRef: f.ProviderRef, SeriesID: domain.SeriesID(f.SeriesID)}
+	var err, shippingErr, formErr error
+	in.PriceCents, err = domain.ParsePrice(f.Price)
+	in.ShippingGroup, in.OwnShipping, in.Shipping, shippingErr = productShippingInput(r)
+	f.Shipping, formErr = s.typedShipping(a, r)
+	return in, f, cmp.Or(formErr, err, shippingErr)
 }
 
 // bookSeries lists the series a book can be linked to (F-79).
@@ -174,15 +182,20 @@ func (s *server) booksPage(w http.ResponseWriter, r *http.Request, a adminReques
 }
 
 func (s *server) adminBooks(w http.ResponseWriter, r *http.Request, a adminRequest) {
+	shipping, err := s.productShipping(r.Context(), a.translator, domain.Product{PortfolioID: a.Portfolio.ID})
+	if err != nil {
+		s.serverError(w, r, err)
+		return
+	}
 	notice := ""
 	if r.URL.Query().Get("ok") == "deleted" {
 		notice = a.T("Book deleted.")
 	}
-	s.booksPage(w, r, a, http.StatusOK, BookFormView{Providers: printLabOptions(a.translator, "")}, notice, "")
+	s.booksPage(w, r, a, http.StatusOK, BookFormView{Providers: printLabOptions(a.translator, ""), Shipping: shipping}, notice, "")
 }
 
 func (s *server) adminBookCreate(w http.ResponseWriter, r *http.Request, a adminRequest) {
-	in, f, err := bookInput(a.translator, r)
+	in, f, err := s.bookInput(a, r)
 	if err == nil {
 		var b domain.Book
 		if b, err = s.opts.Admin.Books.Create(r.Context(), a.Portfolio.ID, in); err == nil {
@@ -223,6 +236,9 @@ func (s *server) bookPage(w http.ResponseWriter, r *http.Request, a adminRequest
 			ProviderRef: b.Product.ProviderRef, Providers: printLabOptions(a.translator, b.Product.Provider), SeriesID: string(b.SeriesID)}}
 	if f != nil {
 		v.Form = *f
+	} else if v.Form.Shipping, err = s.productShipping(r.Context(), a.translator, b.Product); err != nil {
+		s.serverError(w, r, err)
+		return
 	}
 	if v.Form.Series, err = s.bookSeries(r.Context(), a, v.Form.SeriesID); err != nil {
 		s.serverError(w, r, err)
@@ -279,7 +295,7 @@ func (s *server) bookDone(w http.ResponseWriter, r *http.Request, a adminRequest
 }
 
 func (s *server) adminBookSave(w http.ResponseWriter, r *http.Request, a adminRequest) {
-	in, f, err := bookInput(a.translator, r)
+	in, f, err := s.bookInput(a, r)
 	if err == nil {
 		_, err = s.opts.Admin.Books.Update(r.Context(), a.Portfolio.ID, domain.BookID(r.PathValue("id")), in)
 	}

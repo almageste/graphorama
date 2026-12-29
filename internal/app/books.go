@@ -46,6 +46,10 @@ type BookInput struct {
 	Provider, ProviderRef string
 	// SeriesID links the book to a series (F-79); empty: none.
 	SeriesID domain.SeriesID
+	// Shipping costs (F-80), as for a product of the catalog.
+	ShippingGroup domain.ShippingGroupID
+	OwnShipping   bool
+	Shipping      domain.ShippingRate
 }
 
 func (uc Books) List(ctx context.Context, pid domain.PortfolioID) ([]domain.Book, error) {
@@ -81,6 +85,7 @@ func (in BookInput) on(b domain.Book) domain.Book {
 	b.Title, b.DescriptionMD, b.Published, b.SeriesID = in.Title, in.DescriptionMD, in.Published, in.SeriesID
 	b.Product.Label, b.Product.PriceCents, b.Product.Active = in.Label, in.PriceCents, in.ForSale
 	b.Product.Provider, b.Product.ProviderRef = in.Provider, in.ProviderRef
+	b.Product.ShippingGroup, b.Product.OwnShipping, b.Product.Shipping = in.ShippingGroup, in.OwnShipping, in.Shipping
 	return b
 }
 

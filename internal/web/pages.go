@@ -203,11 +203,7 @@ func (s *server) photo(w http.ResponseWriter, r *http.Request, p domain.Portfoli
 		view.Products = append(view.Products, ProductView{ID: string(pr.ID), Label: pr.Label, Price: tr.Price(pr.PriceCents, pr.Currency),
 			PriceCents: pr.PriceCents, Online: online && pr.SoldOnline()})
 		if last := &view.Products[len(view.Products)-1]; last.Online {
-			if cost := shipping(domain.ShippedItem{Product: pr, Quantity: 1}); cost.Cents > 0 {
-				last.Shipping, last.ShippingExtra = tr.T("+ %s shipping", tr.Price(cost.Cents, pr.Currency)), true
-			} else if cost.Charged {
-				last.Shipping = tr.T("Free shipping")
-			}
+			last.Shipping, last.ShippingExtra = shippingOfOne(tr, shipping, pr)
 		}
 		if e, ok := page.Editions[pr.ID]; ok {
 			last := &view.Products[len(view.Products)-1]
@@ -279,4 +275,17 @@ func (s *server) notFound(w http.ResponseWriter, r *http.Request, p domain.Portf
 // defaultIntro is the presentation of a site that has not written its own.
 func defaultIntro(tr *translator, series int) string {
 	return tr.N("%d series, growing with each outing.|%d series, growing with each outing.", series)
+}
+
+// shippingOfOne announces the shipping costs of one copy next to its price; empty: none. extra: they
+// come on top of the price (F-80).
+func shippingOfOne(tr *translator, shipping app.Shipping, p domain.Product) (text string, extra bool) {
+	cost := shipping(domain.ShippedItem{Product: p, Quantity: 1})
+	switch {
+	case cost.Cents > 0:
+		return tr.T("+ %s shipping", tr.Price(cost.Cents, p.Currency)), true
+	case cost.Charged:
+		return tr.T("Free shipping"), false
+	}
+	return "", false
 }

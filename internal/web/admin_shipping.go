@@ -131,6 +131,18 @@ func (s *server) shippingPage(w http.ResponseWriter, r *http.Request, a adminReq
 			}
 		}
 	}
+	if len(list) > 0 && s.canManageBooks() {
+		books, err := s.opts.Admin.Books.List(r.Context(), a.Portfolio.ID)
+		if err != nil {
+			s.serverError(w, r, err)
+			return
+		}
+		for _, b := range books {
+			if p := b.Product; p.Active && p.ShippingGroup == "" && !p.OwnShipping {
+				v.Unassigned = append(v.Unassigned, Link{URL: s.path("/admin/books/" + string(b.ID)), Label: b.Title})
+			}
+		}
+	}
 	data := s.adminPage(a, a.T("Shipping costs"), "shipping", v)
 	data.Notice, data.Error = notice, msg
 	s.renderAdmin(w, r, status, "shipping", data)
@@ -230,14 +242,37 @@ func (s *server) adminShippingDelete(w http.ResponseWriter, r *http.Request, a a
 
 // ---- Shipping of a product ----
 
-// productShippingInput reads the shipping fields of a product; non-empty message: input refused.
-func productShippingInput(tr *translator, r *http.Request) (group domain.ShippingGroupID, own bool, rate domain.ShippingRate, msg string) {
+var errHalfShippingRate = errors.New("incomplete or invalid shipping rate")
+
+// productShippingInput reads the shipping fields of a product or of a book.
+func productShippingInput(r *http.Request) (group domain.ShippingGroupID, own bool, rate domain.ShippingRate, err error) {
 	group = domain.ShippingGroupID(r.PostFormValue("shipping_group"))
 	first, extra, own, err := optionalPrices(r.PostFormValue("shipping_first"), r.PostFormValue("shipping_extra"))
 	if err != nil {
-		return group, false, rate, tr.T("For a shipping rate of its own, enter both prices, or leave both empty.")
+		return group, false, rate, errHalfShippingRate
 	}
-	return group, own, domain.ShippingRate{FirstCents: first, ExtraCents: extra}, ""
+	return group, own, domain.ShippingRate{FirstCents: first, ExtraCents: extra}, nil
+}
+
+// productShippingError is the message of an expected error of these fields; empty: another error.
+func productShippingError(tr *translator, err error) string {
+	switch {
+	case errors.Is(err, errHalfShippingRate):
+		return tr.T("For a shipping rate of its own, enter both prices, or leave both empty.")
+	case errors.Is(err, app.ErrShippingGroupNotFound):
+		return tr.T("This shipping group does not exist any more: choose another one.")
+	}
+	return ""
+}
+
+// typedShipping puts the refused input back in these fields.
+func (s *server) typedShipping(a adminRequest, r *http.Request) (*ProductShipping, error) {
+	v, err := s.productShipping(r.Context(), a.translator, domain.Product{PortfolioID: a.Portfolio.ID,
+		ShippingGroup: domain.ShippingGroupID(r.PostFormValue("shipping_group"))})
+	if v != nil {
+		v.First, v.Extra = r.PostFormValue("shipping_first"), r.PostFormValue("shipping_extra")
+	}
+	return v, err
 }
 
 // productShipping fills the shipping part of the form of a product; nil without shipping groups in

@@ -39,6 +39,10 @@ type BookPurchase struct {
 	Slug, Product           string
 	PriceCents, MaxQuantity int
 	PaymentBy               string
+	// Shipping gives the shipping costs of one copy; empty: none. ShippingExtra: they come on top of
+	// the price (F-80).
+	Shipping      string
+	ShippingExtra bool
 }
 
 func bookURL(slug string) string { return "/books/" + slug }
@@ -102,6 +106,12 @@ func (s *server) book(w http.ResponseWriter, r *http.Request, p domain.Portfolio
 	if b.SoldOnline() && s.canSell(r.Context(), p.ID) {
 		view.Purchase = &BookPurchase{Slug: b.Slug, Product: string(b.Product.ID), PriceCents: b.Product.PriceCents,
 			MaxQuantity: domain.MaxOrderQuantity, PaymentBy: s.opts.PaymentBy}
+		shipping, err := s.opts.Checkout.ShippingRates(r.Context(), p.ID)
+		if err != nil {
+			s.serverError(w, r, err)
+			return
+		}
+		view.Purchase.Shipping, view.Purchase.ShippingExtra = shippingOfOne(tr, shipping, b.Product)
 	}
 	if view.Description, err = s.markdown(b.DescriptionMD); err != nil {
 		s.serverError(w, r, err)
