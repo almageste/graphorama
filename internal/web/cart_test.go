@@ -197,6 +197,45 @@ func TestCartCheckout(t *testing.T) {
 	}
 }
 
+// "Order" on the page of a photo never forgets the items already in the cart (F-40).
+func TestOrderWithCart(t *testing.T) {
+	f, pay := salesFixture(t)
+	order := func(cart, product, qty string) *httptest.ResponseRecorder {
+		return postForm(f.handler, "/checkout", url.Values{"photo": {"lac"}, "product": {product}, "quantity": {qty}}, withCart(cart))
+	}
+	for name, c := range map[string]struct{ cart, product, qty, want string }{
+		"other item":                 {"lac:pr1:1", "pr2", "2", "lac:pr1:1|lac:pr2:2"},
+		"just added, then ordered":   {"lac:pr2:1", "pr2", "1", "lac:pr2:1"},
+		"same item, higher quantity": {"lac:pr2:1", "pr2", "3", "lac:pr2:3"},
+		"same item, lower quantity":  {"lac:pr2:3", "pr2", "1", "lac:pr2:3"},
+	} {
+		w := order(c.cart, c.product, c.qty)
+		if got := cartCookieOf(w); w.Code != http.StatusSeeOther || w.Header().Get("Location") != "/cart?cart=together" || got == nil || got.Value != c.want {
+			t.Errorf("%s: %d %q %+v", name, w.Code, w.Header().Get("Location"), got)
+		}
+	}
+	if _, ok := pay.Session("pay_1"); ok {
+		t.Error("a payment page was opened before the cart was checked")
+	}
+	var full []string
+	for i := range domain.MaxCartLines - 1 {
+		full = append(full, "lac:pr"+string(rune('a'+i))+":1")
+	}
+	for name, c := range map[string]struct{ cart, product, qty, location string }{
+		"invalid quantity":    {"lac:pr1:1", "pr2", "11", "/photos/lac?purchase=format#purchase"},
+		"format not on offer": {"lac:pr1:1", "pr0", "1", "/photos/lac?purchase=format#purchase"},
+		"full cart":           {strings.Join(full, "|") + "|lac:pr1:1", "pr2", "1", "/photos/lac?purchase=cart-full#purchase"},
+		"nothing left in it":  {"draft:pr2:1", "pr2", "1", "https://paiement.exemple/pay_1"},
+	} {
+		if w := order(c.cart, c.product, c.qty); w.Header().Get("Location") != c.location || cartCookieOf(w) != nil {
+			t.Errorf("%s: %q", name, w.Header().Get("Location"))
+		}
+	}
+	if body := get(f.handler, "localhost", "/cart?cart=together").Body.String(); !strings.Contains(body, "Votre panier contenait déjà des articles") {
+		t.Error("missing message on the cart page")
+	}
+}
+
 func TestCartCount(t *testing.T) {
 	// The menu counter only counts prints that can still be ordered (cart QA, B3).
 	f, _ := salesFixture(t)

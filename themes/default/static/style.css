@@ -95,7 +95,24 @@ ul[role="list"] { list-style: none; margin: 0; padding: 0; }
 .site-nav { display: flex; flex-wrap: wrap; gap: .5rem 2rem; }
 .site-nav a { padding: .375rem 0; font-size: .9375rem; letter-spacing: .01em; }
 .site-nav a.is-active::after { margin-left: .5rem; }
-.site-menu { display: none; }
+.site-tools { display: none; }
+/* Cart on small screens, where the menu is closed: always in sight, with the number of items. */
+.site-basket { position: relative; display: flex; align-items: center; justify-content: center; width: 44px; height: 44px; }
+.site-basket__count:not(:empty) {
+  position: absolute;
+  top: 1px;
+  right: 0;
+  min-width: 1.125rem;
+  padding: 0 .25rem;
+  border-radius: 1rem;
+  background: var(--color-accent);
+  color: var(--color-background);
+  font-size: .75rem;
+  font-weight: 600;
+  line-height: 1.125rem;
+  text-align: center;
+  font-variant-numeric: tabular-nums;
+}
 .site-menu summary { display: flex; align-items: center; gap: .625rem; min-height: 44px; cursor: pointer; font-size: .9375rem; list-style: none; }
 .site-menu summary::-webkit-details-marker { display: none; }
 .site-menu__icon { font-size: 1.375rem; line-height: 1; transition: transform .3s; }
@@ -575,7 +592,8 @@ ul.book-pages { display: grid; grid-template-columns: repeat(auto-fill, minmax(m
 
 @media (max-width: 45rem) {
   .site-nav { display: none; }
-  .site-menu { display: block; }
+  .site-header { column-gap: .75rem; }
+  .site-tools { display: flex; align-items: center; gap: .25rem; margin-left: auto; }
   .hide-small { display: none; }
   .carousel__controls { top: 1rem; bottom: auto; }
   .carousel__caption { right: clamp(1.25rem, 3vw, 2.5rem); }

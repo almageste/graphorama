@@ -147,7 +147,8 @@ func (s *server) checkout(w http.ResponseWriter, r *http.Request, p domain.Portf
 		http.Error(w, s.tr(p).T("The form could not be read."), http.StatusBadRequest)
 		return
 	}
-	// Two origins: the cart (“cart” field) or direct purchase from the photo page.
+	// Two origins: the cart (“cart” field) or the page of a photo or a book, which only leads
+	// straight to the payment if the cart is empty.
 	fromCart := r.PostForm.Get("cart") != "" && s.opts.Cart != nil
 	slug, page := r.PostForm.Get("photo"), itemPage(r.PostForm)
 	backTo := page + "?purchase="
@@ -164,7 +165,11 @@ func (s *server) checkout(w http.ResponseWriter, r *http.Request, p domain.Portf
 			}
 			qty = n
 		}
-		in.Lines = []app.CartLine{{PhotoSlug: slug, Product: domain.ProductID(r.PostForm.Get("product")), Quantity: qty}}
+		line := app.CartLine{PhotoSlug: slug, Product: domain.ProductID(r.PostForm.Get("product")), Quantity: qty}
+		if s.orderWithCart(w, r, p, line) {
+			return
+		}
+		in.Lines = []app.CartLine{line}
 	}
 	back := func(reason string) {
 		suffix := ""
