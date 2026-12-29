@@ -11,7 +11,8 @@ Edition   {{.}}{{end}}{{if .Refund}}
 Edition   SOLD OUT, no print for this buyer{{end}}
 Quantity  {{.Quantity}} at {{.Unit}}
 {{end}}
-Paid      {{.Total}}
+{{with .Shipping}}Shipping  {{.}}
+{{end}}Paid      {{.Total}}
 
 {{if .Refund}}TO REFUND: a limited edition sold out before this payment was confirmed. Refund the item
 marked above from your payment account, and write to the buyer.

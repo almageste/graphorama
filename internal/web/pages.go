@@ -192,9 +192,23 @@ func (s *server) photo(w http.ResponseWriter, r *http.Request, p domain.Portfoli
 	if len(page.Editions) > 0 && online {
 		stock = s.opts.Checkout.Stock(r.Context(), p.ID)
 	}
+	var shipping app.Shipping
+	if online {
+		if shipping, err = s.opts.Checkout.ShippingRates(r.Context(), p.ID); err != nil {
+			s.serverError(w, r, err)
+			return
+		}
+	}
 	for _, pr := range page.Products {
 		view.Products = append(view.Products, ProductView{ID: string(pr.ID), Label: pr.Label, Price: tr.Price(pr.PriceCents, pr.Currency),
 			PriceCents: pr.PriceCents, Online: online && pr.SoldOnline()})
+		if last := &view.Products[len(view.Products)-1]; last.Online {
+			if cost := shipping(domain.ShippedItem{Product: pr, Quantity: 1}); cost.Cents > 0 {
+				last.Shipping, last.ShippingExtra = tr.T("+ %s shipping", tr.Price(cost.Cents, pr.Currency)), true
+			} else if cost.Charged {
+				last.Shipping = tr.T("Free shipping")
+			}
+		}
 		if e, ok := page.Editions[pr.ID]; ok {
 			last := &view.Products[len(view.Products)-1]
 			st := stock(e)

@@ -120,6 +120,10 @@ type ProductView struct {
 	// Edition describes a limited size (F-71): “Limited edition of 30 prints · signed · 12 left”;
 	// empty for a free size.
 	Edition string
+	// Shipping gives the shipping costs of one copy; empty: none. ShippingExtra: they come on top of
+	// the price (F-80).
+	Shipping      string
+	ShippingExtra bool
 	// Limited: an order holds one copy.
 	Limited bool
 	// Checked is the format chosen by default: the first orderable one.

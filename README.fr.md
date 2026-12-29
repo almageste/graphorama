@@ -4,11 +4,11 @@
 
 **Galerie photo libre et multi-portfolio.** Graphorama publie vos photos en ligne sans redéploiement et permet de vendre des tirages et des objets fabriqués à la demande. Il est pensé pour un photographe, puis pour des associations qui veulent montrer leur travail simplement.
 
-> État : version 1.0. La galerie, l'administration et l'installation sont prêtes à l'emploi. La vente de tirages fonctionne, mais n'a pas encore imprimé de vraie commande : essayez-la d'abord avec un paiement de test. Les changements de chaque version sont dans la [liste des versions](https://github.com/almageste/graphorama/releases).
+> État : version 1.1. La galerie, l'administration et l'installation sont prêtes à l'emploi. La vente de tirages fonctionne, mais n'a pas encore imprimé de vraie commande : essayez-la d'abord avec un paiement de test. Les changements de chaque version sont dans la [liste des versions](https://github.com/almageste/graphorama/releases).
 
 ![Page d'accueil d'une galerie faite avec Graphorama](docs/fr/images/home.webp)
 
-Documentation : <https://graphorama.app/fr/>, ou dans [docs/](docs/fr/index.md).
+**[Regardez la visite en vidéo](https://graphorama.app/fr/tour/)** (moins de deux minutes). Documentation : <https://graphorama.app/fr/>, ou dans [docs/](docs/fr/index.md).
 
 ## Pourquoi Graphorama
 
@@ -30,8 +30,10 @@ Documentation : <https://graphorama.app/fr/>, ou dans [docs/](docs/fr/index.md).
 - l'envoi d'un lot de photos directement depuis l'administration, sans outil à installer : le navigateur prépare les images et les originaux restent sur l'ordinateur ;
 - des tags suggérés par IA à l'envoi (un service en ligne, ou un modèle local avec Ollama), qui reprennent votre vocabulaire et ne sont publiés qu'après votre validation ;
 - une photo peut figurer dans plusieurs séries ;
-- une administration dans le navigateur, protégée par mot de passe et code à usage unique ([comptes et sécurité](docs/fr/admin.md)) : photos, tags, séries, formats et prix, commandes, réglages, un éditeur visuel de l'apparence avec aperçu en direct, validation des tags suggérés ;
+- une administration dans le navigateur, protégée par mot de passe et code à usage unique ([comptes et sécurité](docs/fr/admin.md)) : photos, tags, séries, formats et prix, commandes, réglages, un éditeur visuel de l'apparence avec aperçu en direct et 19 polices, validation des tags suggérés ;
 - la vente de tirages par carte bancaire avec Stripe, avec un panier sans compte : la commande est enregistrée au paiement, le photographe et l'acheteur reçoivent un e-mail ([vendre des tirages](docs/fr/sales.md)) ;
+- des tirages numérotés en [édition limitée](docs/fr/sales.md#éditions-limitées) : jamais deux fois le même numéro, un registre des exemplaires et un certificat d'authenticité à signer ;
+- plusieurs artistes sur un même site : chaque photo affiche son auteur ;
 - l'impression et l'expédition automatiques chez Gelato, et une page où l'acheteur suit sa commande ;
 - 20 photos de démonstration pour essayer sans rien publier ;
 - un serveur qui démarre avec une base PostgreSQL et un stockage sur disque ou compatible S3 ;

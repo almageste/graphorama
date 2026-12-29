@@ -37,6 +37,9 @@ func NewProduct(p Product) (Product, error) {
 	if p.Provider == "" {
 		p.Provider = "manual"
 	}
+	if !p.OwnShipping {
+		p.Shipping = ShippingRate{}
+	}
 	switch {
 	case p.Label == "" || utf8.RuneCountInString(p.Label) > MaxProductLabel || CheckText(p.Label, false) != nil:
 		return p, fmt.Errorf("“%s”: %w", p.Label, ErrInvalidProductLabel)
@@ -49,7 +52,7 @@ func NewProduct(p Product) (Product, error) {
 	case utf8.RuneCountInString(p.ProviderRef) > 200 || CheckText(p.ProviderRef, false) != nil:
 		return p, fmt.Errorf("lab reference: %w", ErrInvalidProductLabel)
 	}
-	return p, nil
+	return p, p.Shipping.check()
 }
 
 func contains(list []string, s string) bool {

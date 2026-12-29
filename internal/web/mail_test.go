@@ -68,6 +68,15 @@ func TestOrderMailTemplates(t *testing.T) {
 			t.Errorf("email to the buyer: %q must not be in it", bad)
 		}
 	}
+	if strings.Contains(text, "Port ") {
+		t.Error("shipping in the email of an order that paid none")
+	}
+	data.Order.ShippingCents = 590
+	for _, to := range []domain.OrderRecipient{domain.RecipientAdmin, domain.RecipientCustomer} {
+		if _, text, _ := m.OrderMail(to, data); !strings.Contains(text, "\nPort      5,90 €\n") {
+			t.Errorf("shipping missing in the email to %s:\n%s", to, text)
+		}
+	}
 	// Without a notification address, a reply would not reach the photographer (B2).
 	data.Portfolio.Settings.NotifyEmail = ""
 	if _, text, _ = m.OrderMail(domain.RecipientCustomer, data); strings.Contains(text, "Répondez") {

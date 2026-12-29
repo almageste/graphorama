@@ -47,7 +47,7 @@ func Orders(t *testing.T, newRepos func(t *testing.T) (GalleryRepos, app.OrderRe
 		n++
 		return domain.Order{ID: domain.OrderID(fmt.Sprintf("60000000-0000-4000-8000-%012d", n)), PortfolioID: pid,
 			Items:       []domain.OrderItem{{PhotoID: ph, ProductID: pr, Quantity: 1, UnitAmountCents: 6500, PhotoTitle: "Lac", ProductLabel: "A3"}},
-			AmountCents: 6500, Currency: "EUR", Status: domain.OrderPaid, PaymentProvider: "stripe", PaymentRef: ref,
+			AmountCents: 7090, ShippingCents: 590, Currency: "EUR", Status: domain.OrderPaid, PaymentProvider: "stripe", PaymentRef: ref,
 			CustomerName: "Camille R.", CustomerEmail: "camille@example.com", CreatedAt: created,
 			Shipping: domain.Address{Name: "Camille R.", Line1: "12 rue des Lilas", PostalCode: "35000", City: "Rennes", Country: "FR"}}
 	}
@@ -74,7 +74,7 @@ func Orders(t *testing.T, newRepos func(t *testing.T) (GalleryRepos, app.OrderRe
 	}
 	list, err := repo.List(ctx, a)
 	if err != nil || len(list) != 2 || list[0].Number != 2 || list[1].Shipping.City != "Rennes" || list[1].CustomerEmail != "camille@example.com" ||
-		!list[1].CreatedAt.Equal(at) || list[1].PaymentRef != "cs_1" {
+		!list[1].CreatedAt.Equal(at) || list[1].PaymentRef != "cs_1" || list[1].AmountCents != 7090 || list[1].ShippingCents != 590 {
 		t.Errorf("list: %+v, %v", list, err)
 	}
 	if _, err := repo.FindByID(ctx, b, first.ID); !errors.Is(err, app.ErrOrderNotFound) {

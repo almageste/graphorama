@@ -10,6 +10,20 @@ Vous la transmettez ensuite au laboratoire.
 La vente est facultative : sans compte Stripe, la fiche photo affiche les formats et
 leurs prix, avec un renvoi vers la page Contact.
 
+## Avant de vendre
+
+:::caution[Attention]
+Vendre ou expédier certains produits peut s'accompagner d'obligations légales. Elles dépendent de votre
+pays, de votre statut et de ce que vous vendez. Par exemple :
+
+- **les éditions limitées** : des règles peuvent s'appliquer aux œuvres d'art, ou aux ventes sous le statut
+  d'artiste-auteur ;
+- **les livres** : un ouvrage vendu au public peut devoir être déclaré ou déposé (dépôt légal).
+
+Ce ne sont que des exemples, et Graphorama ne vérifie rien de tout cela à votre place. **Ceci n'est pas un
+conseil juridique** : faites vos propres recherches, ou consultez un expert du domaine.
+:::
+
 ## Ce que voit l'acheteur
 
 1. Sur la fiche photo, il choisit un format (Admin > Produits, puis la fiche de chaque photo)
@@ -55,10 +69,43 @@ France y étaient imprimés, et ses livres rigides en Allemagne.
 
 Un livre commandé ne se supprime pas : masquez-le, ou retirez-le de la vente.
 
+## Frais de port
+
+Par défaut, rien ne s'ajoute au prix des produits : incluez le port dans vos prix, ou réglez les frais
+de port dans *Admin > Frais de port*. Graphorama n'impose aucun montant.
+
+1. Créez un **groupe**, avec le nom que vous voulez. Un groupe par imprimeur est un bon début, puisque
+   chacun envoie son propre colis ; « Tirages signés » peut en être un autre, plus cher si les tirages
+   passent par chez vous.
+2. Donnez-lui un tarif pour le **premier exemplaire**, et un pour **chaque exemplaire en plus**.
+3. Sur la page de chaque produit, dans *Produits*, choisissez son groupe.
+
+Dans un panier, les produits d'un même groupe partagent leur port, et les frais des différents groupes
+s'additionnent. Avec 5 € puis 1 € pour « Labo », et 15 € puis 5 € pour « Tirages signés », deux tirages
+du labo et un tirage signé coûtent 6 € + 15 € = 21 € de port.
+
+- **Un tarif propre à un produit** : un grand format, par exemple, peut remplacer le tarif de son groupe
+  par le sien. Dans le colis d'un groupe, le tarif « premier exemplaire » le plus élevé est payé une fois,
+  et tous les autres exemplaires paient leur tarif « en plus ». Un produit avec son propre tarif et sans
+  groupe voyage seul.
+- **Un autre tarif à partir d'un montant** : un groupe peut coûter un autre prix, ou rien, dès que le
+  panier contient assez de ses produits. Seuls les produits du groupe comptent. Exemple : 3 €, puis
+  0,01 € à partir de 35 €.
+- Un produit sans groupe ni tarif est expédié sans frais. La page *Frais de port* liste ceux en vente.
+- L'acheteur voit le port d'un exemplaire sur la fiche photo, puis le montant exact dans le panier, sur la
+  page de paiement et dans les e-mails. Le nom des groupes n'est affiché qu'à vous.
+- Un format vendu en édition limitée est un produit à part : mettez-le dans le groupe des tirages signés.
+- Les tarifs sont les mêmes pour tous les pays de livraison.
+- Un changement s'applique tout de suite. Une commande garde le montant payé.
+
+Certains produits ont des règles légales sur le port, selon le pays : à vous de choisir des tarifs qui les
+respectent.
+
 ## Éditions limitées
 
 Un format vendu en édition limitée est un produit à part dans le catalogue, du type **Tirage d'art
-numéroté**. Les autres produits restent libres, sans limite.
+numéroté**. Les autres produits restent libres, sans limite. Des règles légales peuvent s'appliquer : voir
+[Avant de vendre](#avant-de-vendre).
 
 1. Dans *Produits*, ajoutez par exemple « 20 × 30 cm, numéroté », du type *Tirage d'art numéroté*.
 2. Sur la page d'une photo, cochez-le dans les produits proposés et enregistrez. Le site ne l'affiche
@@ -112,9 +159,9 @@ dans un format, son produit reste un tirage d'art numéroté.
   correspondre au même format.
 - Terminer une édition arrête sa vente pour de bon. Une édition ne se supprime que tant qu'aucun tirage
   n'est numéroté.
-- En France, une photographie n'est une œuvre d'art pour les impôts que dans la limite de 30
-  exemplaires signés et numérotés, tous formats et supports confondus. L'administration le rappelle
-  au-delà de 30, sans rien bloquer.
+- Au-delà de 30 exemplaires d'une photo, l'administration affiche un rappel sur les règles fiscales
+  françaises des œuvres d'art, sans rien bloquer. Ce n'est pas un conseil juridique : voir
+  [Avant de vendre](#avant-de-vendre).
 
 ## Connecter votre compte Stripe
 
