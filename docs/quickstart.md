@@ -48,5 +48,6 @@ first photo.
 
 - [Publish and organize your photos](admin.md)
 - [Change the look](themes.md)
-- [Sell prints](sales.md), in [limited editions](sales.md#limited-editions) if you want to
+- [Sell prints](sales.md), in [limited editions](sales.md#limited-editions) if you want to, and your
+  [photo books](admin.md#photo-books)
 - [All the guides](guides.md)

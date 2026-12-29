@@ -50,7 +50,7 @@ without online purchase.
 
 A [photo book](admin.md#photo-books) is bought from its page, in the same cart as the prints: one payment
 page, one order. The page of the order leads to the book and downloads its PDF, through a private link
-valid for 15 minutes.
+valid for 15 minutes. Legal rules may apply: see [Before you sell](#before-you-sell).
 
 - **By hand**: you print the book or take it from your stock, then mark the order as shipped.
 - **With [Gelato](#print-automatically-with-gelato)**: on the page of the book, set *Printing* to *Gelato*

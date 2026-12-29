@@ -6,7 +6,7 @@ Une API JSON sur HTTP pour publier et gérer les photos d'un site depuis un prog
 script, une synchronisation avec un autre outil. La [commande `graphorama`](cli.md) n'utilise rien d'autre.
 
 Elle couvre les photos, les tags et les copies du serveur. Les commandes, les éditions limitées, les
-artistes, l'apparence et les réglages ne sont que dans l'administration.
+livres photo, les frais de port, les artistes, l'apparence et les réglages ne sont que dans l'administration.
 
 :::caution[Attention]
 L'API n'a pas encore de numéro de version. Une nouvelle version de Graphorama peut la changer ; les notes de

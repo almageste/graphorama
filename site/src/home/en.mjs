@@ -1,9 +1,9 @@
 // Texts of the home page. fr.mjs has the same shape: the build fails if a key is missing.
 export default {
   title: 'Graphorama, the photo gallery you host yourself',
-  description: 'Free software to put your photos online on your own site, choose its look, and sell prints if you want to.',
+  description: 'Free software to put your photos online on your own site, choose its look, and sell prints and photo books if you want to.',
   heading: 'Your photos, on your own site.',
-  intro: 'Graphorama is a free photo gallery that runs on your own server. Publish from your browser, choose how it looks, and sell prints if you want to.',
+  intro: 'Graphorama is a free photo gallery that runs on your own server. Publish from your browser, choose how it looks, and sell prints and photo books if you want to.',
   start: 'Get started',
   watch: 'Watch the video tour',
   code: 'See the code',
@@ -17,13 +17,13 @@ export default {
     label: 'Documentation',
     items: [
       { title: 'Quick start', text: 'Try Graphorama on your computer, or put your gallery online with one command.', links: [['Choose your way', 'quickstart/'], ['Install on a server, step by step', 'install/']] },
-      { title: 'Guides', text: 'Publish, change the look, sell prints, update and back up: one page for each job.', links: [['All the guides', 'guides/'], ['Publish and organize photos', 'admin/']] },
+      { title: 'Guides', text: 'Publish, change the look, sell prints and books, update and back up: one page for each job.', links: [['All the guides', 'guides/'], ['Publish and organize photos', 'admin/']] },
       { title: 'Contribute', text: 'How the code is organized, the HTTP API, and how to propose a change.', links: [['Architecture', 'architecture/'], ['API reference', 'api/'], ['Work on the code', 'contributing/']] },
     ],
   },
   tour: {
     title: 'See it at work',
-    text: 'Publish, choose a look, sell a numbered print: the whole tour in less than two minutes, without sound.',
+    text: 'Publish, choose a look, sell a numbered print or a photo book: the whole tour in a little over two minutes, without sound.',
     label: 'Video tour of Graphorama, without sound',
     link: ['What the video shows, step by step', 'tour/'],
   },
@@ -42,9 +42,9 @@ export default {
     link: ['Publish and organize photos', 'admin/'],
   },
   sell: {
-    title: 'Sell prints, if you want to',
+    title: 'Sell prints and books, if you want to',
     text: 'Choose the sizes and the prices. Your visitors pay by card through your own Stripe account, without creating an account on your site.',
-    points: ['Numbered prints in limited editions, with a register and a certificate to sign', 'You check each order before it goes to the lab, or let Gelato print and ship it', 'The buyer follows the order on a private page', 'Print files stay private: nobody downloads them from the site'],
+    points: ['Numbered prints in limited editions, with a register and a certificate to sign', 'Your photo books, with a few pages to look through, on the page of their series', 'Shipping costs by group of products, shown before payment', 'You check each order before it goes to the lab, or let Gelato print and ship it', 'The buyer follows the order on a private page', 'Print files stay private: nobody downloads them from the site'],
     link: ['How selling works', 'sales/'],
   },
   own: {

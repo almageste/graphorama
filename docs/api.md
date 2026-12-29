@@ -5,8 +5,8 @@
 A JSON API over HTTP to publish and manage the photos of a site from a program: an export plugin, a script,
 a sync with another tool. The [`graphorama` command](cli.md) uses nothing else.
 
-It covers photos, tags and copies of the server. Orders, limited editions, artists, appearance and settings are only
-in the administration.
+It covers photos, tags and copies of the server. Orders, limited editions, photo books, shipping costs, artists,
+appearance and settings are only in the administration.
 
 :::caution
 The API has no version number yet. A release may change it; the release notes will say so.

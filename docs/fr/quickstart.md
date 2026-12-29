@@ -48,5 +48,6 @@ location à la première photo.
 
 - [Publier et organiser vos photos](admin.md)
 - [Changer l'apparence](themes.md)
-- [Vendre des tirages](sales.md), en [éditions limitées](sales.md#éditions-limitées) si vous le souhaitez
+- [Vendre des tirages](sales.md), en [éditions limitées](sales.md#éditions-limitées) si vous le souhaitez,
+  et vos [livres photo](admin.md#livres-photo)
 - [Tous les guides](guides.md)

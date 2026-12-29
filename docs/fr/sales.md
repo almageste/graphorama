@@ -54,7 +54,8 @@ carte) reste affiché, sans achat en ligne.
 
 Un [livre photo](admin.md#livres-photo) s'achète depuis sa page, dans le même panier que les tirages : une
 seule page de paiement, une seule commande. La page de la commande mène au livre et télécharge son PDF,
-par un lien privé valable 15 minutes.
+par un lien privé valable 15 minutes. Des règles légales peuvent s'appliquer : voir
+[Avant de vendre](#avant-de-vendre).
 
 - **À la main** : vous imprimez le livre ou le prenez dans votre stock, puis vous marquez la commande
   comme expédiée.

@@ -1,9 +1,9 @@
 // Textes français de la page d'accueil, mêmes clés que en.mjs.
 export default {
   title: 'Graphorama, la galerie photo que vous hébergez vous-même',
-  description: 'Un logiciel libre pour mettre vos photos en ligne sur votre propre site, choisir son apparence et vendre des tirages si vous le souhaitez.',
+  description: 'Un logiciel libre pour mettre vos photos en ligne sur votre propre site, choisir son apparence et vendre des tirages et des livres photo si vous le souhaitez.',
   heading: 'Vos photos, sur votre propre site.',
-  intro: 'Graphorama est une galerie photo libre qui tourne sur votre serveur. Publiez depuis votre navigateur, choisissez son apparence et vendez des tirages si vous le souhaitez.',
+  intro: 'Graphorama est une galerie photo libre qui tourne sur votre serveur. Publiez depuis votre navigateur, choisissez son apparence et vendez des tirages et des livres photo si vous le souhaitez.',
   start: 'Commencer',
   watch: 'Regarder la visite en vidéo',
   code: 'Voir le code',
@@ -17,13 +17,13 @@ export default {
     label: 'Documentation',
     items: [
       { title: 'Démarrage rapide', text: 'Essayez Graphorama sur votre ordinateur, ou mettez votre galerie en ligne avec une seule commande.', links: [['Choisir sa voie', 'quickstart/'], ['Installer sur un serveur, pas à pas', 'install/']] },
-      { title: 'Guides', text: "Publier, changer l'apparence, vendre des tirages, mettre à jour et sauvegarder : une page pour chaque tâche.", links: [['Tous les guides', 'guides/'], ['Publier et organiser ses photos', 'admin/']] },
+      { title: 'Guides', text: "Publier, changer l'apparence, vendre des tirages et des livres, mettre à jour et sauvegarder : une page pour chaque tâche.", links: [['Tous les guides', 'guides/'], ['Publier et organiser ses photos', 'admin/']] },
       { title: 'Contribuer', text: "L'organisation du code, l'API HTTP et la façon de proposer une modification.", links: [['Architecture', 'architecture/'], ["Référence de l'API", 'api/'], ['Travailler sur le code', 'contributing/']] },
     ],
   },
   tour: {
     title: "Voyez-la à l'œuvre",
-    text: 'Publier, choisir une apparence, vendre un tirage numéroté : toute la visite en moins de deux minutes, sans son.',
+    text: 'Publier, choisir une apparence, vendre un tirage numéroté ou un livre photo : toute la visite en un peu plus de deux minutes, sans son.',
     label: 'Visite de Graphorama en vidéo, sans son',
     link: ['Ce que montre la vidéo, étape par étape', 'tour/'],
   },
@@ -42,9 +42,9 @@ export default {
     link: ['Publier et organiser ses photos', 'admin/'],
   },
   sell: {
-    title: 'Vendez des tirages, si vous le souhaitez',
+    title: 'Vendez des tirages et des livres, si vous le souhaitez',
     text: 'Choisissez les formats et les prix. Vos visiteurs paient par carte sur votre propre compte Stripe, sans créer de compte sur votre site.',
-    points: ["Des tirages numérotés en édition limitée, avec un registre et un certificat à signer", "Vous vérifiez chaque commande avant l'envoi au laboratoire, ou vous laissez Gelato imprimer et expédier", "L'acheteur suit sa commande sur une page privée", "Les fichiers d'impression restent privés : personne ne les télécharge depuis le site"],
+    points: ["Des tirages numérotés en édition limitée, avec un registre et un certificat à signer", "Vos livres photo, avec quelques pages à feuilleter, sur la page de leur série", "Des frais de port par groupe de produits, annoncés avant le paiement", "Vous vérifiez chaque commande avant l'envoi au laboratoire, ou vous laissez Gelato imprimer et expédier", "L'acheteur suit sa commande sur une page privée", "Les fichiers d'impression restent privés : personne ne les télécharge depuis le site"],
     link: ['Comment fonctionne la vente', 'sales/'],
   },
   own: {
