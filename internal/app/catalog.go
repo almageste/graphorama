@@ -22,6 +22,10 @@ type ProductInput struct {
 	Provider    string
 	ProviderRef string
 	Active      bool
+	// Shipping costs (F-80): group, and rate of its own.
+	ShippingGroup domain.ShippingGroupID
+	OwnShipping   bool
+	Shipping      domain.ShippingRate
 }
 
 // Catalog groups the use cases of the catalog.
@@ -86,6 +90,7 @@ func (uc Catalog) Update(ctx context.Context, pid domain.PortfolioID, id domain.
 func (uc Catalog) save(ctx context.Context, p domain.Product, in ProductInput, numbered bool) (domain.Product, error) {
 	before := p
 	p.Kind, p.Label, p.PriceCents, p.Provider, p.ProviderRef, p.Active = in.Kind, in.Label, in.PriceCents, in.Provider, in.ProviderRef, in.Active
+	p.ShippingGroup, p.OwnShipping, p.Shipping = in.ShippingGroup, in.OwnShipping, in.Shipping
 	p, err := domain.NewProduct(p)
 	if err != nil {
 		return domain.Product{}, err

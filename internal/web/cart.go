@@ -94,6 +94,8 @@ func sameLines(a, b []app.CartLine) bool {
 type CartView struct {
 	Items []CartItemView
 	Total string
+	// Shipping is included in Total; empty: the site charges none (F-80).
+	Shipping string
 	// Count is the number of prints (sum of the quantities).
 	Count string
 	// Notice reports an addition or removed items; Error a payment that could not be opened.
@@ -171,7 +173,10 @@ func (s *server) cart(w http.ResponseWriter, r *http.Request, p domain.Portfolio
 		count += it.Quantity
 	}
 	if len(v.Items) > 0 {
-		view.Total, view.Count = tr.Price(v.TotalCents, v.Currency), tr.N("%d print|%d prints", count)
+		view.Total, view.Count = tr.Price(v.TotalCents+v.Shipping.Cents, v.Currency), tr.N("%d print|%d prints", count)
+	}
+	if v.Shipping.Charged {
+		view.Shipping = shippingPrice(tr, v.Shipping.Cents)
 	}
 	data := s.newPage(p, tr.T("Cart"), "")
 	data.NoStore, data.Nav = true, "cart"
