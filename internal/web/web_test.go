@@ -80,7 +80,7 @@ func newFixtureWith(t *testing.T, configure func(*Options, memory.Gallery), port
 		Theme:         themes.Default(),
 		Health:        app.CheckHealth{Probes: []app.HealthProbe{probe{&healthy}}},
 		Portfolios:    app.ResolvePortfolio{Portfolios: repo},
-		Gallery:       app.Gallery{Photos: g.Photos, Series: g.Series, Tags: g.Tags},
+		Gallery:       app.Gallery{Photos: g.Photos, Series: g.Series, Tags: g.Tags, Books: g.Books},
 		Images:        cdn{},
 		Markdown:      markdownStub{},
 		PublicFiles:   public,

@@ -231,6 +231,12 @@ func (s *server) sitemap(w http.ResponseWriter, r *http.Request, p domain.Portfo
 	for _, ss := range sm.Series {
 		set.URLs = append(set.URLs, sitemapURL{Loc: base + seriesURL(ss.Series.Slug)})
 	}
+	if len(sm.Books) > 0 {
+		set.URLs = append(set.URLs, sitemapURL{Loc: base + "/books"})
+	}
+	for _, b := range sm.Books {
+		set.URLs = append(set.URLs, sitemapURL{Loc: base + bookURL(b.Slug), LastMod: b.UpdatedAt.UTC().Format("2006-01-02")})
+	}
 	for _, u := range sm.Tags {
 		set.URLs = append(set.URLs, sitemapURL{Loc: base + tagURL(u.Tag.Slug)})
 	}

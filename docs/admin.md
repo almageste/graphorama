@@ -88,7 +88,8 @@ holds what visitors see and what the printer needs.
    like photos.
 3. Add the PDF, 1 GB at most. The site checks that it opens and counts its pages. Prefer PDF/X-4, without a
    password. It goes to the private storage: visitors never see it, and you can download it again from this page.
-4. Tick *Show the book on the site*, then *For sale*, and save.
+4. Tick *Show the book on the site*, then *For sale*, and save. *Books* appears in the menu of the site as
+   soon as one book is shown. A book that is not for sale shows no price.
 
 With S3 buckets, the PDF needs the same CORS rule as the print files, on the private bucket.
 

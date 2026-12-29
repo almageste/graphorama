@@ -55,7 +55,7 @@ func newAdminFixture(t *testing.T, mutate ...func(*Options)) *adminFixture {
 	opts := Options{
 		Theme:      themes.Default(),
 		Portfolios: app.ResolvePortfolio{Portfolios: repo},
-		Gallery:    app.Gallery{Photos: f.gallery.Photos, Series: f.gallery.Series, Tags: f.gallery.Tags, Artists: f.gallery.Artists, Editions: f.gallery.Editions},
+		Gallery:    app.Gallery{Photos: f.gallery.Photos, Series: f.gallery.Series, Tags: f.gallery.Tags, Artists: f.gallery.Artists, Editions: f.gallery.Editions, Books: f.gallery.Books},
 		Images:     cdn{},
 		Markdown:   markdownStub{},
 		Admin: &Admin{
@@ -67,7 +67,7 @@ func newAdminFixture(t *testing.T, mutate ...func(*Options)) *adminFixture {
 			ChangePassword: app.ChangePassword{Users: f.users, Sessions: f.sessions, Hasher: hasher, Throttle: memory.NewLoginThrottle(), Clock: f.clock},
 		},
 	}
-	g := app.Gallery{Photos: f.gallery.Photos, Series: f.gallery.Series, Tags: f.gallery.Tags, Artists: f.gallery.Artists, Editions: f.gallery.Editions}
+	g := app.Gallery{Photos: f.gallery.Photos, Series: f.gallery.Series, Tags: f.gallery.Tags, Artists: f.gallery.Artists, Editions: f.gallery.Editions, Books: f.gallery.Books}
 	f.webFiles, f.printFiles = &memory.PublicFileStore{}, &memory.PrivateFileStore{}
 	ids := &memory.IDGenerator{}
 	opts.Admin.Photos = &AdminPhotos{

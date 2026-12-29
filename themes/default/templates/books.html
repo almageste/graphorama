@@ -1,0 +1,10 @@
+{{define "content"}}
+<section class="wrap page-head">
+<h1 class="display rise">{{t "Books"}}</h1>
+</section>
+<section class="wrap section--tight">
+<ul class="photo-grid book-grid" role="list">
+{{range .Body.Books}}<li class="photo-grid__item rise">{{template "card" .}}</li>
+{{end}}</ul>
+</section>
+{{end}}

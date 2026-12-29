@@ -155,6 +155,7 @@ func run(ctx context.Context, logger *slog.Logger, lookup config.Lookup) error {
 		Tags:     postgres.TagRepository{Pool: pool},
 		Artists:  postgres.ArtistRepository{Pool: pool},
 		Editions: postgres.EditionRepository{Pool: pool},
+		Books:    postgres.BookRepository{Pool: pool},
 	}
 	probes := []app.HealthProbe{postgres.HealthProbe{Pool: pool}}
 	theme, themeCache := themes.Default(), "public, max-age=3600"
@@ -359,7 +360,7 @@ func run(ctx context.Context, logger *slog.Logger, lookup config.Lookup) error {
 		Catalog:  &app.Catalog{Products: products, Editions: gallery.Editions, Clock: clock, IDs: ids, CheckLab: printing.CheckProduct},
 		Editions: &app.Editions{Editions: gallery.Editions, Artists: gallery.Artists, Photos: gallery.Photos, Orders: postgres.OrderRepository{Pool: pool}, IDs: ids, Clock: clock},
 		Artists:  &app.Artists{Artists: gallery.Artists, IDs: ids},
-		Books: &app.Books{Books: postgres.BookRepository{Pool: pool}, WebFiles: publicFiles, PrintFiles: privateFiles,
+		Books: &app.Books{Books: gallery.Books, WebFiles: publicFiles, PrintFiles: privateFiles,
 			Inspector: pdf.Inspector{}, IDs: ids, Clock: clock},
 		Shipping: &app.ShippingGroups{Groups: shipping, IDs: ids},
 		Orders: &app.ManageOrders{Editions: gallery.Editions, Orders: orders, Photos: gallery.Photos, Products: products,

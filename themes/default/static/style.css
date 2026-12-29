@@ -445,6 +445,13 @@ fieldset.formats { margin: 0; padding: 0; border: 0; min-width: 0; }
 .related { display: grid; grid-template-columns: repeat(auto-fill, minmax(min(17.5rem, 100%), 1fr)); gap: 2.5rem; margin-top: 2rem; }
 .related .ph { aspect-ratio: 4 / 3; }
 
+/* Photo books (F-44): covers and pages are shown whole, in any format. */
+.book-grid .ph img { object-fit: contain; }
+.book-cover { cursor: auto; }
+.purchase__title + .format { margin-block: 1.5rem 0; }
+ul.book-pages { display: grid; grid-template-columns: repeat(auto-fill, minmax(min(var(--column-min), 100%), 1fr)); gap: var(--gutter); align-items: start; margin-top: 2rem; }
+.book-pages img { display: block; width: 100%; height: auto; }
+
 /* Full-screen viewer (progressive enhancement: without JavaScript, the link opens the image). */
 .viewer {
   width: 100vw;

@@ -10,6 +10,7 @@ type Sitemap struct {
 	Photos []domain.Photo
 	Series []SeriesSummary
 	Tags   []TagUsage
+	Books  []domain.Book
 }
 
 // BuildSitemap lists every public page to index (F-09).
@@ -25,6 +26,9 @@ func (uc BuildSitemap) Execute(ctx context.Context, pid domain.PortfolioID) (Sit
 		return Sitemap{}, err
 	}
 	if s.Tags, err = uc.Tags.ListUsed(ctx, pid); err != nil {
+		return Sitemap{}, err
+	}
+	if s.Books, err = uc.PublishedBooks(ctx, pid); err != nil {
 		return Sitemap{}, err
 	}
 	return s, nil
