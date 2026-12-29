@@ -131,6 +131,8 @@ func cartNotice(tr *translator, key string) string {
 		return tr.T("The book is in your cart.")
 	case "book-capped":
 		return tr.T("The book is in your cart, with %d copies: this is the maximum.", domain.MaxOrderQuantity)
+	case "together":
+		return tr.T("Your cart already held items: here is the whole order, check it before paying.")
 	case "removed":
 		return tr.T("The item has been removed from your cart.")
 	case "capped":
@@ -291,6 +293,50 @@ func (s *server) cartAdd(w http.ResponseWriter, r *http.Request, p domain.Portfo
 		return
 	}
 	back("cart=added")
+}
+
+// orderWithCart handles "Order" on the page of a photo or a book when the cart already holds items:
+// the item joins them and the visitor checks the whole order on the "Cart" page, so that nothing is
+// left behind. It returns false if there is nothing to group: the direct purchase goes on, and
+// explains what is wrong with an item that cannot be ordered.
+func (s *server) orderWithCart(w http.ResponseWriter, r *http.Request, p domain.Portfolio, l app.CartLine) bool {
+	lines := app.MergeCartLines(readCart(r))
+	if s.opts.Cart == nil || len(lines) == 0 || l.Quantity < 1 || l.Quantity > domain.MaxOrderQuantity {
+		return false
+	}
+	item, err := s.opts.Cart.Execute(r.Context(), p.ID, []app.CartLine{l})
+	if err == nil && (len(item.Items) == 0 || item.Items[0].Edition != nil && l.Quantity > 1) {
+		return false
+	}
+	var cart app.CartView
+	if err == nil {
+		cart, err = s.opts.Cart.Execute(r.Context(), p.ID, lines)
+	}
+	if err != nil {
+		s.serverError(w, r, err)
+		return true
+	}
+	if len(cart.Items) == 0 {
+		return false
+	}
+	w.Header().Set("Cache-Control", "no-store")
+	// "Add to cart" then "Order" on the same page is a single wish: the quantities are not added up.
+	known := false
+	for i := range lines {
+		if lines[i].PhotoSlug == l.PhotoSlug && lines[i].Product == l.Product {
+			lines[i].Quantity, known = max(lines[i].Quantity, l.Quantity), true
+		}
+	}
+	if !known {
+		lines = append(lines, l)
+	}
+	if len(lines) > domain.MaxCartLines {
+		s.redirect(w, r, itemPage(r.PostForm)+"?purchase=cart-full#purchase", http.StatusSeeOther)
+		return true
+	}
+	s.writeCart(w, lines)
+	s.redirect(w, r, "/cart?cart=together", http.StatusSeeOther)
+	return true
 }
 
 // cartUpdate changes the quantity of a cart item; 0 removes it.

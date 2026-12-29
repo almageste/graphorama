@@ -28,12 +28,16 @@ conseil juridique** : faites vos propres recherches, ou consultez un expert du d
 
 1. Sur la fiche photo, il choisit un format (Admin > Produits, puis la fiche de chaque photo)
    et une quantité (1 à 10). Le bouton affiche le total.
-2. « Commander » ouvre la page de paiement de Stripe, avec la vignette web filigranée, le
+2. Si le panier est vide, « Commander » ouvre la page de paiement de Stripe, avec la vignette web filigranée, le
    format, la quantité et le prix. Stripe demande l'adresse de livraison.
 3. Ou bien « Ajouter au panier » : il reste sur la fiche et continue sa visite. Le lien
    « Panier » du menu (avec le nombre d'articles) mène à la page du panier : quantités,
    retrait d'un article, total, puis « Commander » ouvre une seule page de paiement avec
-   une ligne par article.
+   une ligne par article. Sur téléphone, une icône de panier à côté du menu affiche ce
+   nombre dans une pastille rouge.
+   Si le panier contient déjà des articles, « Commander » sur la page d'une photo ou d'un
+   livre y ajoute l'article et mène à la page du panier : l'acheteur vérifie la commande
+   complète, puis paie une seule fois.
 4. Après le paiement, il revient sur la page « Merci » de la galerie, et le panier se vide.
 
 Le panier est gardé dans un cookie du navigateur pendant 30 jours, sans compte : il ne
