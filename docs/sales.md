@@ -9,6 +9,19 @@ page, and the order appears in the administration. You then pass it on to the la
 Sales are optional: without a Stripe account, the photo page shows the formats and their
 prices, with a link to the Contact page.
 
+## Before you sell
+
+:::caution
+Selling or shipping some products can come with legal obligations. They depend on your country, on your
+status and on what you sell. For example:
+
+- **limited editions**: rules may apply to works of art, or to sales made with the status of an artist;
+- **books**: a work sold to the public may have to be registered or deposited (legal deposit).
+
+These are only examples, and Graphorama does not check any of it for you. **This is not legal advice**: do
+your own research, or ask an expert in the field.
+:::
+
 ## What the buyer sees
 
 1. On the photo page, they choose a format (Admin > Products, then the page of each photo) and a
@@ -33,7 +46,8 @@ without online purchase.
 ## Limited editions
 
 A size sold in limited editions is a product of its own in the catalog, of the type **Numbered art
-print**. The other products stay free, without a limit.
+print**. The other products stay free, without a limit. Legal rules may apply: see
+[Before you sell](#before-you-sell).
 
 1. In *Products*, add for example "20 × 30 cm, numbered", of the type *Numbered art print*.
 2. On the page of a photo, tick it in *Products on offer* and save. The site does not show it yet.
@@ -83,9 +97,8 @@ numbered art print.
   catalog. Its price and its lab can still change: a new lab reference must be for the same size.
 - Closing an edition ends its sale for good. An edition can only be deleted while no print is
   numbered.
-- In France, a photograph only counts as a work of art for taxes up to 30 signed and numbered
-  prints, all sizes and media together. The administration reminds you of it above 30, without
-  blocking anything.
+- Above 30 prints of a photo, the administration shows a reminder about the French tax rules on works of
+  art, without blocking anything. It is not legal advice: see [Before you sell](#before-you-sell).
 
 ## Connect your Stripe account
 
