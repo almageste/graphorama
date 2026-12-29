@@ -9,6 +9,7 @@ import (
 	"time"
 
 	"github.com/jackc/pgx/v5"
+	"github.com/jackc/pgx/v5/pgconn"
 	"github.com/jackc/pgx/v5/pgxpool"
 
 	"github.com/almageste/graphorama/internal/app"
@@ -481,6 +482,11 @@ type ProductRepository struct{ Pool *pgxpool.Pool }
 
 var _ app.ProductRepository = ProductRepository{}
 
+// execer is a pool or a transaction.
+type execer interface {
+	Exec(ctx context.Context, sql string, args ...any) (pgconn.CommandTag, error)
+}
+
 // productColumns reads a product of the table named pr.
 const productColumns = `pr.id, pr.portfolio_id, pr.kind, pr.label, pr.provider, coalesce(pr.provider_ref, ''), pr.price_cents, pr.currency, pr.active,
 	coalesce(pr.shipping_group_id::text, ''), pr.shipping_first_cents IS NOT NULL, coalesce(pr.shipping_first_cents, 0), coalesce(pr.shipping_extra_cents, 0)`
@@ -493,6 +499,10 @@ func scanProduct(row pgx.Row) (domain.Product, error) {
 }
 
 func (r ProductRepository) Save(ctx context.Context, p domain.Product) error {
+	return saveProduct(ctx, r.Pool, p)
+}
+
+func saveProduct(ctx context.Context, db execer, p domain.Product) error {
 	if p.ShippingGroup != "" && !isUUID(string(p.ShippingGroup)) {
 		return fmt.Errorf("product %s: %w", p.ID, app.ErrShippingGroupNotFound)
 	}
@@ -500,7 +510,7 @@ func (r ProductRepository) Save(ctx context.Context, p domain.Product) error {
 	if p.OwnShipping {
 		first, extra = p.Shipping.FirstCents, p.Shipping.ExtraCents
 	}
-	tag, err := r.Pool.Exec(ctx, `
+	tag, err := db.Exec(ctx, `
 		INSERT INTO products (id, portfolio_id, kind, label, provider, provider_ref, price_cents, currency, active,
 			shipping_group_id, shipping_first_cents, shipping_extra_cents)
 		VALUES ($1, $2, $3, $4, $5, $6, $7, $8, $9, $10, $11, $12)
@@ -526,7 +536,9 @@ func (r ProductRepository) Save(ctx context.Context, p domain.Product) error {
 func (r ProductRepository) List(ctx context.Context, pid domain.PortfolioID) ([]domain.Product, error) {
 	rows, err := r.Pool.Query(ctx, `
 		SELECT `+productColumns+`
-		FROM products pr WHERE portfolio_id = $1 ORDER BY price_cents, label, id`, pid)
+		FROM products pr WHERE portfolio_id = $1
+			AND NOT EXISTS (SELECT 1 FROM books b WHERE b.portfolio_id = pr.portfolio_id AND b.product_id = pr.id)
+		ORDER BY price_cents, label, id`, pid)
 	if err != nil {
 		return nil, err
 	}

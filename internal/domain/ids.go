@@ -20,4 +20,6 @@ type (
 	ReservationID string
 	// ArtistID identifies an artist of a portfolio (F-76).
 	ArtistID string
+	// BookID identifies a photo book (F-44).
+	BookID string
 )
