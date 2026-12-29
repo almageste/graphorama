@@ -31,6 +31,9 @@ func (r *BookRepository) Save(_ context.Context, b domain.Book) error {
 	if old, ok := r.d.books[b.ID]; ok && (old.PortfolioID != b.PortfolioID || old.Product.ID != b.Product.ID) {
 		return fmt.Errorf("book %s: %w", b.ID, app.ErrBookNotFound)
 	}
+	if s, ok := r.d.series[b.SeriesID]; b.SeriesID != "" && (!ok || s.PortfolioID != b.PortfolioID) {
+		return fmt.Errorf("book %s: %w", b.Slug, app.ErrSeriesNotFound)
+	}
 	for _, x := range r.d.books {
 		if x.ID == b.ID || x.PortfolioID != b.PortfolioID {
 			continue

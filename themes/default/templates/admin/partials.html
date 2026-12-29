@@ -114,6 +114,9 @@
 <div><label for="price">{{t "Selling price"}} <span class="admin-muted">{{t "(€, tax included)"}}</span></label>
 <input id="price" name="price" required inputmode="decimal" value="{{.Price}}" placeholder="45"></div>
 </div>
+<label for="series">{{t "Series of the book"}} <span class="admin-muted">{{t "(optional)"}}</span></label>
+<select id="series" name="series">{{range .Series}}<option value="{{.Value}}"{{if .Selected}} selected{{end}}>{{.Label}}</option>{{end}}</select>
+<p class="admin-help">{{t "The page of this series offers the book once it is shown on the site."}}</p>
 <div class="admin-row">
 <div><label for="provider">{{t "Printing"}}</label>
 <select id="provider" name="provider">{{range .Providers}}<option value="{{.Value}}"{{if .Selected}} selected{{end}}>{{.Label}}</option>{{end}}</select></div>

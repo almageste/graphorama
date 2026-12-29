@@ -116,6 +116,9 @@ func (s *server) series(w http.ResponseWriter, r *http.Request, p domain.Portfol
 	if view.Description, err = s.markdown(page.Series.DescriptionMD); err == nil {
 		view.Photos, err = s.cards(page.Photos, eagerImages, photoYear, page.Series.Slug)
 	}
+	if err == nil {
+		view.Books, view.BookLink, err = s.seriesBooks(r.Context(), p, page.Books)
+	}
 	if err != nil {
 		s.serverError(w, r, err)
 		return

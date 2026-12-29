@@ -256,13 +256,14 @@ type SeriesRepository interface {
 	FindByID(ctx context.Context, portfolio domain.PortfolioID, id domain.SeriesID) (domain.Series, error)
 	// List returns the series by position, then title.
 	List(ctx context.Context, portfolio domain.PortfolioID) ([]domain.Series, error)
-	// Delete deletes the series; its photos stay, without it. ErrSeriesNotFound if missing.
+	// Delete deletes the series; its photos and its books (F-79) stay, without it. ErrSeriesNotFound if missing.
 	Delete(ctx context.Context, portfolio domain.PortfolioID, id domain.SeriesID) error
 	// SetPhotoOrder gives the photos of the series the ranks 0, 1, 2… in the order of photos. A
 	// photo that is not in the series is ignored; a photo of the series that is not listed keeps
 	// its rank.
 	SetPhotoOrder(ctx context.Context, portfolio domain.PortfolioID, series domain.SeriesID, photos []domain.PhotoID) error
-	// Merge moves the photos of from into into (after its own, in their order), then deletes from.
+	// Merge moves the photos of from into into (after its own, in their order) and its books, then
+	// deletes from.
 	Merge(ctx context.Context, portfolio domain.PortfolioID, from, into domain.SeriesID) error
 }
 

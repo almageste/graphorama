@@ -67,6 +67,44 @@ func Books(t *testing.T, newRepos func(t *testing.T) (GalleryRepos, app.BookRepo
 		t.Errorf("list: %+v, %v", list, err)
 	}
 
+	// The book of a series (F-79).
+	newSeries := func(n string, pid domain.PortfolioID) domain.SeriesID {
+		s := domain.Series{ID: domain.SeriesID("5e000000-0000-4000-8000-00000000000" + n), PortfolioID: pid, Slug: "series-" + n, Title: "Series " + n}
+		if err := g.Series.Save(ctx, s); err != nil {
+			t.Fatal(err)
+		}
+		return s.ID
+	}
+	sea, coast, elsewhere := newSeries("1", a), newSeries("2", a), newSeries("3", b)
+	linked := func(want domain.SeriesID) {
+		t.Helper()
+		if got, err := repo.FindByID(ctx, a, first.ID); err != nil || got.SeriesID != want {
+			t.Errorf("series of the book: %q, %v, want %q", got.SeriesID, err, want)
+		}
+	}
+	told := first
+	told.SeriesID = sea
+	if err := repo.Save(ctx, told); err != nil {
+		t.Fatal(err)
+	}
+	linked(sea)
+	for name, id := range map[string]domain.SeriesID{"of another portfolio (F-51)": elsewhere, "missing": "5e000000-0000-4000-8000-000000000009", "malformed": "x"} {
+		x := told
+		x.SeriesID = id
+		if err := repo.Save(ctx, x); !errors.Is(err, app.ErrSeriesNotFound) {
+			t.Errorf("series %s: %v", name, err)
+		}
+	}
+	linked(sea)
+	if err := g.Series.Merge(ctx, a, sea, coast); err != nil {
+		t.Fatal(err)
+	}
+	linked(coast)
+	if err := g.Series.Delete(ctx, a, coast); err != nil {
+		t.Fatal(err)
+	}
+	linked("")
+
 	// The product of a book is sold like the others, but it is not a size to offer for a photo.
 	mug := domain.Product{ID: "50000000-0000-4000-8000-000000000009", PortfolioID: a, Kind: domain.ProductObject, Label: "Mug", Provider: "manual", Currency: "EUR"}
 	if err := g.Products.Save(ctx, mug); err != nil {

@@ -22,27 +22,34 @@ func (r BookRepository) Save(ctx context.Context, b domain.Book) error {
 	if pictures == nil {
 		pictures = []domain.BookPicture{}
 	}
+	if b.SeriesID != "" && !isUUID(string(b.SeriesID)) {
+		return fmt.Errorf("book %s: %w", b.Slug, app.ErrSeriesNotFound)
+	}
 	return pgx.BeginFunc(ctx, r.Pool, func(tx pgx.Tx) error {
 		if err := saveProduct(ctx, tx, b.Product); err != nil {
 			return err
 		}
 		ct, err := tx.Exec(ctx, `
 			INSERT INTO books (id, portfolio_id, product_id, slug, title, description_md, published, pictures,
-				file_key, file_name, file_bytes, file_pages, created_at, updated_at)
-			VALUES ($1, $2, $3, $4, $5, $6, $7, $8, $9, $10, $11, $12, $13, $14)
+				file_key, file_name, file_bytes, file_pages, created_at, updated_at, series_id)
+			VALUES ($1, $2, $3, $4, $5, $6, $7, $8, $9, $10, $11, $12, $13, $14, $15)
 			ON CONFLICT (id) DO UPDATE SET slug = EXCLUDED.slug, title = EXCLUDED.title,
 				description_md = EXCLUDED.description_md, published = EXCLUDED.published, pictures = EXCLUDED.pictures,
 				file_key = EXCLUDED.file_key, file_name = EXCLUDED.file_name, file_bytes = EXCLUDED.file_bytes,
-				file_pages = EXCLUDED.file_pages, updated_at = EXCLUDED.updated_at
+				file_pages = EXCLUDED.file_pages, updated_at = EXCLUDED.updated_at,
+				series_id = EXCLUDED.series_id
 			WHERE books.portfolio_id = EXCLUDED.portfolio_id AND books.product_id = EXCLUDED.product_id`,
 			b.ID, b.PortfolioID, b.Product.ID, b.Slug, b.Title, b.DescriptionMD, b.Published, pictures,
-			nullIfZero(b.File.Key), b.File.Name, b.File.Bytes, b.File.Pages, b.CreatedAt, b.UpdatedAt)
+			nullIfZero(b.File.Key), b.File.Name, b.File.Bytes, b.File.Pages, b.CreatedAt, b.UpdatedAt, nullIfZero(b.SeriesID))
 		constraint, unique := uniqueConstraint(err)
 		switch {
 		case unique && constraint == "books_file_key":
 			return fmt.Errorf("book %s: %w", b.Slug, app.ErrFileKeyInUse)
 		case unique && constraint == "books_slug_key":
 			return fmt.Errorf("book %s: %w", b.Slug, app.ErrDuplicateSlug)
+		case isForeignKeyViolation(err):
+			// The product was saved just above: only the series can be missing, or of another portfolio.
+			return fmt.Errorf("book %s: %w", b.Slug, app.ErrSeriesNotFound)
 		case err != nil:
 			return err
 		case ct.RowsAffected() == 0:
@@ -54,7 +61,7 @@ func (r BookRepository) Save(ctx context.Context, b domain.Book) error {
 }
 
 const bookQuery = `SELECT b.id, b.portfolio_id, b.slug, b.title, b.description_md, b.published, b.pictures,
-	coalesce(b.file_key, ''), b.file_name, b.file_bytes, b.file_pages, b.created_at, b.updated_at,
+	coalesce(b.file_key, ''), b.file_name, b.file_bytes, b.file_pages, b.created_at, b.updated_at, coalesce(b.series_id::text, ''),
 	` + productColumns + `
 	FROM books b JOIN products pr ON pr.id = b.product_id AND pr.portfolio_id = b.portfolio_id
 	WHERE b.portfolio_id = $1 `
@@ -63,7 +70,7 @@ func scanBook(row pgx.CollectableRow) (domain.Book, error) {
 	var b domain.Book
 	p := &b.Product
 	err := row.Scan(&b.ID, &b.PortfolioID, &b.Slug, &b.Title, &b.DescriptionMD, &b.Published, &b.Pictures,
-		&b.File.Key, &b.File.Name, &b.File.Bytes, &b.File.Pages, &b.CreatedAt, &b.UpdatedAt,
+		&b.File.Key, &b.File.Name, &b.File.Bytes, &b.File.Pages, &b.CreatedAt, &b.UpdatedAt, &b.SeriesID,
 		&p.ID, &p.PortfolioID, &p.Kind, &p.Label, &p.Provider, &p.ProviderRef, &p.PriceCents, &p.Currency, &p.Active,
 		&p.ShippingGroup, &p.OwnShipping, &p.Shipping.FirstCents, &p.Shipping.ExtraCents)
 	b.CreatedAt, b.UpdatedAt = b.CreatedAt.UTC(), b.UpdatedAt.UTC()

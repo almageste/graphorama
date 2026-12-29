@@ -59,6 +59,8 @@ type Book struct {
 	// DescriptionMD is the text of the page of the book.
 	DescriptionMD string
 	Published     bool
+	// SeriesID is the series this book tells, whose page offers it (F-79); empty: none.
+	SeriesID SeriesID
 	// Pictures: the first one is the cover.
 	Pictures []BookPicture
 	File     BookFile

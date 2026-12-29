@@ -18,11 +18,22 @@ func (r *SeriesRepository) Delete(_ context.Context, pid domain.PortfolioID, id 
 		return app.ErrSeriesNotFound
 	}
 	delete(r.d.series, id)
+	r.d.moveBooks(id, "")
 	for pidPhoto, p := range r.d.photos {
 		p.Series = slices.DeleteFunc(slices.Clone(p.Series), func(m domain.SeriesMembership) bool { return m.SeriesID == id })
 		r.d.photos[pidPhoto] = p
 	}
 	return nil
+}
+
+// moveBooks links the books of a series to another one, or to none (call with the lock held).
+func (d *galleryData) moveBooks(from, into domain.SeriesID) {
+	for id, b := range d.books {
+		if b.SeriesID == from {
+			b.SeriesID = into
+			d.books[id] = b
+		}
+	}
 }
 
 func (r *SeriesRepository) SetPhotoOrder(_ context.Context, pid domain.PortfolioID, series domain.SeriesID, photos []domain.PhotoID) error {
@@ -81,6 +92,7 @@ func (r *SeriesRepository) Merge(_ context.Context, pid domain.PortfolioID, from
 		r.d.photos[m.id] = p
 	}
 	delete(r.d.series, from)
+	r.d.moveBooks(from, into)
 	for id, p := range r.d.photos {
 		p.Series = slices.DeleteFunc(slices.Clone(p.Series), func(m domain.SeriesMembership) bool { return m.SeriesID == from })
 		r.d.photos[id] = p

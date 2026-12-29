@@ -1,6 +1,7 @@
 package web
 
 import (
+	"context"
 	"errors"
 	"html/template"
 	"net/http"
@@ -20,7 +21,9 @@ type BookView struct {
 	// Format describes the object: “Hardcover, 21 × 28 cm, 60 pages”.
 	Format      string
 	Description template.HTML
-	Cover       ImageView
+	// Series is the series the book tells (F-79); nil: none.
+	Series *Link
+	Cover  ImageView
 	// Pictures are the pages shown, without the cover.
 	Pictures []ImageView
 	// Price is empty for a book that is only shown.
@@ -104,6 +107,14 @@ func (s *server) book(w http.ResponseWriter, r *http.Request, p domain.Portfolio
 		s.serverError(w, r, err)
 		return
 	}
+	series, err := s.opts.Gallery.SeriesOfBook(r.Context(), b)
+	if err != nil {
+		s.serverError(w, r, err)
+		return
+	}
+	if series != nil {
+		view.Series = &Link{URL: s.path(seriesURL(series.Slug)), Label: series.Title}
+	}
 	for i, pic := range b.Pictures {
 		alt, sizes, width := tr.T("Cover of “%s”", b.Title), photoSizes, 1200
 		if i > 0 {
@@ -126,4 +137,35 @@ func (s *server) book(w http.ResponseWriter, r *http.Request, p domain.Portfolio
 	ph := asPhoto(cover, tr.T("Cover of “%s”", b.Title))
 	s.withOpenGraph(r, &data, p, &ph)
 	s.render(w, r, http.StatusOK, "book", data)
+}
+
+// seriesBooks prepares the books of a series for its page (F-79), and the link that announces them at
+// the top: to the book, or to the list if there are several.
+func (s *server) seriesBooks(ctx context.Context, p domain.Portfolio, list []domain.Book) ([]SeriesBook, *Link, error) {
+	if len(list) == 0 {
+		return nil, nil, nil
+	}
+	tr, online, sold := s.tr(p), s.canSell(ctx, p.ID), false
+	var out []SeriesBook
+	for _, b := range list {
+		cover, _ := b.Cover()
+		img, err := s.image(asPhoto(cover, tr.T("Cover of “%s”", b.Title)), gridSizes, 480, false)
+		if err != nil {
+			return nil, nil, err
+		}
+		v := SeriesBook{URL: s.path(bookURL(b.Slug)), Title: b.Title, Format: b.Product.Label, CanBuy: online && b.SoldOnline(), Image: img}
+		if b.Product.Active {
+			v.Price = tr.Price(b.Product.PriceCents, b.Product.Currency)
+		}
+		sold = sold || v.CanBuy
+		out = append(out, v)
+	}
+	link := &Link{URL: out[0].URL, Label: tr.T("See the book of the series")}
+	if sold {
+		link.Label = tr.T("Buy the book of the series")
+	}
+	if len(out) > 1 {
+		link.URL = "#books"
+	}
+	return out, link, nil
 }

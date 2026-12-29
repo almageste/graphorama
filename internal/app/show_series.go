@@ -14,6 +14,8 @@ type SeriesPage struct {
 	Number int
 	// Prev and Next are the neighboring published series, in the order chosen by the author.
 	Prev, Next *domain.Series
+	// Books are the published books of the series (F-79), newest first.
+	Books []domain.Book
 }
 
 // ShowSeries prepares the page of a series, photos in manual order (F-02). A series without a
@@ -41,6 +43,11 @@ func (uc ShowSeries) Execute(ctx context.Context, pid domain.PortfolioID, slug s
 	if i < len(all)-1 {
 		page.Next = &all[i+1].Series
 	}
+	books, err := uc.PublishedBooks(ctx, pid)
+	if err != nil {
+		return SeriesPage{}, err
+	}
+	page.Books = slices.DeleteFunc(books, func(b domain.Book) bool { return b.SeriesID != s.ID })
 	return page, nil
 }
 
