@@ -29,6 +29,7 @@
       if (el.type === 'checkbox' || el.type === 'radio') el.checked = el.value === values[el.name];
       else if (el.value !== values[el.name]) el.value = values[el.name];
     }
+    nameFonts();
   }
   /** Remembers the state before a change; typing in one field counts as a single change. */
   function remember(field) {
@@ -38,6 +39,33 @@
     lastField = field;
     undo.disabled = false;
   }
+
+  // ---- Lists of fonts: radio buttons in a <details>, each shown in its own font ----
+
+  const fontLists = [...form.querySelectorAll('.fonts')];
+  /** Shows the chosen font on each closed list. */
+  function nameFonts() {
+    for (const list of fontLists) {
+      const chosen = list.querySelector(':checked');
+      if (!chosen) continue;
+      const option = chosen.closest('label'), summary = list.querySelector('summary');
+      for (const part of ['.fonts__sample', '.fonts__name']) summary.querySelector(part).replaceWith(option.querySelector(part).cloneNode(true));
+      summary.setAttribute('aria-label', summary.dataset.label + ', ' + option.querySelector('.fonts__name').textContent);
+    }
+  }
+  for (const list of fontLists) {
+    const close = () => { list.open = false; list.querySelector('summary').focus(); };
+    list.addEventListener('toggle', () => { if (list.open) list.querySelector(':checked')?.focus(); });
+    // The arrows try the fonts one after the other; a click, Enter or Escape closes the list.
+    list.addEventListener('click', (e) => { if (e.target.closest('label') && e.target.type !== 'radio') setTimeout(close); });
+    list.addEventListener('keydown', (e) => {
+      if (!list.open || !(e.key === 'Escape' || (e.key === 'Enter' && e.target.type === 'radio'))) return;
+      e.preventDefault();
+      close();
+    });
+  }
+  // On click, not before: closing a list moves what is below it.
+  document.addEventListener('click', (e) => { for (const list of fontLists) if (!list.contains(e.target)) list.open = false; });
 
   // ---- Draft ----
 
@@ -206,6 +234,7 @@
     if (e.target.name === 'theme') return;
     remember(['radio', 'checkbox', 'select-one'].includes(e.target.type) ? '' : e.target.name);
     last = snapshot();
+    if (e.target.closest('.fonts')) nameFonts();
     const layout = e.target.closest('[data-page]');
     setLive(false);
     if (layout) setPage(layout.dataset.page);

@@ -43,7 +43,42 @@
 <input id="provider_ref" name="provider_ref" maxlength="200" value="{{.ProviderRef}}" autocomplete="off"></div>
 </div>
 <p class="admin-help">{{t "A numbered art print only appears on a photo once you create its edition there: each photo has its own number of prints and its own register."}}</p>
+{{with .Shipping}}{{template "product-shipping" .}}{{end}}
 <label class="admin-check"><input type="checkbox" name="active" value="1"{{if .Active}} checked{{end}}> {{t "For sale"}}</label>
+{{end}}
+
+{{define "product-shipping"}}<fieldset class="admin-fieldset">
+<legend>{{t "Shipping costs"}}</legend>
+<label for="shipping-group">{{t "Shipping group"}}</label>
+<select id="shipping-group" name="shipping_group">{{range .Groups}}<option value="{{.Value}}"{{if .Selected}} selected{{end}}>{{.Label}}</option>{{end}}</select>
+<p class="admin-help">{{t "Rate of its own, instead of the one of the group. Leave empty to use the group."}} <a class="admin-link" href="{{base}}/admin/shipping">{{t "Manage the groups"}}</a></p>
+<div class="admin-row">
+<div><label for="shipping-first">{{t "First copy"}} <span class="admin-muted">(€)</span></label>
+<input id="shipping-first" name="shipping_first" inputmode="decimal" value="{{.First}}"></div>
+<div><label for="shipping-extra">{{t "Each extra copy"}} <span class="admin-muted">(€)</span></label>
+<input id="shipping-extra" name="shipping_extra" inputmode="decimal" value="{{.Extra}}"></div>
+</div>
+</fieldset>{{end}}
+
+{{define "shipping-fields"}}
+<label for="name">{{t "Name"}} <span class="admin-muted">{{t "(only shown here)"}}</span></label>
+<input id="name" name="name" required maxlength="80" value="{{.Name}}" placeholder="{{t "Signed prints"}}" autocomplete="off">
+<div class="admin-row">
+<div><label for="first">{{t "First copy"}} <span class="admin-muted">{{t "(€, tax included)"}}</span></label>
+<input id="first" name="first" required inputmode="decimal" value="{{.First}}" placeholder="5"></div>
+<div><label for="extra">{{t "Each extra copy"}} <span class="admin-muted">{{t "(€, tax included)"}}</span></label>
+<input id="extra" name="extra" required inputmode="decimal" value="{{.Extra}}" placeholder="1"></div>
+</div>
+<fieldset class="admin-fieldset">
+<legend>{{t "Another price from a given amount"}} <span class="admin-muted">{{t "(optional)"}}</span></legend>
+<p class="admin-help">{{t "Only the products of this group count towards the amount. The price then replaces the two rates above, and the rates of the products: 0 for free shipping."}}</p>
+<div class="admin-row">
+<div><label for="from">{{t "From"}} <span class="admin-muted">{{t "(€ of products)"}}</span></label>
+<input id="from" name="from" inputmode="decimal" value="{{.From}}"></div>
+<div><label for="from-price">{{t "Shipping then costs"}} <span class="admin-muted">(€)</span></label>
+<input id="from-price" name="from_price" inputmode="decimal" value="{{.FromPrice}}"></div>
+</div>
+</fieldset>
 {{end}}
 
 {{define "artist-fields"}}

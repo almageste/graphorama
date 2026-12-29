@@ -103,6 +103,11 @@ type Product struct {
 	PriceCents  int
 	Currency    string
 	Active      bool
+	// ShippingGroup is empty for a product without a group. OwnShipping: Shipping replaces the rate of
+	// the group (F-80).
+	ShippingGroup ShippingGroupID
+	OwnShipping   bool
+	Shipping      ShippingRate
 }
 
 type OrderStatus string
@@ -123,8 +128,10 @@ type Order struct {
 	// Items are the items of the order (cart, Q-03), in the order of the cart.
 	Items       []OrderItem
 	AmountCents int
-	Currency    string
-	Status      OrderStatus
+	// ShippingCents is the part of AmountCents paid for shipping (F-80).
+	ShippingCents int
+	Currency      string
+	Status        OrderStatus
 	// TrackingToken is the unguessable identifier of the page of the buyer (F-46), given when the
 	// order is recorded.
 	TrackingToken string

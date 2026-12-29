@@ -1,0 +1,18 @@
+{{define "content"}}
+<p class="admin-crumbs"><a class="admin-link" href="{{base}}/admin/shipping">{{t "Shipping costs"}}</a> / {{.Title}}</p>
+<h1 class="admin-title">{{.Title}}</h1>
+<p class="admin-help">{{tn "%d product in this group.|%d products in this group." .Body.Products}} {{t "A change applies to the site right away."}}</p>
+<form class="admin-form admin-form--wide" method="post" action="{{base}}/admin/shipping/{{.Body.ID}}">
+<input type="hidden" name="csrf" value="{{.CSRF}}">
+{{template "shipping-fields" .Body}}
+<div class="admin-actions"><button class="btn" type="submit">{{t "Save"}}</button></div>
+</form>
+<section class="admin-card admin-card--danger">
+<h2 class="admin-subtitle">{{t "Delete"}}</h2>
+<p class="admin-help">{{t "A group that still has products cannot be deleted."}}</p>
+<form method="post" action="{{base}}/admin/shipping/{{.Body.ID}}/delete">
+<input type="hidden" name="csrf" value="{{.CSRF}}">
+<button class="btn btn--small btn--secondary btn--danger-text" type="submit">{{t "Delete “%s”" .Title}}</button>
+</form>
+</section>
+{{end}}

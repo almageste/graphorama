@@ -55,6 +55,38 @@ France y étaient imprimés, et ses livres rigides en Allemagne.
 
 Un livre commandé ne se supprime pas : masquez-le, ou retirez-le de la vente.
 
+## Frais de port
+
+Par défaut, rien ne s'ajoute au prix des produits : incluez le port dans vos prix, ou réglez les frais
+de port dans *Admin > Frais de port*. Graphorama n'impose aucun montant.
+
+1. Créez un **groupe**, avec le nom que vous voulez. Un groupe par imprimeur est un bon début, puisque
+   chacun envoie son propre colis ; « Tirages signés » peut en être un autre, plus cher si les tirages
+   passent par chez vous.
+2. Donnez-lui un tarif pour le **premier exemplaire**, et un pour **chaque exemplaire en plus**.
+3. Sur la page de chaque produit, dans *Produits*, choisissez son groupe.
+
+Dans un panier, les produits d'un même groupe partagent leur port, et les frais des différents groupes
+s'additionnent. Avec 5 € puis 1 € pour « Labo », et 15 € puis 5 € pour « Tirages signés », deux tirages
+du labo et un tirage signé coûtent 6 € + 15 € = 21 € de port.
+
+- **Un tarif propre à un produit** : un grand format, par exemple, peut remplacer le tarif de son groupe
+  par le sien. Dans le colis d'un groupe, le tarif « premier exemplaire » le plus élevé est payé une fois,
+  et tous les autres exemplaires paient leur tarif « en plus ». Un produit avec son propre tarif et sans
+  groupe voyage seul.
+- **Un autre tarif à partir d'un montant** : un groupe peut coûter un autre prix, ou rien, dès que le
+  panier contient assez de ses produits. Seuls les produits du groupe comptent. Exemple : 3 €, puis
+  0,01 € à partir de 35 €.
+- Un produit sans groupe ni tarif est expédié sans frais. La page *Frais de port* liste ceux en vente.
+- L'acheteur voit le port d'un exemplaire sur la fiche photo, puis le montant exact dans le panier, sur la
+  page de paiement et dans les e-mails. Le nom des groupes n'est affiché qu'à vous.
+- Un format vendu en édition limitée est un produit à part : mettez-le dans le groupe des tirages signés.
+- Les tarifs sont les mêmes pour tous les pays de livraison.
+- Un changement s'applique tout de suite. Une commande garde le montant payé.
+
+Certains produits ont des règles légales sur le port, selon le pays : à vous de choisir des tarifs qui les
+respectent.
+
 ## Éditions limitées
 
 Un format vendu en édition limitée est un produit à part dans le catalogue, du type **Tirage d'art

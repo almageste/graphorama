@@ -76,8 +76,10 @@ type OrderMailView struct {
 	// otherwise.
 	Summary string
 	// Short: “‘Title’” for a single item, “3 items” otherwise.
-	Short                       string
-	Total                       string
+	Short string
+	Total string
+	// Shipping is the part of Total paid for shipping; empty: none.
+	Shipping                    string
 	CustomerName, CustomerEmail string
 	Address                     []string
 	// OrderURL is the page of the admin, never given to the buyer; TrackingURL is theirs.
@@ -115,6 +117,9 @@ func (m *MailTemplates) OrderMail(to domain.OrderRecipient, d app.OrderMail) (st
 		Total:        mailPrice(tr, o.AmountCents, o.Currency),
 		CustomerName: oneLine(o.CustomerName), CustomerEmail: oneLine(o.CustomerEmail), AtLab: o.Status == domain.OrderSentToLab,
 		CanReply: d.Portfolio.Settings.NotifyEmail != "",
+	}
+	if o.ShippingCents > 0 {
+		v.Shipping = mailPrice(tr, o.ShippingCents, o.Currency)
 	}
 	if to == domain.RecipientAdmin {
 		v.OrderURL = d.OrderURL

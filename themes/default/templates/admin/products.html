@@ -6,13 +6,14 @@
 {{if .Body.Products}}
 <div class="admin-table-wrap">
 <table class="admin-table">
-<thead><tr><th scope="col">{{t "Product"}}</th><th scope="col">{{t "Type"}}</th><th scope="col">{{t "Price"}}</th><th scope="col">{{t "Printing"}}</th><th scope="col">{{t "Photos"}}</th><th scope="col">{{t "State"}}</th></tr></thead>
+<thead><tr><th scope="col">{{t "Product"}}</th><th scope="col">{{t "Type"}}</th><th scope="col">{{t "Price"}}</th><th scope="col">{{t "Printing"}}</th>{{if .Body.HasShipping}}<th scope="col">{{t "Shipping"}}</th>{{end}}<th scope="col">{{t "Photos"}}</th><th scope="col">{{t "State"}}</th></tr></thead>
 <tbody>{{range .Body.Products}}
 <tr>
 <td><a class="admin-table__title" href="{{base}}/admin/products/{{.ID}}">{{.Label}}</a></td>
 <td>{{.KindLabel}}</td>
 <td class="admin-num">{{.Price}}</td>
 <td>{{.Provider}}{{with .ProviderRef}}<br><span class="admin-muted">{{.}}</span>{{end}}</td>
+{{if $.Body.HasShipping}}<td>{{with .Shipping}}{{.}}{{else}}<span class="admin-muted">{{t "Not charged"}}</span>{{end}}</td>{{end}}
 <td>{{.Photos}}</td>
 <td>{{if .Active}}<span class="chip chip--published">{{t "For sale"}}</span>{{else}}<span class="chip chip--hidden">{{t "Withdrawn"}}</span>{{end}}</td>
 </tr>{{end}}
