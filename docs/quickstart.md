@@ -2,7 +2,7 @@
 
 [Français](fr/quickstart.md)
 
-There are two ways to start: try Graphorama on your computer to see whether you like it, or put your
+To see what it does first, watch the [video tour](tour.md). Then there are two ways to start: try Graphorama on your computer to see whether you like it, or put your
 gallery online straight away.
 
 ## Try it on your computer
@@ -38,7 +38,7 @@ installs everything:
 curl -fsSL https://graphorama.app/install.sh | sudo bash
 ```
 
-It asks for the domain name, the name of the site, your email address and the language, then shows your
+It asks for the language, the domain name, the name of the site and your email address, then shows your
 password and a QR code. Your site answers in `https`, ready for your first photos.
 
 Never rented a server? [The installation guide](install.md) takes it step by step, from the rental to the
@@ -48,5 +48,5 @@ first photo.
 
 - [Publish and organize your photos](admin.md)
 - [Change the look](themes.md)
-- [Sell prints](sales.md)
+- [Sell prints](sales.md), in [limited editions](sales.md#limited-editions) if you want to
 - [All the guides](guides.md)

@@ -34,7 +34,7 @@
 /* Page titles, as in the default theme of the gallery. */
 .content-panel h1#_top:not(.home h1) { font-family: "Instrument Serif", Georgia, serif; font-weight: 400; font-size: clamp(2.5rem, 5vw, 3.25rem); line-height: 1.05; }
 .sl-markdown-content > svg { display: block; width: 100%; max-width: 26rem; height: auto; margin-inline: auto; font-family: inherit; }
-.sl-markdown-content img { border: 1px solid var(--sl-color-hairline-light); border-radius: .5rem; }
+.sl-markdown-content :is(img, video) { border: 1px solid var(--sl-color-hairline-light); border-radius: .5rem; }
 /* The home page draws its own bands, from one edge of the window to the other. */
 .content-panel:has(.home) { padding: 0; }
 .content-panel:has(.home) .sl-container { max-width: none; }

@@ -25,7 +25,7 @@ for (const [url, html] of pages) {
       if (!(await stat(join(dist, target.pathname)).catch(() => null))?.isFile()) errors.push(`${url}: broken link ${link}`);
     } else if (target.hash && !page.includes(`id="${decodeURIComponent(target.hash.slice(1))}"`)) errors.push(`${url}: unknown anchor ${link}`);
   }
-  for (const [, link] of html.matchAll(/<(?:script|img|iframe)\b[^>]*\ssrc="([^"]*)"/g)) {
+  for (const [, link] of html.matchAll(/<(?:script|img|iframe|video)\b[^>]*\s(?:src|poster)="([^"]*)"/g)) {
     if (/^(https?:)?\/\//.test(link)) errors.push(`${url}: loads ${link} from another site`);
     else if (link.startsWith('/') && !(await stat(join(dist, unescape(link).split('?')[0])).catch(() => null))) errors.push(`${url}: missing file ${link}`);
   }

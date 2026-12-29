@@ -90,7 +90,7 @@ if (viewer && typeof viewer.showModal === "function") {
 }
 
 // Order (F-40): the button shows the total for the chosen format and quantity. An order holds one
-// print of a limited edition (F-72).
+// print of a limited edition (F-72). The shipping costs come on top: the payment page adds them (F-80).
 for (const form of document.querySelectorAll("[data-checkout]")) {
   const total = form.querySelector("[data-checkout-total]");
   const quantity = form.querySelector('input[name="quantity"]');
@@ -101,7 +101,7 @@ for (const form of document.querySelectorAll("[data-checkout]")) {
     if (quantity.readOnly) quantity.value = "1";
     const n = Number(quantity.value);
     total.textContent = chosen && Number.isInteger(n) && n >= 1 && n <= Number(quantity.max)
-      ? " · " + euros.format((Number(chosen.dataset.price) * n) / 100) : "";
+      ? " · " + euros.format((Number(chosen.dataset.price) * n) / 100) + (chosen.dataset.shipping ? " " + chosen.dataset.shipping : "") : "";
   };
   form.addEventListener("input", update);
   update();

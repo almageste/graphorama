@@ -5,6 +5,7 @@ import { contact, repository, soon } from '../soon.mjs';
 
 const { t, lang } = Astro.props;
 const root = lang === 'en' ? '/' : `/${lang}/`;
+const images = `${root}images/`; // copied from docs/ by sync.mjs
 const files = import.meta.glob('../assets/home/**/*.webp', { eager: true, import: 'default' });
 const shot = (name) => {
 	const file = files[`../assets/home/${lang}/${name}.webp`];
@@ -24,7 +25,7 @@ const wide = { widths: [640, 1000, 1600], quality: 82 };
 			<h1 id="_top">{opening}<span class="last">{lastWord}<span class="stop">.</span></span></h1>
 			<div>
 				<p>{t.intro}</p>
-				<p class="actions"><a class="button" href={`${root}quickstart/`}>{t.start}</a><a class="more" href={repository}>{t.code}</a></p>
+				<p class="actions"><a class="button" href={`${root}quickstart/`}>{t.start}</a><a class="more" href="#tour">{t.watch}</a><a class="more" href={repository}>{t.code}</a></p>
 			</div>
 		</div>
 		<div class="wrap opening__shots">
@@ -42,6 +43,14 @@ const wide = { widths: [640, 1000, 1600], quality: 82 };
 			</div>
 		))}
 	</nav>
+
+	<section class="wrap tour" id="tour">
+		<div class="looks__text">
+			<h2>{t.tour.title}</h2>
+			<div><p>{t.tour.text}</p><a class="more" href={root + t.tour.link[1]}>{t.tour.link[0]}</a></div>
+		</div>
+		<video class="window" controls playsinline preload="none" width="1920" height="1080" poster={`${images}tour.webp`} src={`${images}tour.mp4`} aria-label={t.tour.label}></video>
+	</section>
 
 	<section class="looks">
 		<div class="wrap">
@@ -154,6 +163,9 @@ const wide = { widths: [640, 1000, 1600], quality: 82 };
 	.doors ul { list-style: none; padding: 0; margin-top: .75rem; }
 	.doors li a { display: flex; align-items: center; min-height: 2.75rem; font-weight: 600; border-bottom: 1px solid var(--line); text-decoration: none; }
 	.doors li a:hover { color: var(--sl-color-text-accent); }
+
+	.tour { padding-bottom: clamp(4rem, 8vw, 7rem); scroll-margin-top: 5rem; }
+	.tour video { display: block; width: 100%; height: auto; margin-top: 2.5rem; background: #f1f0eb; }
 
 	.looks { background: var(--ink); color: var(--paper); padding-block: clamp(4rem, 8vw, 7rem); }
 	:global(:root[data-theme='dark']) .looks { background: #0e0e11; }
