@@ -81,6 +81,21 @@ aws s3api put-bucket-lifecycle-configuration --bucket mon-bucket-web --lifecycle
   "ID": "unpublished-uploads", "Status": "Enabled", "Filter": {"Prefix": "uploads/"}, "Expiration": {"Days": 1}}]}'
 ```
 
+## Livres photo
+
+*Livres* dans le menu contient vos livres photo. Vous mettez le livre en page dans votre logiciel ; sa
+page, ici, réunit ce que voient les visiteurs et ce qu'il faut à l'imprimeur.
+
+1. Créez le livre : titre, texte, format (« Couverture rigide, 21 × 28 cm, 60 pages ») et prix. Il reste masqué.
+2. Ajoutez jusqu'à 12 images : la couverture d'abord, puis quelques pages. Le navigateur les réduit et y met
+   le filigrane, comme pour les photos.
+3. Ajoutez le PDF, 1 Go au plus. Le site vérifie qu'il s'ouvre et compte ses pages. Préférez le PDF/X-4, sans
+   mot de passe. Il va dans le stockage privé : les visiteurs ne le voient jamais, et vous pouvez le
+   télécharger à nouveau depuis cette page.
+4. Cochez *Afficher le livre sur le site*, puis *En vente*, et enregistrez.
+
+Avec des buckets S3, le PDF demande la même règle CORS que les fichiers d'impression, sur le bucket privé.
+
 ## Tags suggérés par IA
 
 C'est une option, à régler sur le serveur. Sans elle, la page d'envoi ne suggère aucun tag et

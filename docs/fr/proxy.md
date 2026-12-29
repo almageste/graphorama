@@ -167,12 +167,12 @@ location /gallery/ {
     proxy_pass http://127.0.0.1:8080;
     proxy_set_header Host $host;
     proxy_set_header X-Forwarded-For $proxy_add_x_forwarded_for;
-    client_max_body_size 200m;
+    client_max_body_size 1g;
 }
 ```
 
 - Ni chemin ni `/` après `8080` : nginx retirerait le préfixe.
-- `client_max_body_size` laisse passer les photos : sans lui, nginx s'arrête à 1 Mo.
+- `client_max_body_size` laisse passer les photos et le PDF d'un livre : sans lui, nginx s'arrête à 1 Mo.
 
 Pour une galerie qui a un nom de domaine à elle, écrivez plutôt `location /`.
 

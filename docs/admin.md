@@ -78,6 +78,20 @@ aws s3api put-bucket-lifecycle-configuration --bucket my-web-bucket --lifecycle-
   "ID": "unpublished-uploads", "Status": "Enabled", "Filter": {"Prefix": "uploads/"}, "Expiration": {"Days": 1}}]}'
 ```
 
+## Photo books
+
+*Books* in the menu holds your photo books. You lay out a book in your own software; its page here
+holds what visitors see and what the printer needs.
+
+1. Create the book: title, text, format ("Hardcover, 21 × 28 cm, 60 pages") and price. It stays hidden.
+2. Add up to 12 pictures: the cover first, then a few pages. The browser reduces and watermarks them
+   like photos.
+3. Add the PDF, 1 GB at most. The site checks that it opens and counts its pages. Prefer PDF/X-4, without a
+   password. It goes to the private storage: visitors never see it, and you can download it again from this page.
+4. Tick *Show the book on the site*, then *For sale*, and save.
+
+With S3 buckets, the PDF needs the same CORS rule as the print files, on the private bucket.
+
 ## Tags suggested by AI
 
 This is an option, set on the server. Without it, the upload page suggests no tag and sends nothing

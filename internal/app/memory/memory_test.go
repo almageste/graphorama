@@ -156,6 +156,10 @@ func TestEditionsContract(t *testing.T) {
 	})
 }
 
+func TestBookInspectorContract(t *testing.T) {
+	contracttest.BookInspector(t, memory.BookInspector{}, memory.PDF)
+}
+
 func TestBooksContract(t *testing.T) {
 	contracttest.Books(t, func(*testing.T) (contracttest.GalleryRepos, app.BookRepository) {
 		g := memory.NewGallery()

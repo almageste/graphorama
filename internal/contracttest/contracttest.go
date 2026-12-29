@@ -331,6 +331,38 @@ func PrivateFileStore(t *testing.T, newStore func(t *testing.T) app.PrivateFileS
 		}
 	})
 
+	t.Run("gives the size of a file and reads it by pieces (F-44)", func(t *testing.T) {
+		s := newStore(t)
+		key := uniqueKey("tests", "/book.pdf")
+		if _, err := s.Size(ctx, key); !errors.Is(err, app.ErrFileNotFound) {
+			t.Errorf("size of a missing file: %v, want ErrFileNotFound", err)
+		}
+		if _, err := s.ReadRange(ctx, key, 0, 4); !errors.Is(err, app.ErrFileNotFound) {
+			t.Errorf("piece of a missing file: %v, want ErrFileNotFound", err)
+		}
+		if err := s.Put(ctx, key, []byte("content"), app.PutOptions{ContentType: "application/pdf"}); err != nil {
+			t.Fatal(err)
+		}
+		if n, err := s.Size(ctx, key); err != nil || n != 7 {
+			t.Errorf("Size = %d, %v", n, err)
+		}
+		for _, c := range []struct {
+			offset int64
+			n      int
+			want   string
+		}{{0, 3, "con"}, {3, 2, "te"}, {5, 100, "nt"}, {7, 4, ""}, {50, 4, ""}, {2, 0, ""}} {
+			if got, err := s.ReadRange(ctx, key, c.offset, c.n); err != nil || string(got) != c.want {
+				t.Errorf("ReadRange(%d, %d) = %q, %v; want %q", c.offset, c.n, got, err, c.want)
+			}
+		}
+		if _, err := s.Size(ctx, "../secret"); !errors.Is(err, app.ErrInvalidFileKey) {
+			t.Errorf("size of a dangerous key: %v", err)
+		}
+		if _, err := s.ReadRange(ctx, "../secret", 0, 4); !errors.Is(err, app.ErrInvalidFileKey) {
+			t.Errorf("piece of a dangerous key: %v", err)
+		}
+	})
+
 	t.Run("exposes no public URL", func(t *testing.T) {
 		if _, ok := any(newStore(t)).(interface{ PublicURL(string) (string, error) }); ok {
 			t.Error("a private store must not offer PublicURL")

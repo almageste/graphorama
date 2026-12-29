@@ -1,0 +1,33 @@
+{{define "content"}}
+<div class="admin-head">
+<h1 class="admin-title">{{t "Books"}}</h1>
+<p class="admin-head__aside">{{t "Your photo books: you lay them out in your own software, then bring their PDF here."}}</p>
+</div>
+{{if .Body.Books}}
+<div class="admin-table-wrap">
+<table class="admin-table">
+<thead><tr><th scope="col"><span class="visually-hidden">{{t "Cover"}}</span></th><th scope="col">{{t "Title"}}</th><th scope="col">{{t "Price"}}</th><th scope="col">{{t "Pages"}}</th><th scope="col">{{t "State"}}</th></tr></thead>
+<tbody>{{range .Body.Books}}
+<tr>
+<td class="admin-table__thumb">{{if .Thumb}}<img src="{{.Thumb}}" alt="" width="72" height="54" loading="lazy">{{end}}</td>
+<td><a class="admin-table__title" href="{{base}}/admin/books/{{.ID}}">{{.Title}}</a><br><span class="admin-muted">{{.Label}}</span></td>
+<td class="admin-num">{{.Price}}</td>
+<td>{{if .Pages}}{{tn "%d page|%d pages" .Pages}}{{else}}<span class="admin-muted">{{t "Missing"}}</span>{{end}}</td>
+<td>{{if .Published}}<span class="chip chip--published">{{t "On the site"}}</span>{{else}}<span class="chip chip--hidden">{{t "Hidden"}}</span>{{end}} {{if .ForSale}}<span class="chip chip--published">{{t "For sale"}}</span>{{end}}</td>
+</tr>{{end}}
+</tbody>
+</table>
+</div>
+{{else}}
+<p class="admin-help">{{t "No book yet. Add the first one below."}}</p>
+{{end}}
+<section class="admin-card">
+<h2 class="admin-subtitle">{{t "New book"}}</h2>
+<form class="admin-form admin-form--wide" method="post" action="{{base}}/admin/books">
+<input type="hidden" name="csrf" value="{{.CSRF}}">
+{{template "book-fields" .Body.Form}}
+<div class="admin-actions"><button class="btn" type="submit">{{t "Create the book"}}</button></div>
+<p class="admin-help">{{t "It stays hidden: its pictures and its PDF come next."}}</p>
+</form>
+</section>
+{{end}}

@@ -39,12 +39,26 @@ type API struct {
 // signed by the localfs adapter.
 type UploadReceiver interface {
 	VerifyUpload(key, contentType, expires, signature string) bool
-	Put(ctx context.Context, key string, body []byte, opts app.PutOptions) error
+	// Receive writes the file as it arrives; an interrupted upload leaves nothing.
+	Receive(ctx context.Context, key string, body io.Reader) error
 }
 
 const (
 	maxAPIBody    = 1 << 20   // 1 MiB: description of a photo
 	maxUploadBody = 200 << 20 // 200 MiB: full-resolution print file
+)
+
+// uploadLimits: what the local storage receives, and for how long. The PDF of a book (F-44) only
+// goes to the private folder.
+type uploadLimit struct {
+	contentType, ext string
+	bytes            int64
+	time             time.Duration
+}
+
+var (
+	jpegUpload = uploadLimit{contentType: "image/jpeg", ext: servedFileExt, bytes: maxUploadBody, time: 10 * time.Minute}
+	bookUpload = uploadLimit{contentType: "application/pdf", ext: bookFileExt, bytes: domain.MaxBookFileBytes, time: time.Hour}
 )
 
 func (s *server) registerAPI(mux *http.ServeMux) {
@@ -71,7 +85,7 @@ func (s *server) registerAPI(mux *http.ServeMux) {
 		})
 	}
 	for area, recv := range s.opts.Uploads {
-		mux.HandleFunc("PUT /uploads/"+area+"/{key...}", s.upload(recv))
+		mux.HandleFunc("PUT /uploads/"+area+"/{key...}", s.upload(area, recv))
 	}
 }
 
@@ -408,7 +422,7 @@ func (s *server) apiTags(w http.ResponseWriter, r *http.Request, p domain.Portfo
 
 // upload receives a file sent through a signed URL to the local storage (equivalent of the S3
 // presigned PUT). The signature covers the location, the key, the type and the expiry.
-func (s *server) upload(recv UploadReceiver) http.HandlerFunc {
+func (s *server) upload(area string, recv UploadReceiver) http.HandlerFunc {
 	return func(w http.ResponseWriter, r *http.Request) {
 		w.Header().Set("Cache-Control", "no-store")
 		key, q := r.PathValue("key"), r.URL.Query()
@@ -417,26 +431,45 @@ func (s *server) upload(recv UploadReceiver) http.HandlerFunc {
 			http.Error(w, "Invalid or expired upload link.", http.StatusForbidden)
 			return
 		}
-		// The server only signs JPEGs: any other upload reveals a compromised secret (S-05).
-		if contentType != "image/jpeg" || !strings.HasSuffix(key, servedFileExt) {
-			http.Error(w, "Only JPEG files are accepted.", http.StatusUnsupportedMediaType)
+		// The server signs nothing else: any other upload reveals a compromised secret (S-05).
+		limit := jpegUpload
+		if area == "print" && contentType == bookUpload.contentType {
+			limit = bookUpload
+		}
+		if contentType != limit.contentType || !strings.HasSuffix(key, limit.ext) {
+			http.Error(w, "This type of file is not accepted.", http.StatusUnsupportedMediaType)
 			return
 		}
-		// A print file can take a long time to send: the read deadline is extended.
-		_ = http.NewResponseController(w).SetReadDeadline(time.Now().Add(10 * time.Minute))
-		body, err := io.ReadAll(http.MaxBytesReader(w, r.Body, maxUploadBody))
-		if err != nil {
-			http.Error(w, fmt.Sprintf("Upload interrupted or too large (maximum %d MiB).", maxUploadBody>>20), http.StatusRequestEntityTooLarge)
-			return
-		}
-		opts := app.PutOptions{ContentType: contentType}
-		if err := recv.Put(r.Context(), key, body, opts); err != nil {
+		// A large file takes a long time to send: both deadlines are extended, or the reply is lost.
+		rc := http.NewResponseController(w)
+		_ = rc.SetReadDeadline(time.Now().Add(limit.time))
+		_ = rc.SetWriteDeadline(time.Now().Add(limit.time + time.Minute))
+		body := &receivedBody{Reader: http.MaxBytesReader(w, r.Body, limit.bytes)}
+		if err := recv.Receive(r.Context(), key, body); err != nil {
+			if body.err != nil {
+				http.Error(w, fmt.Sprintf("Upload interrupted or too large (maximum %d MiB).", limit.bytes>>20), http.StatusRequestEntityTooLarge)
+				return
+			}
 			s.opts.Logger.ErrorContext(r.Context(), "local upload", "key", key, "err", err)
 			http.Error(w, "Internal error.", http.StatusInternalServerError)
 			return
 		}
 		w.WriteHeader(http.StatusOK)
 	}
+}
+
+// receivedBody remembers that the client, not the disk, interrupted an upload.
+type receivedBody struct {
+	io.Reader
+	err error
+}
+
+func (b *receivedBody) Read(p []byte) (int, error) {
+	n, err := b.Reader.Read(p)
+	if err != nil && err != io.EOF {
+		b.err = err
+	}
+	return n, err
 }
 
 // ---- Tag suggestions (F-27, F-28) ----

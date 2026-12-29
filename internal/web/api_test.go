@@ -4,6 +4,7 @@ import (
 	"bytes"
 	"context"
 	"encoding/json"
+	"io"
 	"net/http"
 	"net/http/httptest"
 	"strings"
@@ -338,18 +339,24 @@ type fakeReceiver struct{ got map[string]string }
 func (fakeReceiver) VerifyUpload(key, ct, exp, sig string) bool {
 	return key == "p1/x/480.jpg" && ct == "image/jpeg" && exp == "9" && sig == "ok"
 }
-func (r fakeReceiver) Put(_ context.Context, key string, body []byte, _ app.PutOptions) error {
-	r.got[key] = string(body)
-	return nil
+func (r fakeReceiver) Receive(_ context.Context, key string, body io.Reader) error {
+	b, err := io.ReadAll(body)
+	if err == nil {
+		r.got[key] = string(b)
+	}
+	return err
 }
 
 // anyReceiver accepts any “ok” signature, as if the secret had leaked.
 type anyReceiver struct{ got map[string]string }
 
 func (anyReceiver) VerifyUpload(_, _, _, sig string) bool { return sig == "ok" }
-func (r anyReceiver) Put(_ context.Context, key string, body []byte, _ app.PutOptions) error {
-	r.got[key] = string(body)
-	return nil
+func (r anyReceiver) Receive(_ context.Context, key string, body io.Reader) error {
+	b, err := io.ReadAll(body)
+	if err == nil {
+		r.got[key] = string(b)
+	}
+	return err
 }
 
 func TestLocalUploadRoute(t *testing.T) {

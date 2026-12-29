@@ -53,6 +53,8 @@ func ruleFor(pkg string) (rule, bool) {
 		return rule{internal: appAndDomain, thirdParty: []string{"go.yaml.in/yaml/"}}, true
 	case pkg == "internal/adapters/argon2id":
 		return rule{internal: []string{"internal/app"}, thirdParty: []string{"golang.org/x/crypto/argon2"}, testOnly: []string{"internal/contracttest"}}, true
+	case pkg == "internal/adapters/pdf":
+		return rule{internal: appAndDomain, thirdParty: []string{"github.com/ledongthuc/pdf"}, testOnly: []string{"internal/contracttest", "internal/app/memory"}}, true
 	case pkg == "internal/adapters/qrcode":
 		return rule{thirdParty: []string{"rsc.io/qr"}}, true
 	case pkg == "internal/adapters/markdown":

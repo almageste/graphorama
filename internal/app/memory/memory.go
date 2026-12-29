@@ -187,6 +187,20 @@ func (s *fileStore) GetFirstBytes(ctx context.Context, key string, n int) ([]byt
 	return body[:min(len(body), max(n, 0))], nil
 }
 
+func (s *fileStore) Size(ctx context.Context, key string) (int64, error) {
+	body, err := s.Get(ctx, key)
+	return int64(len(body)), err
+}
+
+func (s *fileStore) ReadRange(ctx context.Context, key string, offset int64, n int) ([]byte, error) {
+	body, err := s.Get(ctx, key)
+	if err != nil {
+		return nil, err
+	}
+	from := min(max(offset, 0), int64(len(body)))
+	return body[from:min(from+int64(max(n, 0)), int64(len(body)))], nil
+}
+
 func (s *fileStore) Copy(_ context.Context, from, to string) error {
 	for _, key := range []string{from, to} {
 		if err := app.CheckFileKey(key); err != nil {

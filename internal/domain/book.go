@@ -15,6 +15,8 @@ const (
 	MaxBookPictures = 12
 	// MaxBookFileBytes bounds the PDF of a book.
 	MaxBookFileBytes = 1 << 30
+	// MaxBookPages bounds the pages of that PDF, beyond what any lab binds.
+	MaxBookPages = 1000
 )
 
 var (
@@ -89,7 +91,7 @@ func NewBook(b Book) (Book, error) {
 	}
 	if f := b.File; f.Key == "" {
 		b.File = BookFile{}
-	} else if f.Pages <= 0 || f.Bytes <= 0 || f.Bytes > MaxBookFileBytes {
+	} else if f.Pages <= 0 || f.Pages > MaxBookPages || f.Bytes <= 0 || f.Bytes > MaxBookFileBytes {
 		return fail(ErrInvalidBookFile)
 	}
 	b.Product.PortfolioID, b.Product.Kind = b.PortfolioID, ProductBook

@@ -73,6 +73,10 @@ func (s *server) registerAdminCatalog(admin *http.ServeMux) {
 func productForm(tr *translator, p domain.Product, price string) ProductFormView {
 	f := ProductFormView{ID: string(p.ID), Label: p.Label, Price: price, ProviderRef: p.ProviderRef, Active: p.Active}
 	for _, k := range domain.ProductKinds {
+		// Older catalogs could offer a “book” on a photo; new ones have their own page (F-44).
+		if k == domain.ProductBook && p.Kind != k {
+			continue
+		}
 		f.Kinds = append(f.Kinds, Option{Value: string(k), Label: tr.T(productKindLabels[k]), Selected: k == p.Kind})
 	}
 	for _, l := range domain.PrintLabs {
