@@ -366,6 +366,28 @@ var (
 	ErrDefaultArtist = errors.New("the default artist cannot be deleted while there are others")
 )
 
+// ShippingGroupUsage is a shipping group and the number of its products.
+type ShippingGroupUsage struct {
+	Group    domain.ShippingGroup
+	Products int
+}
+
+// ShippingGroupRepository stores the shipping groups of the portfolios (F-80). The product names its
+// group: ProductRepository.Save returns ErrShippingGroupNotFound if it is not one of the portfolio.
+type ShippingGroupRepository interface {
+	// Save creates or replaces a group.
+	Save(ctx context.Context, g domain.ShippingGroup) error
+	// List returns the groups by name.
+	List(ctx context.Context, portfolio domain.PortfolioID) ([]ShippingGroupUsage, error)
+	// Delete returns ErrShippingGroupUsed if a product is in the group, ErrShippingGroupNotFound if missing.
+	Delete(ctx context.Context, portfolio domain.PortfolioID, id domain.ShippingGroupID) error
+}
+
+var (
+	ErrShippingGroupNotFound = errors.New("shipping group not found")
+	ErrShippingGroupUsed     = errors.New("this shipping group still has products")
+)
+
 // EditionRepository stores the limited editions and their registers (F-70, F-73).
 type EditionRepository interface {
 	// Create saves a new edition. ErrDuplicateEdition if the photo already has one in this size,
@@ -776,6 +798,9 @@ type CheckoutRequest struct {
 	Portfolio domain.PortfolioID
 	Items     []CheckoutItem
 	Currency  string
+	// ShippingCents is charged once, under ShippingLabel; without a label, no shipping is shown (F-80).
+	ShippingCents int
+	ShippingLabel string
 	// SuccessURL and CancelURL are the return addresses on the gallery.
 	SuccessURL, CancelURL string
 	// ExpiresAt: the payment page can no longer be paid after it (at least 30 minutes at Stripe);
@@ -814,6 +839,7 @@ type Payment struct {
 	Portfolio                   domain.PortfolioID
 	Items                       []PaymentItem
 	AmountCents                 int
+	ShippingCents               int
 	Currency                    string
 	CustomerName, CustomerEmail string
 	// Test: no real money moved (test mode of the provider).

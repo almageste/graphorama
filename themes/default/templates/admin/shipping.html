@@ -1,0 +1,34 @@
+{{define "content"}}
+<div class="admin-head">
+<h1 class="admin-title">{{t "Shipping costs"}}</h1>
+<p class="admin-head__aside">{{t "What the buyer pays on top of the products. Without a group, shipping is not charged."}}</p>
+</div>
+<p class="admin-help">{{t "Create the groups you want, for example one per lab, then choose a group on the page of each product. In a cart, the products of a group share their shipping, and the costs of the different groups add up."}}</p>
+{{with .Body.Unassigned}}<p class="admin-help" role="status"><strong>{{t "Products for sale without shipping costs:"}}</strong> {{range $i, $p := .}}{{if $i}}, {{end}}<a class="admin-link" href="{{$p.URL}}">{{$p.Label}}</a>{{end}}.</p>{{end}}
+{{if .Body.Groups}}
+<div class="admin-table-wrap">
+<table class="admin-table">
+<thead><tr><th scope="col">{{t "Group"}}</th><th scope="col">{{t "First copy"}}</th><th scope="col">{{t "Each extra copy"}}</th><th scope="col">{{t "Other price"}}</th><th scope="col">{{t "Products"}}</th></tr></thead>
+<tbody>{{range .Body.Groups}}
+<tr>
+<td><a class="admin-table__title" href="{{base}}/admin/shipping/{{.ID}}">{{.Name}}</a></td>
+<td class="admin-num">{{.First}}</td>
+<td class="admin-num">{{.Extra}}</td>
+<td>{{with .Above}}{{.}}{{else}}<span class="admin-muted">{{t "No other price"}}</span>{{end}}</td>
+<td>{{.Products}}</td>
+</tr>{{end}}
+</tbody>
+</table>
+</div>
+{{else}}
+<p class="admin-help">{{t "No group yet."}}</p>
+{{end}}
+<section class="admin-card">
+<h2 class="admin-subtitle">{{t "New group"}}</h2>
+<form class="admin-form admin-form--wide" method="post" action="{{base}}/admin/shipping">
+<input type="hidden" name="csrf" value="{{.CSRF}}">
+{{template "shipping-fields" .Body.Form}}
+<div class="admin-actions"><button class="btn" type="submit">{{t "Add the group"}}</button></div>
+</form>
+</section>
+{{end}}

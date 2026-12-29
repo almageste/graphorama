@@ -27,11 +27,23 @@
   "font_choices": [
     {"key": "instrument-serif", "label": "Instrument Serif", "stack": "\"Instrument Serif\", Georgia, \"Times New Roman\", serif", "scale": 1, "file": "instrument-serif.woff2", "no_bold": true},
     {"key": "eb-garamond", "label": "EB Garamond", "stack": "\"EB Garamond\", Georgia, \"Times New Roman\", serif", "scale": 0.95, "file": "eb-garamond.woff2"},
+    {"key": "cormorant-garamond", "label": "Cormorant Garamond", "stack": "\"Cormorant Garamond\", Georgia, \"Times New Roman\", serif", "scale": 1.05, "file": "cormorant-garamond.woff2"},
+    {"key": "newsreader", "label": "Newsreader", "stack": "\"Newsreader\", Georgia, \"Times New Roman\", serif", "scale": 0.92, "file": "newsreader.woff2"},
     {"key": "fraunces", "label": "Fraunces", "stack": "\"Fraunces\", Georgia, \"Times New Roman\", serif", "scale": 0.88, "file": "fraunces.woff2"},
+    {"key": "bodoni-moda", "label": "Bodoni Moda", "stack": "\"Bodoni Moda\", Georgia, \"Times New Roman\", serif", "scale": 0.88, "file": "bodoni-moda.woff2"},
+    {"key": "dm-serif-display", "label": "DM Serif Display", "stack": "\"DM Serif Display\", Georgia, \"Times New Roman\", serif", "scale": 0.9, "file": "dm-serif-display.woff2", "no_bold": true},
+    {"key": "cinzel", "label": "Cinzel", "stack": "\"Cinzel\", Georgia, \"Times New Roman\", serif", "scale": 0.8, "file": "cinzel.woff2", "no_italic": true},
     {"key": "instrument-sans", "label": "Instrument Sans", "stack": "\"Instrument Sans\", system-ui, -apple-system, \"Segoe UI\", Roboto, sans-serif", "scale": 0.85, "file": "instrument-sans.woff2"},
     {"key": "work-sans", "label": "Work Sans", "stack": "\"Work Sans\", system-ui, -apple-system, \"Segoe UI\", Roboto, sans-serif", "scale": 0.85, "file": "work-sans.woff2"},
+    {"key": "inter", "label": "Inter", "stack": "\"Inter\", system-ui, -apple-system, \"Segoe UI\", Roboto, sans-serif", "scale": 0.82, "file": "inter.woff2"},
+    {"key": "manrope", "label": "Manrope", "stack": "\"Manrope\", system-ui, -apple-system, \"Segoe UI\", Roboto, sans-serif", "scale": 0.82, "file": "manrope.woff2", "no_italic": true},
+    {"key": "jost", "label": "Jost", "stack": "\"Jost\", system-ui, -apple-system, \"Segoe UI\", Roboto, sans-serif", "scale": 0.88, "file": "jost.woff2"},
     {"key": "space-grotesk", "label": "Space Grotesk", "stack": "\"Space Grotesk\", system-ui, -apple-system, \"Segoe UI\", Roboto, sans-serif", "scale": 0.85, "file": "space-grotesk.woff2", "no_italic": true},
-    {"key": "courier-prime", "label": "Courier Prime", "stack": "\"Courier Prime\", ui-monospace, Menlo, Consolas, monospace", "scale": 0.85, "file": "courier-prime.woff2"}
+    {"key": "oswald", "label": "Oswald", "stack": "\"Oswald\", system-ui, -apple-system, \"Segoe UI\", Roboto, sans-serif", "scale": 0.85, "file": "oswald.woff2", "no_italic": true},
+    {"key": "syne", "label": "Syne", "stack": "\"Syne\", system-ui, -apple-system, \"Segoe UI\", Roboto, sans-serif", "scale": 0.8, "file": "syne.woff2", "no_italic": true},
+    {"key": "courier-prime", "label": "Courier Prime", "stack": "\"Courier Prime\", ui-monospace, Menlo, Consolas, monospace", "scale": 0.85, "file": "courier-prime.woff2"},
+    {"key": "jetbrains-mono", "label": "JetBrains Mono", "stack": "\"JetBrains Mono\", ui-monospace, Menlo, Consolas, monospace", "scale": 0.78, "file": "jetbrains-mono.woff2"},
+    {"key": "caveat", "label": "Caveat", "stack": "\"Caveat\", \"Segoe Print\", \"Bradley Hand\", cursive", "scale": 1.1, "file": "caveat.woff2", "no_italic": true}
   ],
   "font_pairs": [
     {"key": "gallery", "label": "Gallery", "tokens": {"--font-site-name": "instrument-serif", "--font-headings": "instrument-serif", "--font-photo-title": "instrument-serif", "--photo-title-style": "italic", "--font-body": "instrument-sans"}},

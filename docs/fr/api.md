@@ -5,8 +5,8 @@
 Une API JSON sur HTTP pour publier et gérer les photos d'un site depuis un programme : un module d'export, un
 script, une synchronisation avec un autre outil. La [commande `graphorama`](cli.md) n'utilise rien d'autre.
 
-Elle couvre les photos, les tags et les copies du serveur. Les commandes, l'apparence et les réglages ne sont
-que dans l'administration.
+Elle couvre les photos, les tags et les copies du serveur. Les commandes, les éditions limitées, les
+artistes, l'apparence et les réglages ne sont que dans l'administration.
 
 :::caution[Attention]
 L'API n'a pas encore de numéro de version. Une nouvelle version de Graphorama peut la changer ; les notes de
@@ -129,7 +129,7 @@ La photo est en ligne dès la réponse : `201` si elle est nouvelle, `200` si el
 | `width`, `height` | obligatoires | Taille de l'original en pixels, une fois redressé |
 | `web_key_prefix` | obligatoire | Donné à l'étape 2 |
 | `print_key` | | Donné à l'étape 2, pour une photo en vente |
-| `products` | | Formats proposés, par leur nom dans le catalogue. Demande un fichier d'impression |
+| `products` | | Formats proposés, par leur nom dans le catalogue. Demande un fichier d'impression. Un tirage d'art numéroté n'apparaît sur le site qu'une fois son [édition](sales.md#éditions-limitées) créée dans l'administration |
 | `slug` | | Fin de l'adresse. Par défaut, tirée du titre puis conservée |
 | `caption_md` | | Légende, en Markdown |
 | `taken_at` | | Date de la prise de vue |

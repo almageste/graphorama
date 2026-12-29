@@ -22,6 +22,10 @@ disponible » sur chaque page et pas d'installeur (`src/soon.mjs`).
 - **Dessiner un schéma** : une image SVG dans `docs/images/` et sa traduction dans `docs/fr/images/`, large
   de 360 unités au plus pour rester lisible sur un téléphone. Le site la place dans la page, sans son
   `<style>`, pour que `currentColor` suive le thème.
+- **Montrer une vidéo** : une image qui mène à un fichier `.mp4` de `docs/fr/images/`,
+  `[![Ce qu'elle montre](images/tour.webp)](images/tour.mp4)`. Le site affiche un lecteur, GitHub l'image et le
+  lien. La visite en vidéo a un fichier par langue, sans son, d'environ 6 Mo : chaque version reste dans
+  l'historique du dépôt, donc ne la remplacez que si une fonction montrée a changé.
 - **Menu** : `src/sections.mjs`. Ses trois parties sont les onglets de l'en-tête.
 - **Page d'accueil** : `src/components/Home.astro`, ses textes dans `src/home/` et ses images, un jeu par
   langue, dans `src/assets/home/`. `docs/index.md` n'est que le sommaire sur GitHub.

@@ -9,7 +9,7 @@ files on the disk or in S3 storage, and talks to outside services only if they a
 
 ![The three layers: the entry points call the use cases, which contain the business rules and reach outside services only through ports. One adapter plugs each service into its port.](images/layers.svg)
 
-- **Business rules** (`internal/domain`): photos, series, tags, products, orders, sites. This package
+- **Business rules** (`internal/domain`): photos, artists, series, tags, products, limited editions, orders, sites. This package
   only imports the standard library.
 - **Use cases** (`internal/app`): publish a photo, place an order, accept a suggested tag… One file each.
   They only know the business rules and the **ports**: Go interfaces, all in
@@ -53,11 +53,14 @@ The server never resizes an image: this is what lets it run on the smallest mach
 
 ## What happens when a print is ordered
 
-1. The server computes the amount from its own catalog and opens a payment page at Stripe.
+1. The server computes the amount from its own catalog and opens a payment page at Stripe. A print of a
+   limited edition is reserved until this page expires.
 2. Stripe calls the webhook. The server checks the signature and records the order. The same call received
-   twice gives a single order.
+   twice gives a single order. A limited print gets its number at this moment, the lowest free one: the
+   database refuses to give the same number twice.
 3. If Gelato is connected, the order is sent to it with a signed address of the print file, as a draft to
-   confirm unless the photographer chose otherwise. Its notifications then move the order forward.
+   confirm unless the photographer chose otherwise. Its notifications then move the order forward. A limited
+   print goes to the author of the photo, who signs it and ships it.
 
 ## Rules that protect the photos
 

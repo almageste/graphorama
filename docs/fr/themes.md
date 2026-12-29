@@ -18,8 +18,9 @@ retrouvez à la visite suivante. Après une publication, *Revenir à la version 
 - **Couleurs** : fond, texte et touche de couleur. Les nuances plus douces (filets, légendes)
   suivent. Un contraste texte/fond inférieur à 4,5:1 (seuil d'accessibilité WCAG AA) bloque la
   publication, et *Corriger pour moi* trouve la couleur lisible la plus proche ;
-- **Polices** : sept paires, ou une police par type de titre (nom du site, séries, photos) avec
-  italique, gras et petites capitales. Le site sert lui-même ces polices : aucun appel à un tiers ;
+- **Polices** : sept paires, ou une police parmi 19 pour chaque type de titre (nom du site, séries,
+  photos) et pour les textes. La liste montre un échantillon de chaque police. Les titres peuvent être
+  en italique, en gras ou en petites capitales. Le site sert lui-même ces polices : aucun appel à un tiers ;
 - **Logo et nom** : le nom et son sous-titre, ou un logo (PNG ou JPEG) en trois tailles. L'image est
   réduite à 800 × 240 pixels au plus et réencodée : ses métadonnées ne vont pas en ligne ;
 - **Icône du site** : l'image de l'onglet du navigateur, des favoris et de l'écran d'accueil d'un

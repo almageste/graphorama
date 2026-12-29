@@ -3,7 +3,7 @@
 [English](../guides.md)
 
 Une page pour chaque tâche. Si la galerie n'est pas encore installée, commencez par le
-[démarrage rapide](quickstart.md).
+[démarrage rapide](quickstart.md). Pour voir d'abord ce qu'elle fait, regardez la [visite en vidéo](tour.md).
 
 ## Votre galerie
 
@@ -13,6 +13,8 @@ Une page pour chaque tâche. Si la galerie n'est pas encore installée, commence
 | Changer les couleurs, les polices, le logo et les textes | [Thèmes et apparence](themes.md) |
 | Publier un dossier entier depuis votre ordinateur | [La commande `graphorama`](cli.md) |
 | Vendre des tirages par carte, et les faire imprimer | [Vendre des tirages en ligne](sales.md) |
+| Vendre des tirages numérotés, tenir leur registre, imprimer un certificat | [Éditions limitées](sales.md#éditions-limitées) |
+| Afficher l'auteur de chaque photo sur un site partagé | [Artistes](admin.md#artistes) |
 
 ## Votre serveur
 
