@@ -279,8 +279,9 @@ func run(ctx context.Context, logger *slog.Logger, lookup config.Lookup) error {
 	}
 	orders := postgres.OrderRepository{Pool: pool}
 	products := postgres.ProductRepository{Pool: pool}
-	webOpts.Checkout = &app.StartCheckout{Photos: gallery.Photos, Editions: gallery.Editions, Images: publicFiles, Payments: payments, Holds: orders, Clock: clock, IDs: ids}
-	webOpts.Cart = &app.ShowCart{Photos: gallery.Photos, Editions: gallery.Editions, Payments: payments}
+	shipping := postgres.ShippingGroupRepository{Pool: pool}
+	webOpts.Checkout = &app.StartCheckout{Shipping: shipping, Photos: gallery.Photos, Editions: gallery.Editions, Images: publicFiles, Payments: payments, Holds: orders, Clock: clock, IDs: ids}
+	webOpts.Cart = &app.ShowCart{Shipping: shipping, Photos: gallery.Photos, Editions: gallery.Editions, Payments: payments}
 	webOpts.PaymentWebhook = &web.PaymentWebhook{Path: "/webhooks/stripe", SignatureHeader: "Stripe-Signature",
 		Record: app.RecordPayment{Payments: payments, Orders: orders, Photos: gallery.Photos, Products: products, IDs: ids, Clock: clock, Editions: gallery.Editions, Artists: gallery.Artists}}
 	webOpts.Thanks = &app.ShowThanks{Orders: orders, Photos: gallery.Photos, Products: products, Provider: "stripe"}
@@ -357,6 +358,7 @@ func run(ctx context.Context, logger *slog.Logger, lookup config.Lookup) error {
 		Catalog:  &app.Catalog{Products: products, Editions: gallery.Editions, Clock: clock, IDs: ids, CheckLab: printing.CheckProduct},
 		Editions: &app.Editions{Editions: gallery.Editions, Artists: gallery.Artists, Photos: gallery.Photos, Orders: postgres.OrderRepository{Pool: pool}, IDs: ids, Clock: clock},
 		Artists:  &app.Artists{Artists: gallery.Artists, IDs: ids},
+		Shipping: &app.ShippingGroups{Groups: shipping, IDs: ids},
 		Orders: &app.ManageOrders{Editions: gallery.Editions, Orders: orders, Photos: gallery.Photos, Products: products,
 			PrintFiles: privateFiles, Clock: clock, Printing: webOpts.PrintOrder},
 		Suggestions: &app.ReviewSuggestions{Gallery: gallery, Suggestions: suggestions, IDs: ids, Clock: clock},

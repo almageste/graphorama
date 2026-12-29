@@ -149,7 +149,7 @@ func (s *server) checkout(w http.ResponseWriter, r *http.Request, p domain.Portf
 	fromCart := r.PostForm.Get("cart") != "" && s.opts.Cart != nil
 	slug := r.PostForm.Get("photo")
 	backTo := "/photos/" + url.PathEscape(slug) + "?purchase="
-	in := app.CheckoutInput{BaseURL: s.baseURL(p), CancelPath: "/photos/" + url.PathEscape(slug) + "#purchase", Locale: p.Settings.Locale}
+	in := app.CheckoutInput{BaseURL: s.baseURL(p), CancelPath: "/photos/" + url.PathEscape(slug) + "#purchase", Locale: p.Settings.Locale, ShippingLabel: s.tr(p).T("Shipping")}
 	if fromCart {
 		backTo = "/cart?purchase="
 		in.Lines, in.CancelPath, in.FromCart = readCart(r), "/cart", true
@@ -314,8 +314,10 @@ type ThanksView struct {
 	Confirmed bool
 	Items     []ThanksItem
 	// PhotoURL: “See the photo again”, for an order with a single published photo.
-	PhotoURL  string
-	Total     string
+	PhotoURL string
+	Total    string
+	// Shipping is the part of Total paid for shipping; empty: none.
+	Shipping  string
 	Reference string
 	// TrackingURL is the page that follows the order (F-46).
 	TrackingURL string
@@ -349,6 +351,9 @@ func (s *server) thanks(w http.ResponseWriter, r *http.Request, p domain.Portfol
 		case err == nil:
 			o := v.Order
 			view = ThanksView{Confirmed: true, Total: tr.Price(o.AmountCents, o.Currency), Reference: o.Reference()}
+			if o.ShippingCents > 0 {
+				view.Shipping = tr.Price(o.ShippingCents, o.Currency)
+			}
 			if s.opts.Track != nil {
 				view.TrackingURL = s.path(app.TrackingPath(o))
 			}
