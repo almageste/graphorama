@@ -11,7 +11,8 @@ Format    {{.Product}}{{with .LabRef}} (référence labo : {{.}}){{end}}{{with .
 Édition   ÉPUISÉE, aucun tirage pour cet acheteur{{end}}
 Quantité  {{.Quantity}} à {{.Unit}}
 {{end}}
-Payé      {{.Total}}
+{{with .Shipping}}Port      {{.}}
+{{end}}Payé      {{.Total}}
 
 {{if .Refund}}À REMBOURSER : une édition limitée s'est épuisée avant la confirmation de ce paiement.
 Remboursez l'article signalé ci-dessus depuis votre compte de paiement, et écrivez à

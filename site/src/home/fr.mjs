@@ -5,12 +5,13 @@ export default {
   heading: 'Vos photos, sur votre propre site.',
   intro: 'Graphorama est une galerie photo libre qui tourne sur votre serveur. Publiez depuis votre navigateur, choisissez son apparence et vendez des tirages si vous le souhaitez.',
   start: 'Commencer',
+  watch: 'Regarder la visite en vidéo',
   code: 'Voir le code',
   shots: {
     home: "Page d'accueil d'une galerie d'exemple : une grande photo de crêtes au lever du soleil, sous le nom du photographe",
     phone: "Page d'une photo sur un téléphone : un phare au crépuscule",
     upload: "Page d'envoi de l'administration : trois photos prêtes à publier, avec leurs titres, leur série, leurs tags et les formats de tirage",
-    sale: "Page d'une photo avec sa fiche technique et trois formats de tirage en vente",
+    sale: "Page d'une photo avec sa fiche technique et quatre formats de tirage en vente, dont un en édition limitée à 30 exemplaires, 26 restants",
   },
   doors: {
     label: 'Documentation',
@@ -20,9 +21,15 @@ export default {
       { title: 'Contribuer', text: "L'organisation du code, l'API HTTP et la façon de proposer une modification.", links: [['Architecture', 'architecture/'], ["Référence de l'API", 'api/'], ['Travailler sur le code', 'contributing/']] },
     ],
   },
+  tour: {
+    title: "Voyez-la à l'œuvre",
+    text: 'Publier, choisir une apparence, vendre un tirage numéroté : toute la visite en moins de deux minutes, sans son.',
+    label: 'Visite de Graphorama en vidéo, sans son',
+    link: ['Ce que montre la vidéo, étape par étape', 'tour/'],
+  },
   looks: {
     title: 'Une apparence que vous choisissez',
-    text: "Partez d'un des six styles, puis changez les couleurs, les polices, le logo et les textes avec un aperçu en direct. Vos visiteurs ne voient rien avant la publication.",
+    text: "Partez d'un des six styles, puis changez les couleurs, le logo, les textes et les polices (19 au choix) avec un aperçu en direct. Vos visiteurs ne voient rien avant la publication.",
     legend: "Style de la galerie d'exemple",
     names: { light: 'Galerie claire', darkroom: 'Chambre noire', 'old-paper': 'Papier ancien', workshop: 'Atelier', mist: 'Brume', notebook: 'Carnet' },
     alt: 'La même page de série dans le style',
@@ -37,7 +44,7 @@ export default {
   sell: {
     title: 'Vendez des tirages, si vous le souhaitez',
     text: 'Choisissez les formats et les prix. Vos visiteurs paient par carte sur votre propre compte Stripe, sans créer de compte sur votre site.',
-    points: ["Vous vérifiez chaque commande avant l'envoi au laboratoire, ou vous laissez Gelato imprimer et expédier", "L'acheteur suit sa commande sur une page privée", "Les fichiers d'impression restent privés : personne ne les télécharge depuis le site"],
+    points: ["Des tirages numérotés en édition limitée, avec un registre et un certificat à signer", "Vous vérifiez chaque commande avant l'envoi au laboratoire, ou vous laissez Gelato imprimer et expédier", "L'acheteur suit sa commande sur une page privée", "Les fichiers d'impression restent privés : personne ne les télécharge depuis le site"],
     link: ['Comment fonctionne la vente', 'sales/'],
   },
   own: {

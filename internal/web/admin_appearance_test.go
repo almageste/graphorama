@@ -75,13 +75,15 @@ func TestAdminAppearance(t *testing.T) {
 	body := b.do("GET", "/admin/appearance", nil).Body.String()
 	for _, want := range []string{`href="/admin/appearance"`, `<option value="default" selected>Par défaut</option>`, `<option value="sepia">Sepia</option>`,
 		`name="gallery_layout" value="grid" checked`, `name="--color-accent" type="color" value="#d7372b"`,
-		`<option value="instrument-serif" selected>Instrument Serif</option>`, `name="--photo-title-style" value="italic" checked`,
+		`name="--font-headings" value="instrument-serif" aria-label="Instrument Serif" checked`,
+		`<span class="fonts__sample font-caveat" aria-hidden="true">Littoral d&#39;hiver</span>`, `name="--photo-title-style" value="italic" checked`,
 		`value="style:light" aria-pressed="true"`, `value="style:darkroom" aria-pressed="false"`, `value="pair:gallery" aria-pressed="true"`, "Tout est en ligne."} {
 		if !strings.Contains(body, want) {
 			t.Errorf("form: missing %q", want)
 		}
 	}
-	if css := b.do("GET", "/admin/appearance/choices.css", nil).Body.String(); !strings.Contains(css, ".look-darkroom { background: #141416;") || !strings.Contains(css, ".swatch-d7372b {") {
+	if css := b.do("GET", "/admin/appearance/choices.css", nil).Body.String(); !strings.Contains(css, ".look-darkroom { background: #141416;") || !strings.Contains(css, ".swatch-d7372b {") ||
+		!strings.Contains(css, `.font-caveat { font-family: "Caveat",`) {
 		t.Errorf("samples: %s", css)
 	}
 
@@ -631,7 +633,7 @@ func TestDefaultThemeSets(t *testing.T) {
 		t.Fatal(err)
 	}
 	d := th.desc
-	if len(d.Styles) != 6 || len(d.Choices) != 7 || len(d.Pairs) != 7 {
+	if len(d.Styles) != 6 || len(d.Choices) != 19 || len(d.Pairs) != 7 {
 		t.Errorf("%d styles, %d fonts, %d pairs", len(d.Styles), len(d.Choices), len(d.Pairs))
 	}
 	for _, x := range d.Styles {

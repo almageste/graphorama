@@ -55,8 +55,8 @@ func (r BookRepository) Save(ctx context.Context, b domain.Book) error {
 
 const bookQuery = `SELECT b.id, b.portfolio_id, b.slug, b.title, b.description_md, b.published, b.pictures,
 	coalesce(b.file_key, ''), b.file_name, b.file_bytes, b.file_pages, b.created_at, b.updated_at,
-	p.id, p.portfolio_id, p.kind, p.label, p.provider, coalesce(p.provider_ref, ''), p.price_cents, p.currency, p.active
-	FROM books b JOIN products p ON p.id = b.product_id AND p.portfolio_id = b.portfolio_id
+	` + productColumns + `
+	FROM books b JOIN products pr ON pr.id = b.product_id AND pr.portfolio_id = b.portfolio_id
 	WHERE b.portfolio_id = $1 `
 
 func scanBook(row pgx.CollectableRow) (domain.Book, error) {
@@ -64,7 +64,8 @@ func scanBook(row pgx.CollectableRow) (domain.Book, error) {
 	p := &b.Product
 	err := row.Scan(&b.ID, &b.PortfolioID, &b.Slug, &b.Title, &b.DescriptionMD, &b.Published, &b.Pictures,
 		&b.File.Key, &b.File.Name, &b.File.Bytes, &b.File.Pages, &b.CreatedAt, &b.UpdatedAt,
-		&p.ID, &p.PortfolioID, &p.Kind, &p.Label, &p.Provider, &p.ProviderRef, &p.PriceCents, &p.Currency, &p.Active)
+		&p.ID, &p.PortfolioID, &p.Kind, &p.Label, &p.Provider, &p.ProviderRef, &p.PriceCents, &p.Currency, &p.Active,
+		&p.ShippingGroup, &p.OwnShipping, &p.Shipping.FirstCents, &p.Shipping.ExtraCents)
 	b.CreatedAt, b.UpdatedAt = b.CreatedAt.UTC(), b.UpdatedAt.UTC()
 	return b, err
 }

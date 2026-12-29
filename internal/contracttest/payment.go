@@ -44,7 +44,8 @@ func PaymentProvider(t *testing.T, newProvider func(t *testing.T) (app.PaymentPr
 				Label: "Dune · Tirage 20 × 30 cm", Quantity: 1, UnitAmountCents: 4500, Limited: true},
 			{Product: "50000000-0000-4000-8000-0000000000f3", Label: "North Coast · Hardcover", Quantity: 1, UnitAmountCents: 4900},
 		},
-		Currency:   "EUR",
+		Currency:      "EUR",
+		ShippingCents: 590, ShippingLabel: "Frais de port",
 		SuccessURL: "https://photos.example.com/thanks", CancelURL: "https://photos.example.com/cart",
 		CardOnly: true, Reservation: "90000000-0000-4000-8000-0000000000f1",
 	}
@@ -83,7 +84,7 @@ func PaymentProvider(t *testing.T, newProvider func(t *testing.T) (app.PaymentPr
 				{Photo: req.Items[1].Photo, Product: req.Items[1].Product, Quantity: 1, UnitAmountCents: 4500, Limited: true},
 				{Product: req.Items[2].Product, Quantity: 1, UnitAmountCents: 4900},
 			},
-			AmountCents: 22400, Currency: "EUR", CustomerName: buyer.Name, CustomerEmail: buyer.Email, Shipping: buyer.Shipping}
+			AmountCents: 22990, ShippingCents: 590, Currency: "EUR", CustomerName: buyer.Name, CustomerEmail: buyer.Email, Shipping: buyer.Shipping}
 		if !reflect.DeepEqual(got, want) {
 			t.Errorf("payment read:\n%+v\nwant:\n%+v", got, want)
 		}

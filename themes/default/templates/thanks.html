@@ -16,7 +16,8 @@
 </ul>
 <div class="thanks__summary">
 <span class="thanks__meta">{{t "Order no. %s" .Reference}}</span>
-<span class="thanks__total">{{.Total}}</span>
+{{with .Shipping}}<span class="thanks__meta">{{t "Of which shipping: %s" .}}</span>
+{{end}}<span class="thanks__total">{{.Total}}</span>
 </div>
 </div>
 {{else}}<p class="lead thanks__lead rise">{{t "Your payment is being confirmed."}}{{if .SendsEmail}} {{t "You will receive a summary by email as soon as it goes through."}}{{end}} {{t "There is nothing else for you to do."}}</p>{{end}}

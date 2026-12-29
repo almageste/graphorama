@@ -39,6 +39,9 @@ function convert(text, from, file) {
   if (text.startsWith('---\n')) return text;
   // A drawing goes inside the page, without its own colors, to follow the theme chosen by the visitor.
   text = text.replace(/!\[[^\]]*\]\(\/((?:fr\/)?images\/[^)]+\.svg)\)/g, (_, path) => drawings.get(path).replace(/<style>.*<\/style>\n/, '').trim());
+  // A picture that links to a video becomes a player. GitHub keeps the picture and its link.
+  text = text.replace(/\[!\[([^\]]*)\]\((\/[^)]+\.webp)\)\]\((\/[^)]+\.mp4)\)/g, (_, alt, poster, video) =>
+    `<video controls playsinline preload="none" width="1920" height="1080" poster="${poster}" src="${video}" aria-label="${alt.replace(/"/g, '&quot;')}"></video>`);
   const heading = text.match(/^# (.+)\n+(?:\[[^\]]+\]\([^)]+\)\n+)?/);
   if (!heading) throw new Error(`${file}: a page starts with its title`);
   const body = text.slice(heading[0].length);

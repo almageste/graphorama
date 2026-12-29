@@ -27,7 +27,8 @@
 </li>{{end}}
 </ul>
 <div class="cart__summary rise">
-<p class="cart__total"><span class="cart__meta">{{t "Total"}} · {{.Count}}</span> <span class="thanks__total">{{.Total}}</span></p>
+{{with .Shipping}}<p class="cart__total"><span class="cart__meta">{{t "Shipping"}}</span> <span>{{.}}</span></p>
+{{end}}<p class="cart__total"><span class="cart__meta">{{t "Total"}} · {{.Count}}</span> <span class="thanks__total">{{.Total}}</span></p>
 <form method="post" action="{{base}}/checkout">
 <input type="hidden" name="cart" value="1">
 <button type="submit" class="button button--wide">{{t "Order"}}</button>

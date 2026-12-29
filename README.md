@@ -4,11 +4,11 @@
 
 **Free, multi-portfolio photo gallery.** Graphorama puts your photos online without redeploying and lets you sell prints and objects made on demand. It is designed for a photographer first, then for associations that want to show their work simply.
 
-> Status: version 1.0. The gallery, the administration and the installation are ready to use. Selling prints works, but has not printed a real order yet: try it with a test payment first. The changes of each version are in the [list of versions](https://github.com/almageste/graphorama/releases).
+> Status: version 1.1. The gallery, the administration and the installation are ready to use. Selling prints works, but has not printed a real order yet: try it with a test payment first. The changes of each version are in the [list of versions](https://github.com/almageste/graphorama/releases).
 
 ![Home page of a gallery made with Graphorama](docs/images/home.webp)
 
-Documentation: <https://graphorama.app>, or in [docs/](docs/index.md).
+**[Watch the video tour](https://graphorama.app/tour/)** (less than two minutes). Documentation: <https://graphorama.app>, or in [docs/](docs/index.md).
 
 ## Why Graphorama
 
@@ -30,8 +30,10 @@ Documentation: <https://graphorama.app>, or in [docs/](docs/index.md).
 - uploading a batch of photos straight from the administration, with no tool to install: the browser prepares the images and the originals stay on the computer;
 - tags suggested by AI during the upload (an online service, or a local model with Ollama), which reuse your vocabulary and are only published once you approve them;
 - a photo can belong to several series;
-- an administration in the browser, protected by a password and a one-time code ([accounts and security](docs/admin.md)): photos, tags, series, formats and prices, orders, settings, a visual appearance editor with a live preview, review of the suggested tags;
+- an administration in the browser, protected by a password and a one-time code ([accounts and security](docs/admin.md)): photos, tags, series, formats and prices, orders, settings, a visual appearance editor with a live preview and 19 fonts, review of the suggested tags;
 - print sales by card with Stripe, with a cart that needs no account: the order is recorded on payment, the photographer and the buyer receive an email ([selling prints](docs/sales.md));
+- numbered prints in [limited editions](docs/sales.md#limited-editions): never the same number twice, a register of the prints and a certificate of authenticity to sign;
+- several artists on the same site: each photo shows its author;
 - automatic printing and shipping with Gelato, and a page where the buyer follows the order;
 - 20 demo photos to try it without publishing anything;
 - a server that starts with a PostgreSQL database and storage on disk or S3-compatible;
