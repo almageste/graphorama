@@ -158,9 +158,8 @@ func productInput(tr *translator, r *http.Request) (app.ProductInput, string) {
 		return in, tr.T("Enter the price in euros, for example 65 or 65.50 (€100,000 at most).")
 	}
 	in.PriceCents = cents
-	var msg string
-	in.ShippingGroup, in.OwnShipping, in.Shipping, msg = productShippingInput(tr, r)
-	return in, msg
+	in.ShippingGroup, in.OwnShipping, in.Shipping, err = productShippingInput(r)
+	return in, productShippingError(tr, err)
 }
 
 func productError(tr *translator, err error) string {
@@ -177,12 +176,10 @@ func productError(tr *translator, err error) string {
 		return tr.T("A photo has a limited edition in this size: its type can no longer change. Add another product instead.")
 	case errors.Is(err, app.ErrPrintProduct):
 		return tr.T("Gelato does not know this lab reference: copy the product UID from your Gelato account.")
-	case errors.Is(err, app.ErrShippingGroupNotFound):
-		return tr.T("This shipping group does not exist any more: choose another one.")
 	case errors.Is(err, domain.ErrInvalidPrintLab):
 		return tr.T("Unknown print provider.")
 	}
-	return ""
+	return productShippingError(tr, err)
 }
 
 // formBack puts the refused input back in the form.
@@ -190,11 +187,7 @@ func (s *server) formBack(a adminRequest, r *http.Request, in app.ProductInput, 
 	f := productForm(a.translator, domain.Product{ID: domain.ProductID(id), Kind: in.Kind, Label: in.Label, Provider: in.Provider, ProviderRef: in.ProviderRef, Active: in.Active},
 		strings.TrimSpace(r.PostFormValue("price")))
 	var err error
-	f.Shipping, err = s.productShipping(r.Context(), a.translator, domain.Product{PortfolioID: a.Portfolio.ID,
-		ShippingGroup: domain.ShippingGroupID(r.PostFormValue("shipping_group"))})
-	if f.Shipping != nil {
-		f.Shipping.First, f.Shipping.Extra = r.PostFormValue("shipping_first"), r.PostFormValue("shipping_extra")
-	}
+	f.Shipping, err = s.typedShipping(a, r)
 	return f, err
 }
 

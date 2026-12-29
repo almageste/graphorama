@@ -493,9 +493,14 @@ const productColumns = `pr.id, pr.portfolio_id, pr.kind, pr.label, pr.provider, 
 
 func scanProduct(row pgx.Row) (domain.Product, error) {
 	var p domain.Product
-	err := row.Scan(&p.ID, &p.PortfolioID, &p.Kind, &p.Label, &p.Provider, &p.ProviderRef, &p.PriceCents, &p.Currency, &p.Active,
-		&p.ShippingGroup, &p.OwnShipping, &p.Shipping.FirstCents, &p.Shipping.ExtraCents)
+	err := row.Scan(productFields(&p)...)
 	return p, err
+}
+
+// productFields receives productColumns.
+func productFields(p *domain.Product) []any {
+	return []any{&p.ID, &p.PortfolioID, &p.Kind, &p.Label, &p.Provider, &p.ProviderRef, &p.PriceCents, &p.Currency, &p.Active,
+		&p.ShippingGroup, &p.OwnShipping, &p.Shipping.FirstCents, &p.Shipping.ExtraCents}
 }
 
 func (r ProductRepository) Save(ctx context.Context, p domain.Product) error {

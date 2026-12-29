@@ -124,4 +124,5 @@
 <input id="provider_ref" name="provider_ref" maxlength="200" value="{{.ProviderRef}}" autocomplete="off"></div>
 </div>
 <p class="admin-help">{{t "With Gelato, the lab reference sets the size and the binding, softcover or hardcover. Each order is printed from the PDF."}}</p>
+{{with .Shipping}}{{template "product-shipping" .}}{{end}}
 {{end}}

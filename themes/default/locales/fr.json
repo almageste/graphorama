@@ -1039,7 +1039,7 @@
   "%s, then %s": "%s, puis %s",
   "%s from %s": "%s à partir de %s",
   "What the buyer pays on top of the products. Without a group, shipping is not charged.": "Ce que l'acheteur paie en plus des produits. Sans groupe, le port n'est pas facturé.",
-  "Create the groups you want, for example one per lab, then choose a group on the page of each product. In a cart, the products of a group share their shipping, and the costs of the different groups add up.": "Créez les groupes que vous voulez, par exemple un par imprimeur, puis choisissez un groupe sur la page de chaque produit. Dans un panier, les produits d'un même groupe partagent leur port, et les frais des différents groupes s'additionnent.",
+  "Create the groups you want, for example one per lab, then choose a group on the page of each product or book. In a cart, the products of a group share their shipping, and the costs of the different groups add up.": "Créez les groupes que vous voulez, par exemple un par imprimeur, puis choisissez un groupe sur la page de chaque produit ou livre. Dans un panier, les produits d'un même groupe partagent leur port, et les frais des différents groupes s'additionnent.",
   "Products for sale without shipping costs:": "Produits en vente sans frais de port :",
   "Group": "Groupe",
   "First copy": "Premier exemplaire",

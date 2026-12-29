@@ -68,11 +68,9 @@ const bookQuery = `SELECT b.id, b.portfolio_id, b.slug, b.title, b.description_m
 
 func scanBook(row pgx.CollectableRow) (domain.Book, error) {
 	var b domain.Book
-	p := &b.Product
-	err := row.Scan(&b.ID, &b.PortfolioID, &b.Slug, &b.Title, &b.DescriptionMD, &b.Published, &b.Pictures,
-		&b.File.Key, &b.File.Name, &b.File.Bytes, &b.File.Pages, &b.CreatedAt, &b.UpdatedAt, &b.SeriesID,
-		&p.ID, &p.PortfolioID, &p.Kind, &p.Label, &p.Provider, &p.ProviderRef, &p.PriceCents, &p.Currency, &p.Active,
-		&p.ShippingGroup, &p.OwnShipping, &p.Shipping.FirstCents, &p.Shipping.ExtraCents)
+	err := row.Scan(append([]any{&b.ID, &b.PortfolioID, &b.Slug, &b.Title, &b.DescriptionMD, &b.Published, &b.Pictures,
+		&b.File.Key, &b.File.Name, &b.File.Bytes, &b.File.Pages, &b.CreatedAt, &b.UpdatedAt, &b.SeriesID},
+		productFields(&b.Product)...)...)
 	b.CreatedAt, b.UpdatedAt = b.CreatedAt.UTC(), b.UpdatedAt.UTC()
 	return b, err
 }

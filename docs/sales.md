@@ -49,6 +49,8 @@ You choose the binding of each book, softcover or hardcover, with its lab refere
 Gelato decides where it prints. In December 2026, its softcover books for France were printed in France, and
 its hardcover ones in Germany.
 
+Books follow the same rules as prints for the [shipping costs](#shipping-costs).
+
 An ordered book cannot be deleted: hide it, or withdraw it from sale.
 
 ## Shipping costs
@@ -59,7 +61,7 @@ the shipping costs in *Admin > Shipping costs*. Graphorama sets no amount of its
 1. Create a **group**, with the name you want. One group per lab is a good start, since each lab sends its
    own parcel; "Signed prints" can be another, with a higher price if the prints go through your home.
 2. Give it a price for the **first copy**, and one for **each extra copy**.
-3. On the page of each product, in *Products*, choose its group.
+3. On the page of each product, in *Products*, and of each book, in *Books*, choose its group.
 
 In a cart, the products of a group share their shipping, and the costs of the different groups add up.
 With €5 then €1 for "Lab", and €15 then €5 for "Signed prints", two prints of the lab and a signed one
@@ -71,8 +73,8 @@ cost €6 + €15 = €21 to ship.
 - **Another price from a given amount**: a group can cost another price, or nothing, once the cart holds
   enough of its products. Only the products of the group count. Example: €3, then €0.01 from €35.
 - A product without a group nor a rate ships for free. The *Shipping costs* page lists those for sale.
-- The buyer sees the shipping of one copy on the page of the photo, then the exact amount in the cart, on
-  the payment page and in the emails. The names of the groups are only shown to you.
+- The buyer sees the shipping of one copy on the page of the photo or of the book, then the exact amount in
+  the cart, on the payment page and in the emails. The names of the groups are only shown to you.
 - A size sold in limited editions is a product of its own: put it in the group of the signed prints.
 - The rates are the same for all the delivery countries.
 - A change applies right away. An order keeps the amount that was paid.

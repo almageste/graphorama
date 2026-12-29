@@ -90,8 +90,8 @@ if (viewer && typeof viewer.showModal === "function") {
 }
 
 // Order (F-40): the button shows the total for the chosen format (a book has a single one) and quantity. An order holds one
-// print of a limited edition (F-72). The shipping costs come on top: the payment page
-// adds them (F-80).
+// print of a limited edition (F-72).
+// The shipping costs come on top: the payment page adds them (F-80).
 for (const form of document.querySelectorAll("[data-checkout]")) {
   const total = form.querySelector("[data-checkout-total]");
   const quantity = form.querySelector('input[name="quantity"]');

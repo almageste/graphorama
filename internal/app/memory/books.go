@@ -45,6 +45,9 @@ func (r *BookRepository) Save(_ context.Context, b domain.Book) error {
 			return fmt.Errorf("book %s: %w", b.Slug, app.ErrFileKeyInUse)
 		}
 	}
+	if err := r.d.checkShipping(b.Product); err != nil {
+		return err
+	}
 	b.Pictures = slices.Clone(b.Pictures)
 	r.d.products[b.Product.ID] = b.Product
 	r.d.books[b.ID] = b

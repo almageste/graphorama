@@ -179,10 +179,10 @@ func TestPostgres(t *testing.T) {
 	})
 
 	t.Run("shipping contract (F-80)", func(t *testing.T) {
-		contracttest.ShippingGroups(t, func(t *testing.T) (contracttest.GalleryRepos, app.ShippingGroupRepository) {
+		contracttest.ShippingGroups(t, func(t *testing.T) (contracttest.GalleryRepos, app.BookRepository, app.ShippingGroupRepository) {
 			reset(t)
 			return contracttest.GalleryRepos{Portfolios: PortfolioRepository{Pool: pool}, Photos: PhotoRepository{Pool: pool},
-				Series: SeriesRepository{Pool: pool}, Tags: TagRepository{Pool: pool}, Products: ProductRepository{Pool: pool}, Artists: ArtistRepository{Pool: pool}}, ShippingGroupRepository{Pool: pool}
+				Series: SeriesRepository{Pool: pool}, Tags: TagRepository{Pool: pool}, Products: ProductRepository{Pool: pool}, Artists: ArtistRepository{Pool: pool}}, BookRepository{Pool: pool}, ShippingGroupRepository{Pool: pool}
 		})
 	})
 

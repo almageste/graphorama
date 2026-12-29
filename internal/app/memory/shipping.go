@@ -3,6 +3,7 @@ package memory
 import (
 	"cmp"
 	"context"
+	"fmt"
 	"slices"
 
 	"github.com/almageste/graphorama/internal/app"
@@ -60,4 +61,13 @@ func (d *galleryData) shippedIn(id domain.ShippingGroupID) (n int) {
 		}
 	}
 	return n
+}
+
+// checkShipping refuses a product in the group of another portfolio, or in none that exists (call with
+// the lock held).
+func (d *galleryData) checkShipping(p domain.Product) error {
+	if g, ok := d.shipping[p.ShippingGroup]; p.ShippingGroup != "" && (!ok || g.PortfolioID != p.PortfolioID) {
+		return fmt.Errorf("product %s: %w", p.ID, app.ErrShippingGroupNotFound)
+	}
+	return nil
 }

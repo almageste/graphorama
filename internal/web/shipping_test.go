@@ -157,3 +157,90 @@ func TestShippingCostsOfTheBuyer(t *testing.T) {
 		t.Error("thank-you page: shipping missing")
 	}
 }
+
+// The photographer sets the shipping of a book on its page.
+func TestAdminBookShipping(t *testing.T) {
+	ctx := context.Background()
+	f := newUploadFixture(t)
+	for id, pid := range map[domain.ShippingGroupID]domain.PortfolioID{"sg": f.alpha.ID, "sg-beta": "p-beta"} {
+		if err := f.gallery.Shipping.Save(ctx, domain.ShippingGroup{ID: id, PortfolioID: pid, Name: "Group " + string(id)}); err != nil {
+			t.Fatal(err)
+		}
+	}
+	b := f.browser(t, "alpha.test")
+	csrf := b.signIn()
+	if body := b.do("GET", "/admin/books", nil).Body.String(); !strings.Contains(body, `<option value="sg">Group sg</option>`) || strings.Contains(body, "sg-beta") {
+		t.Error("creation: groups of this portfolio expected")
+	}
+	send := func(path, group, first, extra string) *httptest.ResponseRecorder {
+		return b.do("POST", path, url.Values{"csrf": {csrf}, "title": {"Nord"}, "label": {"Rigide"}, "price": {"45"}, "for_sale": {"1"},
+			"shipping_group": {group}, "shipping_first": {first}, "shipping_extra": {extra}})
+	}
+	rec := send("/admin/books", "sg", "", "")
+	path, _, _ := strings.Cut(rec.Header().Get("Location"), "?")
+	if rec.Code != http.StatusSeeOther {
+		t.Fatalf("creation: %d", rec.Code)
+	}
+	if body := b.do("GET", path, nil).Body.String(); !strings.Contains(body, `<option value="sg" selected>`) {
+		t.Error("group of the new book not kept")
+	}
+	if rec := send(path, "sg", "7", ""); rec.Code != http.StatusUnprocessableEntity || !strings.Contains(rec.Body.String(), `name="shipping_first" inputmode="decimal" value="7"`) {
+		t.Errorf("half a rate: %d, the input is kept", rec.Code)
+	}
+	if rec := send(path, "sg-beta", "", ""); rec.Code != http.StatusUnprocessableEntity || !strings.Contains(rec.Body.String(), "n&#39;existe plus") {
+		t.Errorf("group of another portfolio: %d", rec.Code)
+	}
+	if rec := send(path, "", "7,50", "2"); rec.Code != http.StatusSeeOther {
+		t.Errorf("rate of its own: %d", rec.Code)
+	}
+	if body := b.do("GET", path, nil).Body.String(); !strings.Contains(body, `name="shipping_first" inputmode="decimal" value="7,50"`) {
+		t.Error("rate of the book missing from its form")
+	}
+	if body := b.do("GET", "/admin/shipping", nil).Body.String(); strings.Contains(body, path) {
+		t.Error("a book with a rate must not be pointed out")
+	}
+	send(path, "", "", "")
+	if body := b.do("GET", "/admin/shipping", nil).Body.String(); !strings.Contains(body, `href="`+path+`">Nord</a>`) {
+		t.Error("the book without shipping costs is not pointed out")
+	}
+}
+
+// A print and a book of two groups: the page of the book announces its shipping, the cart adds them up.
+func TestShippingCostsOfABook(t *testing.T) {
+	f, pay := salesFixture(t)
+	ctx := context.Background()
+	for id, rate := range map[domain.ShippingGroupID]domain.ShippingRate{"lab": {FirstCents: 590, ExtraCents: 100}, "books": {FirstCents: 300, ExtraCents: 50}} {
+		if err := f.gallery.Shipping.Save(ctx, domain.ShippingGroup{ID: id, PortfolioID: "p1", Name: string(id), Rate: rate}); err != nil {
+			t.Fatal(err)
+		}
+	}
+	north := testBook(t, "p1", "north", nil)
+	save := func() {
+		t.Helper()
+		if err := f.gallery.Books.Save(ctx, north); err != nil {
+			t.Fatal(err)
+		}
+	}
+	save()
+	if body := getWith(f.handler, "/books/north", nil).Body.String(); strings.Contains(body, "de port") || strings.Contains(body, "Port offert") {
+		t.Error("shipping shown for a book without a group")
+	}
+	north.Product.ShippingGroup = "books"
+	save()
+	print, _ := f.gallery.Products.FindByID(ctx, "p1", "pr2")
+	print.ShippingGroup = "lab"
+	if err := f.gallery.Products.Save(ctx, print); err != nil {
+		t.Fatal(err)
+	}
+	if body := getWith(f.handler, "/books/north", nil).Body.String(); !strings.Contains(body, "&#43; "+french.Price(300, "EUR")+" de port") || !strings.Contains(body, `data-shipping="&#43; port"`) {
+		t.Error("page of the book: shipping missing")
+	}
+	cart := withCart("lac:pr2:1|:" + string(north.Product.ID) + ":2")
+	if body := getWith(f.handler, "/cart", cart).Body.String(); !strings.Contains(body, french.Price(940, "EUR")) || !strings.Contains(body, french.Price(6550+2*4500+940, "EUR")) {
+		t.Error("cart: 5.90 + 3.50 of shipping expected")
+	}
+	postForm(f.handler, "/checkout", url.Values{"cart": {"1"}}, cart)
+	if req, _ := pay.Session("pay_1"); req.ShippingCents != 940 {
+		t.Errorf("payment page: %+v", req)
+	}
+}

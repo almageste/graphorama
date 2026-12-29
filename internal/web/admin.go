@@ -90,7 +90,7 @@ func adminPages(tr *translator) map[string]any {
 		"edition":        AdminEditionView{Copies: []CopyRow{{Held: true, CertificateURL: "x", CanRelease: true, OrderURL: "x"}, {Held: true, Signed: "x"}, {Test: true, StatusAt: "x"}}, HasTest: true},
 		"artists":        AdminArtistsView{Artists: []AdminArtistRow{{Default: true, HasAddress: true}, {}}},
 		"artist":         ArtistFormView{},
-		"books":          AdminBooksView{Books: []AdminBookRow{{Thumb: "x", Published: true, ForSale: true}, {}}, Form: BookFormView{Providers: []Option{{}}}},
+		"books":          AdminBooksView{Books: []AdminBookRow{{Thumb: "x", Published: true, ForSale: true}, {}}, Form: BookFormView{Providers: []Option{{}}, Shipping: sampleProductForm(tr).Shipping}},
 		"book": AdminBookView{Config: "{}", Form: BookFormView{Providers: []Option{{Selected: true}, {}}}, CanAddPicture: true, Pictures: []AdminBookPicture{{Cover: true}, {}},
 			File: &AdminBookFile{Pages: 2}},
 		"orders": AdminOrdersView{Orders: []AdminOrderRow{{Thumb: "x"}}, Filters: []StatusFilter{{}}},
