@@ -604,6 +604,7 @@
   "You are signed out.": "Vous êtes déconnecté.",
   "You will receive a summary by email as soon as it goes through.": "Vous recevrez un récapitulatif par e-mail dès qu'il sera validé.",
   "Your cart already holds %d items, the maximum: order them, then carry on.": "Votre panier contient déjà %d articles, le maximum : commandez-le, puis continuez.",
+  "Your cart already held items: here is the whole order, check it before paying.": "Votre panier contenait déjà des articles : voici la commande complète, vérifiez-la avant de payer.",
   "Your cart is empty.": "Votre panier est vide.",
   "Your email could not be sent: check the notification address (Settings), then try again.": "Votre e-mail n'a pas pu partir : vérifiez l'adresse de notification (Réglages), puis réessayez.",
   "Your order": "Votre commande",

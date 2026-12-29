@@ -26,11 +26,14 @@ your own research, or ask an expert in the field.
 
 1. On the photo page, they choose a format (Admin > Products, then the page of each photo) and a
    quantity (1 to 10). The button shows the total.
-2. "Order" opens the Stripe payment page, with the watermarked web thumbnail, the format, the
+2. With an empty cart, "Order" opens the Stripe payment page, with the watermarked web thumbnail, the format, the
    quantity and the price. Stripe asks for the delivery address.
 3. Or "Add to cart": they stay on the page and carry on with their visit. The "Cart" link of the
    menu (with the number of items) leads to the cart page: quantities, removal of an item,
-   total, then "Order" opens a single payment page with one line per item.
+   total, then "Order" opens a single payment page with one line per item. On a phone, a cart
+   icon next to the menu shows this number in a red badge.
+   If the cart already holds items, "Order" on the page of a photo or a book adds the item to them
+   and leads to the cart page: the buyer checks the whole order, then pays once.
 4. After the payment, they come back to the "Thank you" page of the gallery, and the cart is
    emptied.
 

@@ -41,6 +41,8 @@
 {{if .Portfolio.HasContact}}<a class="link{{if eq .Nav "contact"}} is-active{{end}}" href="{{base}}/contact"{{if eq .Nav "contact"}} aria-current="page"{{end}}>{{t "Contact"}}</a>{{end}}
 {{if .Portfolio.HasCart}}<a class="link site-cart{{if eq .Nav "cart"}} is-active{{end}}" href="{{base}}/cart"{{if eq .Nav "cart"}} aria-current="page"{{end}}>{{t "Cart"}}<span class="site-cart__count" data-cart-count></span></a>{{end}}
 </nav>
+<div class="site-tools">
+{{if .Portfolio.HasCart}}<a class="site-basket" href="{{base}}/cart"{{if eq .Nav "cart"}} aria-current="page"{{end}}><svg aria-hidden="true" width="24" height="24" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.5" stroke-linejoin="round"><path d="M5 8h14l1 12.5H4zM8.5 10.5V7a3.5 3.5 0 0 1 7 0v3.5"/></svg><span class="visually-hidden">{{t "Cart"}} </span><span class="site-basket__count" data-cart-count></span></a>{{end}}
 <details class="site-menu"><summary>{{t "Menu"}}<span class="site-menu__icon" aria-hidden="true">+</span></summary>
 <nav class="site-menu__panel" aria-label="{{t "Main navigation"}}">
 {{if .Portfolio.HasSeries}}<a class="link{{if eq .Nav "series"}} is-active{{end}}" href="{{base}}/series"{{if eq .Nav "series"}} aria-current="page"{{end}}>{{t "Series"}}</a>{{end}}
@@ -49,7 +51,8 @@
 {{if .Portfolio.HasAbout}}<a class="link{{if eq .Nav "about"}} is-active{{end}}" href="{{base}}/about"{{if eq .Nav "about"}} aria-current="page"{{end}}>{{t "About"}}</a>{{end}}
 {{if .Portfolio.HasContact}}<a class="link{{if eq .Nav "contact"}} is-active{{end}}" href="{{base}}/contact"{{if eq .Nav "contact"}} aria-current="page"{{end}}>{{t "Contact"}}</a>{{end}}
 {{if .Portfolio.HasCart}}<a class="link site-cart{{if eq .Nav "cart"}} is-active{{end}}" href="{{base}}/cart"{{if eq .Nav "cart"}} aria-current="page"{{end}}>{{t "Cart"}}<span class="site-cart__count" data-cart-count></span></a>{{end}}
-</nav></details>{{end}}
+</nav></details>
+</div>{{end}}
 </header>
 <main id="content" class="site-main">
 {{template "content" .}}

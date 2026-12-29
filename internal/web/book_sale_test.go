@@ -75,6 +75,7 @@ func TestBookSale(t *testing.T) {
 		"changed":             {"/cart/update", form("north", product, "3"), "lac:pr2:1|:" + product + ":1", 303, "/cart", "lac:pr2:1|:" + product + ":3"},
 		"removed":             {"/cart/update", form("north", product, "0"), "lac:pr2:1|:" + product + ":1", 303, "/cart?cart=removed", "lac:pr2:1"},
 		"bought, too many":    {"/checkout", form("north", product, "11"), "", 303, "/books/north?purchase=quantity#purchase", ""},
+		"bought, cart in use": {"/checkout", form("north", product, "2"), "lac:pr2:1", 303, "/cart?cart=together", "lac:pr2:1|:" + product + ":2"},
 		"bought, hidden":      {"/checkout", form("hidden", string(hidden.Product.ID), "1"), "", 404, "", ""},
 	} {
 		w := postForm(f.handler, c.path, c.form, withCart(c.cart))
