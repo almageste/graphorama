@@ -324,8 +324,11 @@ func pushOne(ctx context.Context, uc app.PushPhoto, p app.RemotePortfolio, path 
 		return fmt.Errorf("%w\n    nothing was sent; check the id in the description file, or run again with --replace to replace its image", err)
 	}
 	if de, ok := errors.AsType[*app.DuplicateError](err); ok {
+		if opts.Replace && len(de.Matches) == 1 {
+			return fmt.Errorf("%w\n    nothing was sent: it could be another shot, --replace cannot tell for sure; run again in a terminal to choose, or give the id of the photo in the description file", de)
+		}
 		if opts.Replace {
-			return fmt.Errorf("%w\n    nothing was sent: --replace cannot tell for sure which image to replace; run again in a terminal to choose, or give the id of the right one in the description file", de)
+			return fmt.Errorf("%w\n    nothing was sent: --replace cannot choose between them; run again without it, or give the id of the right one in the description file", de)
 		}
 		return fmt.Errorf("%w\n    nothing was sent; run again with --replace to replace its image, or with --new to publish a second version", de)
 	}
