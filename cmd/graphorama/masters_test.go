@@ -120,6 +120,15 @@ func TestMasterFoldersAndWhere(t *testing.T) {
 	}
 	wantAll(t, laptop.run("m\n", "master", "add", "Disk 1", moved), "“Disk 1” is now in "+moved)
 	wantAll(t, laptop.run("", "where", "lake"), "here: "+filepath.Join(moved, "Alps", "P1.RW2"))
+	// A path is only given for a file that is there.
+	raw := filepath.Join(moved, "Alps", "P1.RW2")
+	if err := os.Rename(raw, raw+".away"); err != nil {
+		t.Fatal(err)
+	}
+	wantAll(t, laptop.run("", "where", "lake"), "Disk 1: Alps/P1.RW2\n    no longer there")
+	if err := os.Rename(raw+".away", raw); err != nil {
+		t.Fatal(err)
+	}
 
 	// A copy with its identifier, while the first disk is there: a second master folder.
 	nas := filepath.Join(root, "nas")
