@@ -288,7 +288,7 @@ func GalleryClient(t *testing.T, newClient func(t *testing.T) app.GalleryClient)
 		if err := c.RecordSource(ctx, ph.ID, src); err != nil {
 			t.Fatal(err)
 		}
-		all, err := c.ListSources(ctx)
+		all, err := c.ListSources(ctx, true)
 		if err != nil || len(all) != 1 || all[0].Photo.ID != ph.ID || all[0].FilesMissing || all[0].Source == nil || len(all[0].Source.Locations) != 2 || all[0].Source.SpecDigest != src.SpecDigest {
 			t.Fatalf("photos with their record: %+v, %v", all, err)
 		}

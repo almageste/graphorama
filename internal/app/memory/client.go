@@ -219,8 +219,13 @@ func (c *GalleryClient) CorrectSource(ctx context.Context, ref string, s domain.
 	return c.sources().Correct(ctx, c.Portfolio_.ID, ref, s)
 }
 
-func (c *GalleryClient) ListSources(ctx context.Context) ([]app.RemoteSource, error) {
-	list, err := c.sources().List(ctx, c.Portfolio_.ID, c.Gallery.Products, c.Web, c.Print)
+func (c *GalleryClient) ListSources(ctx context.Context, checkFiles bool) ([]app.RemoteSource, error) {
+	var web app.PublicFileStore
+	var print app.PrivateFileStore
+	if checkFiles {
+		web, print = c.Web, c.Print
+	}
+	list, err := c.sources().List(ctx, c.Portfolio_.ID, c.Gallery.Products, web, print)
 	var out []app.RemoteSource
 	for _, x := range list {
 		p := x.Photo.Photo

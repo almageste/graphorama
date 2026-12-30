@@ -264,8 +264,8 @@ fichiers sont gardés.
 `GET /api/photos/{ref}/source` donne la `photo` et sa `source`, avec la date de l'envoi et, pour chaque
 emplacement, `master_name` et `checked_at`. Elle répond `404` si rien n'a été noté.
 
-`GET /api/sources` liste toutes les photos avec leur `source` (ou `null`), leurs `products`, et `files_missing` si
-une image manque sur le serveur.
+`GET /api/sources` liste toutes les photos avec leur `source` (ou `null`) et leurs `products`. Avec `?files=1`, plus
+long, `files_missing` dit si une image manque sur le serveur.
 
 `PUT /api/photos/{ref}/source/locations` remplace les emplacements après une vérification des disques, avec le même
 corps que ci-dessus. Mettez `"checked": true` sur ceux que vous venez de voir ; les autres gardent leur date. Elle

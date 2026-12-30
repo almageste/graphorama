@@ -48,6 +48,7 @@ graphorama push --hidden P1010234.jpg        # publiée masquée
 graphorama push --logo logo.png P1010234.jpg # filigrane en image au lieu du texte
 graphorama push --replace P1010234.jpg       # remplace l'image d'une photo existante, voir plus bas
 graphorama push --new P1010234-nb.jpg        # deuxième version d'une photo déjà en ligne, voir plus bas
+graphorama push -n darktable_exported/       # montre ce qui serait fait, sans rien changer
 graphorama push --overwrite P1010234.jpg     # remplace sans demander les retouches faites dans l'admin
 ```
 
@@ -219,7 +220,7 @@ graphorama master list                           # photos dans chacun, branché 
 graphorama master remove "Disque 2"              # l'oublie ; ses fichiers restent en place
 ```
 
-`master add` crée un petit dossier caché, `.graphorama`, avec un identifiant : un disque est reconnu sous un autre nom ou sur un autre ordinateur. Rien d'autre n'y est écrit, et vos photos ne sont jamais déplacées, modifiées ni supprimées.
+`master add` crée un petit dossier caché, `.graphorama`, avec un identifiant : un disque est reconnu sous un autre nom ou sur un autre ordinateur. Les commandes y gardent aussi une copie des textes et des emplacements de vos photos en ligne, pour pouvoir [reconstruire la galerie](#reconstruire-la-galerie) un jour. Rien d'autre n'y est écrit, et vos photos ne sont jamais déplacées, modifiées ni supprimées.
 
 - **Le disque est maintenant à un autre chemin** : relancez `master add` avec le nouveau chemin.
 - **Le nouveau dossier est une copie** (un deuxième disque, un NAS) : `master add` trouve l'identifiant copié avec les photos et demande si le dossier a été déplacé (`m`) ou si c'est une copie (`c`). Une copie devient un dossier maître à part entière. Sans terminal, répondez avec `--moved` ou `--copy`.
@@ -238,9 +239,35 @@ graphorama sync -n   # montre ce qui serait corrigé, sans rien changer
 
 Après un déménagement vers un NAS : copiez les photos, déclarez le nouveau dossier avec `master add`, puis lancez `sync`. `where` donne le nouvel emplacement, et l'ancien tant que les fichiers y sont.
 
-La commande ne change jamais la galerie ni vos fichiers. À la fin, elle liste les photos dont l'export ou le fichier de description a changé depuis le dernier envoi, et celles dont les images manquent sur le serveur : envoyez-les avec `push`.
+La commande ne change jamais la galerie ni vos fichiers. À la fin, elle liste les photos dont l'export ou le fichier de description a changé depuis le dernier envoi, et celles dont les images manquent sur le serveur : envoyez-les avec `push`, ou toutes à la fois :
+
+```sh
+graphorama push --changed      # renvoie les photos modifiées
+graphorama push --changed -n   # les montre d'abord
+```
+
+Ce qui a été [modifié dans l'admin](#modifications-faites-dans-ladmin) n'est toujours remplacé qu'après confirmation.
 
 Le premier passage peut être long sur un gros disque. Les suivants ne relisent que les fichiers qui ont changé.
+
+### Reconstruire la galerie
+
+Après la perte du serveur, ou une suppression par erreur, les dossiers maîtres suffisent pour remettre les photos en ligne :
+
+```sh
+graphorama push --missing -n   # liste les photos qui ne sont plus en ligne
+graphorama push --missing      # les republie, après confirmation
+```
+
+Chaque `push` et chaque `sync` garde une copie de la trace sur les disques branchés : titre, légende, tags, séries, formats en vente, visibilité et adresse de chaque photo. `push --missing` retrouve les exports et les publie avec ces textes, pas avec ceux des fichiers de description.
+
+- Une photo dont l'export est sur un disque débranché est listée avec le nom du disque. Branchez-le, puis relancez la commande.
+- Une photo dont il ne reste que l'original est listée aussi : exportez-la de nouveau au même endroit. Graphorama ne développe pas les RAW.
+- Un format qui n'est plus au catalogue est laissé de côté : recréez d'abord le catalogue si vous vendez des tirages.
+- Une photo supprimée volontairement est proposée aussi. Répondez `f` pour oublier toutes celles qui ne sont plus en ligne.
+- Sur un nouveau serveur à une autre adresse, donnez l'ancienne : `graphorama push --missing --from https://ancien.example.com`.
+
+Les commandes des clients, le registre des éditions limitées, les artistes et les comptes ne sont pas sur les disques. Ils reviennent avec une [copie du serveur](maintain.md#sauvegarder), qui reste le meilleur moyen de tout récupérer.
 
 ## Gérer les photos en ligne
 

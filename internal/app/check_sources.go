@@ -70,7 +70,7 @@ type photoIndex struct {
 }
 
 func (uc *CheckSources) Execute(ctx context.Context) ([]SourceCheck, error) {
-	photos, err := uc.Client.ListSources(ctx)
+	photos, err := uc.Client.ListSources(ctx, true)
 	if err != nil {
 		return nil, err
 	}
@@ -150,6 +150,23 @@ func (uc *CheckSources) check(ctx context.Context, p RemoteSource) (SourceCheck,
 		c.Changed, c.NewExport = export.changed, true
 	}
 	return c, uc.checkSpec(ctx, &c, export.newest)
+}
+
+// FindFile looks for one file of a photo, online or not (F-90). A nil place: not found, and
+// unplugged tells that it could be on a disk that is not plugged in.
+func (uc *CheckSources) FindFile(ctx context.Context, p RemoteSource, kind domain.SourceKind) (place *domain.SourceLocation, unplugged bool, err error) {
+	digest := p.Source.ExportDigest
+	if kind == domain.SourceOriginal {
+		digest = p.Source.OriginalDigest
+	}
+	found, err := uc.places(ctx, p, kind, digest)
+	if err != nil || found.newest != nil {
+		return found.newest, false, err
+	}
+	plugged := uc.Files.Plugged()
+	return nil, slices.ContainsFunc(p.Source.Of(kind), func(l domain.SourceLocation) bool {
+		return l.Master != "" && !slices.Contains(plugged, l.Master)
+	}), nil
 }
 
 // checkSpec compares the description file next to the most recent export with the pushed one.

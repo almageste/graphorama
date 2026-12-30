@@ -703,7 +703,8 @@ type GalleryClient interface {
 	RecordSource(ctx context.Context, ref string, s domain.PhotoSource) error
 	FindSource(ctx context.Context, ref string) (RemotePhoto, SourceDetails, error)
 	// ListSources describes every photo online with its record, for a check against the disks (F-89).
-	ListSources(ctx context.Context) ([]RemoteSource, error)
+	// checkFiles also looks for their files in the storage, which takes longer.
+	ListSources(ctx context.Context, checkFiles bool) ([]RemoteSource, error)
 	// CorrectSource replaces the places of a photo after a check: those with a CheckedAt were seen
 	// now, the others keep their date. ErrSourceChanged if the photo was pushed again meanwhile.
 	CorrectSource(ctx context.Context, ref string, s domain.PhotoSource) error

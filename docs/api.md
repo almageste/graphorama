@@ -258,8 +258,8 @@ pushed file is the original, both digests are the same. The optional `spec_diges
 `GET /api/photos/{ref}/source` gives the `photo` and its `source`, with the date of the push and, for each
 place, `master_name` and `checked_at`. It answers `404` if nothing was recorded.
 
-`GET /api/sources` lists every photo with its `source` (or `null`), its `products`, and `files_missing` if an
-image is missing on the server.
+`GET /api/sources` lists every photo with its `source` (or `null`) and its `products`. With `?files=1`, which takes
+longer, `files_missing` tells if an image is missing on the server.
 
 `PUT /api/photos/{ref}/source/locations` replaces the places after a check of the disks, with the same body as
 above. Set `"checked": true` on those that you have just seen; the others keep their date. It answers `409` if the

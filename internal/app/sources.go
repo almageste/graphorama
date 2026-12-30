@@ -110,7 +110,8 @@ type PhotoWithSource struct {
 // filesAtOnce bounds the parallel checks of the storage.
 const filesAtOnce = 16
 
-// List describes every photo with its record, and checks that its files are still in the storage.
+// List describes every photo with its record. With web and print, it checks that its files are still
+// in the storage; nil: it does not.
 func (uc Sources) List(ctx context.Context, pid domain.PortfolioID, catalog ProductRepository, web PublicFileStore, print PrivateFileStore) ([]PhotoWithSource, error) {
 	photos, err := ListPhotos{uc.Gallery}.Execute(ctx, pid)
 	if err != nil {
@@ -144,6 +145,9 @@ func (uc Sources) List(ctx context.Context, pid domain.PortfolioID, catalog Prod
 		}
 		for _, id := range ids {
 			out[i].Products = append(out[i].Products, labels[id])
+		}
+		if web == nil || print == nil {
+			continue
 		}
 		wg.Go(func() {
 			slots <- struct{}{}

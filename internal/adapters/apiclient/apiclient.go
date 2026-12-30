@@ -125,7 +125,7 @@ func (c *Client) do(ctx context.Context, method, path string, in, out any) error
 			return fmt.Errorf("%w (%s)", app.ErrUnauthorized, e.Error)
 		case http.StatusNotFound:
 			if path == mastersPath || strings.HasPrefix(path, mastersPath+"/") || strings.HasSuffix(path, sourceSuffix) || path == matchesPath ||
-				path == sourcesPath || strings.HasSuffix(path, locationsSuffix) {
+				strings.HasPrefix(path, sourcesPath) || strings.HasSuffix(path, locationsSuffix) {
 				return sourceError(e.Error, ae)
 			}
 			if strings.HasPrefix(path, "/api/photos/") {
@@ -152,6 +152,10 @@ func (c *Client) do(ctx context.Context, method, path string, in, out any) error
 			}
 			if strings.HasSuffix(e.Error, app.ErrImageChanged.Error()) {
 				return serverError{msg: e.Error, err: app.ErrImageChanged}
+			}
+		case http.StatusUnprocessableEntity:
+			if strings.HasSuffix(e.Error, app.ErrProductNotFound.Error()) {
+				return serverError{msg: e.Error, err: app.ErrProductNotFound}
 			}
 		}
 		return ae

@@ -56,6 +56,10 @@ type PushSource struct {
 	Originals []OriginalFile
 	// NoSpec: there is no description file; an existing photo keeps its texts (F-88).
 	NoSpec bool
+	// Target is the photo online to update, when it is known (F-90); nil: it is recognized.
+	Target *RemotePhoto
+	// Status is the visibility to give; empty: that of Spec.
+	Status domain.PhotoStatus
 	// SpecDigest is the digest of the description file (F-89); empty without one.
 	SpecDigest string
 	// Place is where the pushed file is (F-87); without a path, nothing is recorded.
@@ -82,7 +86,9 @@ type PushOptions struct {
 	// NewVersion publishes a second photo when the file looks like one already online (F-88);
 	// otherwise Duplicate, if given, asks; without it, the push is refused.
 	NewVersion bool
-	Duplicate  DuplicateFunc
+	// DryRun stops before anything is asked, sent or recorded: the result tells what would be done.
+	DryRun    bool
+	Duplicate DuplicateFunc
 	// Overwrite replaces, without asking, the values changed in the admin since the last push
 	// (F-31). Otherwise ConfirmOverwrite, if given, shows these changes and asks for confirmation;
 	// without it, the push is refused.
@@ -107,6 +113,8 @@ type PushResult struct {
 	Replaced bool
 	// Unchanged: the photo was already online as is, nothing was sent.
 	Unchanged bool
+	// Changes are the values changed in the admin that the push would replace; set by a dry run.
+	Changes []FieldChange
 	// Match tells how a photo already online was recognized; empty for a new photo.
 	Match    MatchReason
 	Metadata PhotoMetadata
@@ -185,6 +193,9 @@ func (uc PushPhoto) Execute(ctx context.Context, portfolio RemotePortfolio, src 
 	if src.Spec.Hidden {
 		status = domain.PhotoHidden
 	}
+	if src.Status != "" {
+		status = src.Status
+	}
 	in := PhotoInput{
 		SourceHash: identity, SourceDigest: digest, Replace: opts.Replace, Overwrite: opts.Overwrite, Slug: src.Spec.Slug,
 		Title: titleOf(src.Spec.Title, src.Name), CaptionMD: src.Spec.CaptionMD,
@@ -197,7 +208,7 @@ func (uc PushPhoto) Execute(ctx context.Context, portfolio RemotePortfolio, src 
 	if src.Original != nil {
 		names = append(names, src.Original.Name)
 	}
-	target, asked, err := uc.recognize(ctx, RecognizeRequest{Photo: in, OriginalDigest: originalDigest, Names: names, Place: src.Place}, opts)
+	target, asked, err := uc.recognize(ctx, RecognizeRequest{Photo: in, OriginalDigest: originalDigest, Names: names, Place: src.Place}, src.Target, opts)
 	if err != nil {
 		return res, err
 	}
@@ -209,6 +220,9 @@ func (uc PushPhoto) Execute(ctx context.Context, portfolio RemotePortfolio, src 
 		// Asking for something else than the photo itself sends it again.
 		if target.Unchanged && !opts.Replace && opts.WatermarkPNG == nil && (!ai || opts.Review == nil) {
 			res.Unchanged, res.Photo = true, target.Photo
+			if opts.DryRun {
+				return res, nil
+			}
 			res.SourceErr = uc.record(ctx, target.Photo.ID, digest, originalDigest, originalErr, src)
 			uc.archiveOriginals(ctx, portfolio, src, opts, &res)
 			res.Total = uc.Clock.Now().Sub(start)
@@ -224,6 +238,14 @@ func (uc PushPhoto) Execute(ctx context.Context, portfolio RemotePortfolio, src 
 		if in.KeepTexts {
 			forSale = target.Photo.ForSale
 		}
+	}
+	if opts.DryRun {
+		if target != nil {
+			res.Photo = target.Photo
+		}
+		res.Created = target == nil
+		res.Changes, err = uc.Client.Conflicts(ctx, in)
+		return res, err
 	}
 
 	widths := portfolio.WebWidths

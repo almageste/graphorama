@@ -49,11 +49,18 @@ Commands:
       --hidden         publish the photos as hidden
       --review         review the tags suggested by AI before publishing
       --no-ai          no tag suggestions
+      -n, --dry-run    show what would be done, change nothing
       --new            publish a second version of a photo already online
       --replace        replace the image of an existing photo (same id) even if it
                        looks like another photo (other shooting date, other framing)
       --overwrite      replace without asking what was changed in the admin since
                        the last push (title, caption, tags, series, products)
+  push --changed                          send again the photos online whose export or
+                                          description file changed on the disks plugged in
+  push --missing                          publish again the photos that are no longer online,
+                                          from the record kept in the master folders
+      --from <url>     address of the former site, if it changed
+      --yes            do not ask for confirmation
   suggest <id|slug>… | --all              run the suggestions again on online photos
   list                                    list the photos of the portfolio
   hide <id|slug>                          hide a photo
@@ -237,18 +244,36 @@ func runPush(ctx context.Context, args []string, e env) error {
 	replace := fs.Bool("replace", false, "replace the image of an existing photo without asking, even if it looks like another photo")
 	newVersion := fs.Bool("new", false, "publish a second version of a photo already online without asking")
 	overwrite := fs.Bool("overwrite", false, "replace without asking what was changed in the admin since the last push")
-	if err := fs.Parse(interspersed(args, "archive", "hidden", "review", "no-ai", "replace", "new", "overwrite")); err != nil {
+	changed := fs.Bool("changed", false, "send again the photos online whose export or description file changed")
+	missing := fs.Bool("missing", false, "publish again the photos of the record that are no longer online")
+	from := fs.String("from", "", "with --missing: address of the former site, if it changed")
+	yes := fs.Bool("yes", false, "with --missing: do not ask for confirmation")
+	dry := dryRunFlag(fs)
+	if err := fs.Parse(interspersed(args, "changed", "missing", "yes", "n", "dry-run", "archive", "hidden", "review", "no-ai", "replace", "new", "overwrite")); err != nil {
 		return errUsage
 	}
 	if *replace && *newVersion {
 		return fmt.Errorf("choose --replace or --new: %w", errUsage)
 	}
-	if fs.NArg() == 0 {
+	if *changed && *missing {
+		return fmt.Errorf("choose --changed or --missing: %w", errUsage)
+	}
+	if (*from != "" || *yes) && !*missing {
+		return fmt.Errorf("--from and --yes go with --missing: %w", errUsage)
+	}
+	fromRecord := *changed || *missing
+	if fromRecord && (fs.NArg() > 0 || *newVersion) {
+		return fmt.Errorf("--changed and --missing find the files by themselves: %w", errUsage)
+	}
+	if !fromRecord && fs.NArg() == 0 {
 		return fmt.Errorf("no file to publish: %w", errUsage)
 	}
-	files, err := expandSources(fs.Args())
-	if err != nil {
-		return err
+	var files []string
+	var err error
+	if !fromRecord {
+		if files, err = expandSources(fs.Args()); err != nil {
+			return err
+		}
 	}
 	var logoPNG []byte
 	if *logo != "" {
@@ -271,7 +296,7 @@ func runPush(ctx context.Context, args []string, e env) error {
 	}
 	opts := app.PushOptions{WatermarkPNG: logoPNG, Archive: *archive, NoAI: *noAI, Replace: *replace,
 		Overwrite: *overwrite, ConfirmOverwrite: e.confirmOverwrite,
-		NewVersion: *newVersion, Duplicate: e.askDuplicate()}
+		NewVersion: *newVersion, Duplicate: e.askDuplicate(), DryRun: *dry}
 	if !*noAI {
 		if uc.Suggester, uc.SuggestTimeout, err = e.suggester(); err != nil {
 			return err
@@ -293,31 +318,69 @@ func runPush(ctx context.Context, args []string, e env) error {
 		opts.Review = e.review
 	}
 
-	masters, record := e.knownMasters(ctx, client)
+	run := pushRun{uc: uc, client: client, portfolio: portfolio, hidden: *hidden, opts: opts, env: e}
+	switch {
+	case *changed:
+		return run.changed(ctx)
+	case *missing:
+		return run.missing(ctx, *from, *yes)
+	}
+	run.masters, run.record = e.knownMasters(ctx, client)
+	jobs := make([]pushJob, 0, len(files))
+	for _, f := range files {
+		jobs = append(jobs, pushJob{path: f})
+	}
+	return run.all(ctx, jobs)
+}
+
+// pushRun is a call to push: what is common to its files.
+type pushRun struct {
+	uc        app.PushPhoto
+	client    app.GalleryClient
+	portfolio app.RemotePortfolio
+	hidden    bool
+	opts      app.PushOptions
+	masters   map[domain.MasterFolderID]string
+	record    bool // where the files are is recorded
+	env       env
+}
+
+// pushJob is a file to push; prepare, if given, completes what was read next to it.
+type pushJob struct {
+	path    string
+	prepare func(src *app.PushSource) error
+}
+
+func (r pushRun) all(ctx context.Context, jobs []pushJob) error {
 	var failed int
-	for _, path := range files {
+	for _, j := range jobs {
 		if err := ctx.Err(); err != nil {
 			return err
 		}
-		if err := pushOne(ctx, uc, portfolio, path, *hidden, opts, masters, record, e); err != nil {
+		if err := r.one(ctx, j); err != nil {
 			failed++
-			fmt.Fprintf(e.stdout, "  ✗ %v\n", err)
+			fmt.Fprintf(r.env.stdout, "  ✗ %v\n", err)
 		}
 	}
+	if r.opts.DryRun {
+		fmt.Fprintln(r.env.stdout, "\nDry run: nothing was changed.")
+	} else if r.record && failed < len(jobs) {
+		r.env.keepRecord(ctx, r.client, r.portfolio.URL, r.env.disks(r.masters))
+	}
 	if failed > 0 {
-		return fmt.Errorf("%d of %d photo(s) not published", failed, len(files))
+		return fmt.Errorf("%d of %d photo(s) not published", failed, len(jobs))
 	}
 	return nil
 }
 
-func pushOne(ctx context.Context, uc app.PushPhoto, p app.RemotePortfolio, path string, hidden bool, opts app.PushOptions,
-	masters map[domain.MasterFolderID]string, record bool, e env) error {
+func (r pushRun) one(ctx context.Context, j pushJob) error {
+	uc, p, path, opts, masters, record, e := r.uc, r.portfolio, j.path, r.opts, r.masters, r.record, r.env
 	fmt.Fprintf(e.stdout, "\n%s\n", path)
 	src, err := loadSource(path)
 	if err != nil {
 		return err
 	}
-	if hidden {
+	if r.hidden {
 		src.Spec.Hidden = true
 	}
 	if record {
@@ -325,7 +388,20 @@ func pushOne(ctx context.Context, uc app.PushPhoto, p app.RemotePortfolio, path 
 			return err
 		}
 	}
+	if j.prepare != nil {
+		if err := j.prepare(&src); err != nil {
+			return err
+		}
+	}
 	res, err := uc.Execute(ctx, p, src, opts)
+	if j.prepare != nil && errors.Is(err, app.ErrProductNotFound) {
+		fmt.Fprintf(e.stdout, "  ⚠ %v: published without being for sale\n", err)
+		src.Spec.Products = nil
+		res, err = uc.Execute(ctx, p, src, opts)
+	}
+	if opts.DryRun {
+		return describeDryRun(e, res, err)
+	}
 	if errors.Is(err, app.ErrImageChanged) {
 		return fmt.Errorf("%w\n    nothing was sent; check the id in the description file, or run again with --replace to replace its image", err)
 	}
@@ -403,6 +479,32 @@ func pushOne(ctx context.Context, uc app.PushPhoto, p app.RemotePortfolio, path 
 		state = ", hidden"
 	}
 	fmt.Fprintf(e.stdout, "  ✓ %s (%s%s) in %s: %s\n", res.Photo.Title, verb, state, seconds(res.Total), res.Photo.URL)
+	return nil
+}
+
+// describeDryRun tells what a push would do; a question to answer is not a failure.
+func describeDryRun(e env, res app.PushResult, err error) error {
+	if de, ok := errors.AsType[*app.DuplicateError](err); ok {
+		fmt.Fprintln(e.stdout, "  would ask what to do, this photo seems to be online already:")
+		for _, m := range de.Matches {
+			fmt.Fprintf(e.stdout, "    “%s” (%s): %s\n", m.Photo.Title, m.Photo.Slug, describeMatch(m))
+		}
+		return nil
+	}
+	switch {
+	case err != nil:
+		return err
+	case res.Unchanged:
+		fmt.Fprintf(e.stdout, "  nothing to send: “%s” is online as is\n", res.Photo.Title)
+	case res.Created:
+		fmt.Fprintln(e.stdout, "  would publish a new photo")
+	default:
+		fmt.Fprintf(e.stdout, "  would update “%s” (%s)\n", res.Photo.Title, res.Photo.Slug)
+		if len(res.Changes) > 0 {
+			fmt.Fprintln(e.stdout, "  would ask before replacing what was changed in the admin:")
+			writeChanges(e.stdout, res.Changes)
+		}
+	}
 	return nil
 }
 
