@@ -45,12 +45,20 @@ func (c *GalleryClient) gallery() app.Gallery {
 	return app.Gallery{Photos: c.Gallery.Photos, Series: c.Gallery.Series, Tags: c.Gallery.Tags}
 }
 
-func (c *GalleryClient) Portfolio(context.Context) (app.RemotePortfolio, error) {
+func (c *GalleryClient) Portfolio(ctx context.Context) (app.RemotePortfolio, error) {
 	wm, err := c.Portfolio_.Settings.Watermark.Resolve(c.Portfolio_.Name)
 	if err != nil {
 		return app.RemotePortfolio{}, err
 	}
-	return app.RemotePortfolio{Slug: c.Portfolio_.Slug, Name: c.Portfolio_.Name, URL: c.BaseURL,
+	products, err := c.Gallery.Products.List(ctx, c.Portfolio_.ID)
+	if err != nil {
+		return app.RemotePortfolio{}, err
+	}
+	var labels []string
+	for _, p := range products {
+		labels = append(labels, p.Label)
+	}
+	return app.RemotePortfolio{Products: labels, Slug: c.Portfolio_.Slug, Name: c.Portfolio_.Name, URL: c.BaseURL,
 		WebWidths: domain.WebWidths, Watermark: wm, Locale: c.Portfolio_.Settings.Locale}, nil
 }
 
@@ -215,8 +223,8 @@ func (c *GalleryClient) RecordSource(ctx context.Context, ref string, s domain.P
 	return c.sources().Record(ctx, c.Portfolio_.ID, ref, s)
 }
 
-func (c *GalleryClient) CorrectSource(ctx context.Context, ref string, s domain.PhotoSource) error {
-	return c.sources().Correct(ctx, c.Portfolio_.ID, ref, s)
+func (c *GalleryClient) CorrectSources(ctx context.Context, list []domain.PhotoSource) (map[domain.PhotoID]error, error) {
+	return c.sources().CorrectAll(ctx, c.Portfolio_.ID, list)
 }
 
 func (c *GalleryClient) ListSources(ctx context.Context, checkFiles bool) ([]app.RemoteSource, error) {

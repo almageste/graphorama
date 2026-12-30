@@ -12,7 +12,8 @@ import (
 func TestPushChanged(t *testing.T) {
 	p := photographer{t, startGallery(t), t.TempDir()}
 	disk := t.TempDir()
-	lake := save(t, filepath.Join(disk, "lake.jpg"), plainJPEG(t, 900, 600, 10))
+	const date = "2026:05:01 10:00:00"
+	lake := save(t, filepath.Join(disk, "lake.jpg"), shot(t, 900, 600, 10, date))
 	spec := save(t, filepath.Join(disk, "lake.yaml"), []byte("title: Lake\n"))
 	save(t, filepath.Join(disk, "sea.jpg"), plainJPEG(t, 900, 600, 40))
 	p.run("", "master", "add", "Disk", disk)
@@ -20,7 +21,7 @@ func TestPushChanged(t *testing.T) {
 	wantAll(t, p.run("", "push", "--changed"), "Nothing to send")
 
 	later := time.Now().Add(time.Minute)
-	save(t, lake, plainJPEG(t, 900, 600, 90))
+	save(t, lake, shot(t, 900, 600, 90, date))
 	save(t, spec, []byte("title: Mountain lake\n"))
 	if err := os.Chtimes(lake, later, later); err != nil {
 		t.Fatal(err)
@@ -34,7 +35,7 @@ func TestPushChanged(t *testing.T) {
 	wantAll(t, p.run("", "list"), "Mountain lake", "2 photo(s)")
 	wantAll(t, p.run("", "push", "--changed"), "Nothing to send")
 	// The former version of the photo is not a missing photo.
-	wantAll(t, p.run("", "push", "--missing"), "Every photo of the record is online (2)")
+	wantAll(t, p.run("", "push", "--missing"), "is online (2)")
 
 	// Images lost on the server.
 	entries, err := os.ReadDir(p.server.webDir)
@@ -67,6 +68,9 @@ func TestPushDryRun(t *testing.T) {
 	if files, _ := filepath.Glob(filepath.Join(disk, markerDir, recordPrefix+"*")); len(files) != 0 {
 		t.Errorf("record written: %v", files)
 	}
+	twin := save(t, filepath.Join(disk, "twin.jpg"), plainJPEG(t, 900, 600, 10))
+	version := save(t, filepath.Join(disk, "lake_01.jpg"), plainJPEG(t, 900, 600, 70))
+	wantAll(t, p.run("", "push", "-n", lake, twin, version), "nothing more to send: same file as "+lake, "would ask what to do: same original as "+lake)
 	p.run("", "push", lake)
 	wantAll(t, p.run("", "push", "--dry-run", lake), "nothing to send: “lake” is online as is")
 	save(t, lake, plainJPEG(t, 900, 600, 90))
@@ -92,7 +96,7 @@ func TestPushMissing(t *testing.T) {
 	first.run("", "push", other)
 	first.run("", "hide", "p2")
 	first.run("", "sync")
-	wantAll(t, first.run("", "push", "--missing"), "Every photo of the record is online (4)")
+	wantAll(t, first.run("", "push", "--missing"), "is online (4)")
 
 	// A new, empty server, at another address; one disk is unplugged, one export was deleted.
 	second := photographer{t, startGallery(t), first.config}
@@ -125,9 +129,9 @@ func TestPushMissing(t *testing.T) {
 	}
 	wantAll(t, second.run("", "push", filepath.Join(disk, "out", "P1.jpg")), "nothing to send")
 
-	// The other disk is back.
+	// The other disk is back; the former address is no longer needed.
 	move(t, filepath.Join(root, "unplugged"), other)
-	wantAll(t, second.run("y\n", missing...), "✓ P4 (created)")
+	wantAll(t, second.run("y\n", "push", "--missing"), "✓ P4 (created)")
 
 	// Deleted on purpose: forgotten, even if another disk still remembers it.
 	second.run("", "delete", "--yes", "p4")
@@ -135,7 +139,7 @@ func TestPushMissing(t *testing.T) {
 	move(t, disk, filepath.Join(root, "unplugged"))
 	wantAll(t, second.run("f\n", "push", "--missing"), "1 photo(s) forgotten")
 	move(t, filepath.Join(root, "unplugged"), disk)
-	wantAll(t, second.run("", "push", "--missing"), "Every photo of the record is online")
+	wantAll(t, second.run("", "push", "--missing"), "is online (2)")
 }
 
 // Without the catalog of the former server, the photos come back without being for sale.
@@ -155,7 +159,7 @@ func TestPushMissingWithoutTheCatalog(t *testing.T) {
 	if err := p.server.gallery.Products.Save(t.Context(), products[0]); err != nil {
 		t.Fatal(err)
 	}
-	wantAll(t, p.run("", "push", "--missing", "--yes"), "published without being for sale", "✓ Lake (created)")
+	wantAll(t, p.run("", "push", "--missing", "--yes"), "left out (1)\n  Tirage A4", "✓ Lake (created)")
 }
 
 // A disk that was not plugged in keeps an old record: a photo replaced since does not come back twice.
@@ -178,6 +182,138 @@ func TestPushMissingIgnoresFormerVersions(t *testing.T) {
 	move(t, filepath.Join(root, "unplugged"), other)
 	out := second.run("", missing...)
 	wantAll(t, out, "✓ sea (created)")
-	without(t, out, "lake")
+	without(t, out, "✓ lake")
 	wantAll(t, second.run("", "list"), "2 photo(s)")
+}
+
+// Another picture without a shooting date took the name of a scan: never published in its place.
+func TestAnotherPictureTookTheName(t *testing.T) {
+	p := photographer{t, startGallery(t), t.TempDir()}
+	disk := t.TempDir()
+	scan := save(t, filepath.Join(disk, "0001.jpg"), plainJPEG(t, 900, 600, 10))
+	save(t, filepath.Join(disk, "0001.yaml"), []byte("title: Grandmother\n"))
+	p.run("", "master", "add", "Disk", disk)
+	p.run("", "push", scan)
+	kept := save(t, filepath.Join(disk, "kept", "copy.jpg"), plainJPEG(t, 900, 600, 10))
+	save(t, scan, plainJPEG(t, 900, 600, 200))
+	later := time.Now().Add(time.Minute)
+	if err := os.Chtimes(scan, later, later); err != nil {
+		t.Fatal(err)
+	}
+	wantAll(t, p.run("", "push", "--changed", "-n"), "would ask what to do")
+	if out, err := p.try("", "push", "--changed"); err == nil {
+		t.Errorf("sent without asking:\n%s", out)
+	}
+	p.run("", "delete", "--yes", "grandmother")
+	// The very file is somewhere else on the disk.
+	wantAll(t, p.run("", "push", "--missing", "-n"), "ready to be published again (1)")
+	if err := os.Remove(kept); err != nil {
+		t.Fatal(err)
+	}
+	wantAll(t, p.run("", "push", "--missing", "-n"), "Another picture has taken the name", "“Grandmother” (grandmother): "+scan)
+	if out, err := p.try("", "push", "--missing", "--yes"); err == nil {
+		t.Errorf("published:\n%s", out)
+	}
+	wantAll(t, p.run("", "list"), "0 photo(s)")
+}
+
+// The disk of the RAW files is not plugged in during the rebuild: their places are not lost, and the
+// description file that names them does not prevent anything (F-90).
+func TestPushMissingKeepsTheOriginals(t *testing.T) {
+	first := photographer{t, startGallery(t), t.TempDir()}
+	root := t.TempDir()
+	raws, exports := filepath.Join(root, "raws"), filepath.Join(root, "exports")
+	raw := save(t, filepath.Join(raws, "2026", "P1.RW2"), []byte("raw"))
+	save(t, filepath.Join(exports, "P1.jpg"), shot(t, 900, 600, 10, "2026:05:01 10:00:00"))
+	spec := save(t, filepath.Join(exports, "P1.yaml"), []byte("title: Lake\noriginal: "+raw+"\n"))
+	first.run("", "master", "add", "Raws", raws)
+	first.run("", "master", "add", "Exports", exports)
+	first.run("", "push", exports)
+	move(t, raws, filepath.Join(root, "unplugged"))
+	// Text changed meanwhile.
+	save(t, spec, []byte("title: Mountain lake\noriginal: "+raw+"\n"))
+	later := time.Now().Add(time.Minute)
+	if err := os.Chtimes(spec, later, later); err != nil {
+		t.Fatal(err)
+	}
+	wantAll(t, first.run("", "push", "--changed"), "✓ Mountain lake (updated)")
+	wantAll(t, first.run("", "where", "lake"), "Raws: 2026/P1.RW2")
+
+	second := photographer{t, startGallery(t), first.config}
+	second.run("", "master", "add", "Raws", t.TempDir()) // name taken
+	wantAll(t, second.run("", "push", "--missing", "--yes", "--from", first.server.url), "Master folder “Raws 2” declared", "✓ Mountain lake (created)")
+	wantAll(t, second.run("", "where", "lake"), "Original\n  Raws 2: 2026/P1.RW2")
+	move(t, filepath.Join(root, "unplugged"), raws)
+	without(t, second.run("", "sync"), "corrected: ", "found nowhere")
+	wantAll(t, second.run("", "where", "lake"), "here: "+raw)
+}
+
+// One file published under two identifiers, and a photo forgotten then published again: every photo
+// comes back (F-90).
+func TestPushMissingForgetsNothing(t *testing.T) {
+	p := photographer{t, startGallery(t), t.TempDir()}
+	root := t.TempDir()
+	disk, other := filepath.Join(root, "disk"), filepath.Join(root, "other")
+	for _, n := range []string{"one", "two"} {
+		save(t, filepath.Join(disk, n+".jpg"), plainJPEG(t, 900, 600, 10))
+		save(t, filepath.Join(disk, n+".yaml"), []byte("id: "+n+"\ntitle: "+n+"\n"))
+	}
+	sea := save(t, filepath.Join(disk, "sea.jpg"), plainJPEG(t, 900, 600, 90))
+	if err := os.MkdirAll(other, 0o755); err != nil {
+		t.Fatal(err)
+	}
+	p.run("", "master", "add", "Disk", disk)
+	p.run("", "master", "add", "Other", other)
+	p.run("", "push", "--new", disk)
+	p.run("", "delete", "--yes", "sea")
+	wantAll(t, p.run("f\n", "push", "--missing"), "1 photo(s) forgotten")
+	move(t, other, filepath.Join(root, "unplugged"))
+	p.run("", "push", sea)
+	move(t, filepath.Join(root, "unplugged"), other)
+	// A damaged copy does not prevent the use of the other one.
+	files, err := filepath.Glob(filepath.Join(other, markerDir, recordPrefix+"*"))
+	if err != nil || len(files) != 1 {
+		t.Fatalf("records: %v, %v", files, err)
+	}
+	for _, slug := range []string{"one", "two", "sea"} {
+		p.run("", "delete", "--yes", slug)
+	}
+	wantAll(t, p.run("", "push", "--missing", "-n"), "again (3)")
+	save(t, files[0], []byte(`{"site":`))
+	wantAll(t, p.run("", "push", "--missing", "--yes"), "damaged copy of the record", "✓ one (created)", "✓ two (created)", "✓ sea (created)")
+}
+
+func TestForgottenWithAFormerVersion(t *testing.T) {
+	p := photographer{t, startGallery(t), t.TempDir()}
+	root := t.TempDir()
+	disk, copied := filepath.Join(root, "disk"), filepath.Join(root, "copy")
+	sea := save(t, filepath.Join(disk, "sea.jpg"), plainJPEG(t, 900, 600, 10))
+	p.run("", "master", "add", "Disk", disk)
+	p.run("", "push", sea)
+	if err := os.CopyFS(copied, os.DirFS(disk)); err != nil {
+		t.Fatal(err)
+	}
+	p.run("", "master", "add", "Copy", copied)
+	p.run("", "sync")
+	move(t, copied, filepath.Join(root, "unplugged"))
+	save(t, sea, plainJPEG(t, 900, 600, 90))
+	p.run("", "push", "--replace", sea)
+	p.run("", "delete", "--yes", "sea")
+	p.run("f\n", "push", "--missing")
+	move(t, filepath.Join(root, "unplugged"), copied)
+	wantAll(t, p.run("", "push", "--missing", "-n"), "is online (0)")
+}
+
+func TestRecordFileOfEachSite(t *testing.T) {
+	names := map[string]string{}
+	for _, site := range []string{"https://a.b.fr", "https://a-b.fr", "https://a.b.fr/gallery", "https://a.b.fr:8080", "https://a.b.fr/gallery-2"} {
+		f := recordFile("/disk", site)
+		if names[f] != "" {
+			t.Errorf("%s and %s share %s", site, names[f], f)
+		}
+		names[f] = site
+	}
+	if recordFile("/disk", "http://A.b.fr/") != recordFile("/disk", "https://a.b.fr") {
+		t.Error("same site, two files")
+	}
 }

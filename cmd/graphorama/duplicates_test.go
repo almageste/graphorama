@@ -111,3 +111,26 @@ func TestPushRecognizesJPEGOnly(t *testing.T) {
 		t.Errorf("second push:\n%s", out)
 	}
 }
+
+// The size added to the names of the exports is not the number of the shot: the photos of a burst
+// never replace each other.
+func TestPushBurstWithSizesInTheNames(t *testing.T) {
+	p := photographer{t, startGallery(t), t.TempDir()}
+	dir := t.TempDir()
+	const date = "2026:05:01 10:00:00"
+	for i, name := range []string{"P1000001-2048.jpg", "P1000002-2048.jpg"} {
+		save(t, filepath.Join(dir, name), shot(t, 900, 600, uint8(10+40*i), date))
+	}
+	for i, name := range []string{"IMG_1234-2048.jpg", "IMG_1235-2048.jpg"} {
+		save(t, filepath.Join(dir, name), shot(t, 900, 600, uint8(90+40*i), "2026:05:01 11:00:00"))
+	}
+	p.run("", "push", filepath.Join(dir, "P1000001-2048.jpg"))
+	p.run("", "push", "--replace", filepath.Join(dir, "P1000002-2048.jpg"))
+	wantAll(t, p.run("", "list"), "2 photo(s)")
+	p.run("", "push", filepath.Join(dir, "IMG_1234-2048.jpg"))
+	if out, err := p.try("", "push", "--replace", filepath.Join(dir, "IMG_1235-2048.jpg")); err == nil || !strings.Contains(out, "cannot tell for sure") {
+		t.Errorf("doubt: %v\n%s", err, out)
+	}
+	wantAll(t, p.run("n\n", "push", filepath.Join(dir, "IMG_1235-2048.jpg")), "created")
+	wantAll(t, p.run("", "list"), "4 photo(s)")
+}

@@ -91,9 +91,9 @@ Répondez `r` pour remplacer l'image, `n` pour publier une deuxième version, `s
 
 Une deuxième version est une photo à part entière, par exemple un noir et blanc à côté de la version en couleur. Quand vous l'exportez de nouveau dans le même fichier, `push` propose de remplacer cette version seulement.
 
-Pour une photo publiée avant l'[enregistrement des emplacements](#retrouver-où-sont-les-originaux), le numéro de fichier n'est pas connu. La commande prévient alors qu'il peut s'agir d'une autre vue de la même rafale, et pose la question à chaque fois, même après `ra` ou `na`.
+Pour une photo publiée avant l'[enregistrement des emplacements](#retrouver-où-sont-les-originaux), le numéro de fichier n'est pas connu. La commande prévient alors qu'il peut s'agir d'une autre vue de la même rafale, et pose la question à chaque fois, même après `ra` ou `na`. Il en va de même pour les noms qui contiennent plusieurs nombres, comme `IMG_1234-2048.jpg`.
 
-Sans terminal, un nouvel export n'est pas envoyé : relancez avec `--replace` ou `--new`. `--replace` renvoie aussi une photo inchangée, après un changement de filigrane par exemple.
+Sans terminal, un nouvel export n'est pas envoyé : relancez avec `--replace` ou `--new`. `--replace` renvoie aussi une photo inchangée, après un changement de filigrane par exemple. Quand rien ne dit de quelle photo il s'agit, même `--replace` pose la question.
 
 ### Modifications faites dans l'admin
 
@@ -246,7 +246,7 @@ graphorama push --changed      # renvoie les photos modifiées
 graphorama push --changed -n   # les montre d'abord
 ```
 
-Ce qui a été [modifié dans l'admin](#modifications-faites-dans-ladmin) n'est toujours remplacé qu'après confirmation.
+Ce qui a été [modifié dans l'admin](#modifications-faites-dans-ladmin) n'est toujours remplacé qu'après confirmation. Pour une image sans date de prise de vue, comme un scan, la commande demande avant de remplacer l'image, comme `push`.
 
 Le premier passage peut être long sur un gros disque. Les suivants ne relisent que les fichiers qui ont changé.
 
@@ -263,9 +263,10 @@ Chaque `push` et chaque `sync` garde une copie de la trace sur les disques branc
 
 - Une photo dont l'export est sur un disque débranché est listée avec le nom du disque. Branchez-le, puis relancez la commande.
 - Une photo dont il ne reste que l'original est listée aussi : exportez-la de nouveau au même endroit. Graphorama ne développe pas les RAW.
-- Un format qui n'est plus au catalogue est laissé de côté : recréez d'abord le catalogue si vous vendez des tirages.
+- Si une autre image a pris le nom du fichier, rien n'est publié à sa place : la photo est listée avec le chemin.
+- Un format qui n'est plus au catalogue est laissé de côté, et nommé : recréez d'abord le catalogue si vous vendez des tirages.
 - Une photo supprimée volontairement est proposée aussi. Répondez `f` pour oublier toutes celles qui ne sont plus en ligne.
-- Sur un nouveau serveur à une autre adresse, donnez l'ancienne : `graphorama push --missing --from https://ancien.example.com`.
+- Sur un nouveau serveur à une autre adresse, donnez l'ancienne : `graphorama push --missing --from https://ancien.example.com`. Les lancements suivants n'en ont plus besoin.
 
 Les commandes des clients, le registre des éditions limitées, les artistes et les comptes ne sont pas sur les disques. Ils reviennent avec une [copie du serveur](maintain.md#sauvegarder), qui reste le meilleur moyen de tout récupérer.
 

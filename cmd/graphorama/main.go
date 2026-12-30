@@ -201,7 +201,14 @@ func (e env) client() (app.GalleryClient, error) {
 	if url == "" {
 		return nil, errors.New("GRAPHORAMA_URL is not set (address of the gallery)")
 	}
-	return apiclient.New(url, e.get("GRAPHORAMA_TOKEN"), nil)
+	c, err := apiclient.New(url, e.get("GRAPHORAMA_TOKEN"), nil)
+	if err != nil {
+		return nil, err
+	}
+	c.OnWait = func(d time.Duration) {
+		fmt.Fprintf(e.stderr, "  … the server asks to slow down: going on in %.0f s\n", d.Seconds())
+	}
+	return c, nil
 }
 
 // archive builds the cold storage of the CLI: a folder, or an S3 bucket with its own credentials
@@ -318,7 +325,7 @@ func runPush(ctx context.Context, args []string, e env) error {
 		opts.Review = e.review
 	}
 
-	run := pushRun{uc: uc, client: client, portfolio: portfolio, hidden: *hidden, opts: opts, env: e}
+	run := pushRun{uc: uc, client: client, portfolio: portfolio, hidden: *hidden, opts: opts, env: e, planned: map[string]string{}}
 	switch {
 	case *changed:
 		return run.changed(ctx)
@@ -343,11 +350,16 @@ type pushRun struct {
 	masters   map[domain.MasterFolderID]string
 	record    bool // where the files are is recorded
 	env       env
+	// planned are the files a dry run would publish, by digest.
+	planned map[string]string
+	// former is the record of the former address of the site (F-90).
+	former *siteRecord
 }
 
 // pushJob is a file to push; prepare, if given, completes what was read next to it.
 type pushJob struct {
 	path    string
+	load    loadOptions
 	prepare func(src *app.PushSource) error
 }
 
@@ -365,7 +377,7 @@ func (r pushRun) all(ctx context.Context, jobs []pushJob) error {
 	if r.opts.DryRun {
 		fmt.Fprintln(r.env.stdout, "\nDry run: nothing was changed.")
 	} else if r.record && failed < len(jobs) {
-		r.env.keepRecord(ctx, r.client, r.portfolio.URL, r.env.disks(r.masters))
+		r.env.keepRecord(ctx, r.client, r.portfolio.URL, r.env.disks(r.masters), r.former)
 	}
 	if failed > 0 {
 		return fmt.Errorf("%d of %d photo(s) not published", failed, len(jobs))
@@ -376,7 +388,7 @@ func (r pushRun) all(ctx context.Context, jobs []pushJob) error {
 func (r pushRun) one(ctx context.Context, j pushJob) error {
 	uc, p, path, opts, masters, record, e := r.uc, r.portfolio, j.path, r.opts, r.masters, r.record, r.env
 	fmt.Fprintf(e.stdout, "\n%s\n", path)
-	src, err := loadSource(path)
+	src, err := loadSourceFor(path, j.load)
 	if err != nil {
 		return err
 	}
@@ -394,18 +406,16 @@ func (r pushRun) one(ctx context.Context, j pushJob) error {
 		}
 	}
 	res, err := uc.Execute(ctx, p, src, opts)
-	if j.prepare != nil && errors.Is(err, app.ErrProductNotFound) {
-		fmt.Fprintf(e.stdout, "  ⚠ %v: published without being for sale\n", err)
-		src.Spec.Products = nil
-		res, err = uc.Execute(ctx, p, src, opts)
-	}
 	if opts.DryRun {
-		return describeDryRun(e, res, err)
+		return r.describeDryRun(path, res, err)
 	}
 	if errors.Is(err, app.ErrImageChanged) {
 		return fmt.Errorf("%w\n    nothing was sent; check the id in the description file, or run again with --replace to replace its image", err)
 	}
 	if de, ok := errors.AsType[*app.DuplicateError](err); ok {
+		if opts.Replace && len(de.Matches) == 1 {
+			return fmt.Errorf("%w\n    nothing was sent: it could be another shot, --replace cannot tell for sure; run again in a terminal to choose, or give the id of the photo in the description file", de)
+		}
 		if opts.Replace {
 			return fmt.Errorf("%w\n    nothing was sent: --replace cannot choose between them; run again without it, or give the id of the right one in the description file", de)
 		}
@@ -483,7 +493,8 @@ func (r pushRun) one(ctx context.Context, j pushJob) error {
 }
 
 // describeDryRun tells what a push would do; a question to answer is not a failure.
-func describeDryRun(e env, res app.PushResult, err error) error {
+func (r pushRun) describeDryRun(path string, res app.PushResult, err error) error {
+	e := r.env
 	if de, ok := errors.AsType[*app.DuplicateError](err); ok {
 		fmt.Fprintln(e.stdout, "  would ask what to do, this photo seems to be online already:")
 		for _, m := range de.Matches {
@@ -496,8 +507,18 @@ func describeDryRun(e env, res app.PushResult, err error) error {
 		return err
 	case res.Unchanged:
 		fmt.Fprintf(e.stdout, "  nothing to send: “%s” is online as is\n", res.Photo.Title)
+	case res.Unrecognized:
+		fmt.Fprintln(e.stdout, "  would be sent; this server is too old to tell whether the photo is online already: update it")
+	case res.Created && r.planned["export "+res.ExportDigest] != "":
+		fmt.Fprintf(e.stdout, "  nothing more to send: same file as %s\n", r.planned["export "+res.ExportDigest])
+	case res.Created && r.planned["original "+res.OriginalDigest] != "":
+		fmt.Fprintf(e.stdout, "  would ask what to do: same original as %s\n", r.planned["original "+res.OriginalDigest])
 	case res.Created:
 		fmt.Fprintln(e.stdout, "  would publish a new photo")
+		r.planned["export "+res.ExportDigest] = path
+		if res.OriginalDigest != "" {
+			r.planned["original "+res.OriginalDigest] = path
+		}
 	default:
 		fmt.Fprintf(e.stdout, "  would update “%s” (%s)\n", res.Photo.Title, res.Photo.Slug)
 		if len(res.Changes) > 0 {
@@ -527,6 +548,8 @@ func describeOriginal(e env, src app.PushSource, masters map[domain.MasterFolder
 	switch {
 	case err != nil:
 		fmt.Fprintf(e.stdout, "  ⚠ Place of the original not recorded: %v (the photo is published)\n", err)
+	case src.Original == nil && src.Known != nil && !src.Known.OriginalIsExport():
+		fmt.Fprintln(e.stdout, "  Original: not at hand, its last known place is kept")
 	case src.Original == nil:
 		fmt.Fprintf(e.stdout, "  Original: the pushed file itself, %s\n", describePlace(src.Place, masters[src.Place.Master]))
 	default:

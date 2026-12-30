@@ -635,6 +635,8 @@ type RemotePortfolio struct {
 	Watermark domain.Watermark
 	// Locale is the language of the portfolio (F-55): that of the suggested tags.
 	Locale domain.Locale
+	// Products are the names of the formats of the catalog.
+	Products []string
 }
 
 // RemotePhoto is a photo as the admin API describes it.
@@ -705,9 +707,10 @@ type GalleryClient interface {
 	// ListSources describes every photo online with its record, for a check against the disks (F-89).
 	// checkFiles also looks for their files in the storage, which takes longer.
 	ListSources(ctx context.Context, checkFiles bool) ([]RemoteSource, error)
-	// CorrectSource replaces the places of a photo after a check: those with a CheckedAt were seen
-	// now, the others keep their date. ErrSourceChanged if the photo was pushed again meanwhile.
-	CorrectSource(ctx context.Context, ref string, s domain.PhotoSource) error
+	// CorrectSources replaces the places of the photos (PhotoID) after a check: those with a
+	// CheckedAt were seen now, the others keep their date. The photos that could not be corrected
+	// are returned with the reason: ErrSourceChanged if they were pushed again meanwhile.
+	CorrectSources(ctx context.Context, list []domain.PhotoSource) (map[domain.PhotoID]error, error)
 	// Vocabulary returns the tag labels of the portfolio (F-27).
 	Vocabulary(ctx context.Context) ([]string, error)
 	// RecordSuggestions records the suggestions of a photo; returns how many were kept.
@@ -1034,7 +1037,8 @@ func CheckEmail(m Email) error {
 type SourceFiles interface {
 	// Plugged lists the master folders that can be read now.
 	Plugged() []domain.MasterFolderID
-	// Locate gives the master folder of a file recorded with an absolute path, if it is in one now.
+	// Locate gives the master folder of a file recorded with an absolute path, or in a master folder
+	// that holds another one, if it is in one now.
 	Locate(l domain.SourceLocation) domain.SourceLocation
 	// Stat reads a file; fs.ErrNotExist if it is not there.
 	Stat(ctx context.Context, l domain.SourceLocation) (FileState, error)
@@ -1044,8 +1048,8 @@ type SourceFiles interface {
 	Shot(ctx context.Context, l domain.SourceLocation) (*time.Time, error)
 	// Original finds the original of an export; nil if the export is its own original.
 	Original(ctx context.Context, export domain.SourceLocation) (*domain.SourceLocation, error)
-	// SpecDigest is the digest of the description file of an export; empty without one.
-	SpecDigest(ctx context.Context, export domain.SourceLocation) (string, error)
+	// Spec reads the description file of an export; without one, the digest is empty.
+	Spec(ctx context.Context, export domain.SourceLocation) (FileState, error)
 }
 
 // FileState is the content of a file at a given moment.

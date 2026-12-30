@@ -36,7 +36,7 @@ func (uc Sources) DeleteMaster(ctx context.Context, pid domain.PortfolioID, id d
 }
 
 // Record notes where a photo that has just been pushed comes from. The places already known of the
-// same files are kept.
+// same files are kept. A location without a CheckedAt was seen now.
 func (uc Sources) Record(ctx context.Context, pid domain.PortfolioID, ref string, s domain.PhotoSource) error {
 	ap, err := FindPhoto{uc.Gallery}.Execute(ctx, pid, ref)
 	if err != nil {
@@ -44,8 +44,10 @@ func (uc Sources) Record(ctx context.Context, pid domain.PortfolioID, ref string
 	}
 	now := uc.Clock.Now().UTC()
 	s.PhotoID, s.PortfolioID, s.PushedAt = ap.Photo.ID, pid, now
-	for i := range s.Locations {
-		s.Locations[i].CheckedAt = now
+	for i, l := range s.Locations {
+		if l.CheckedAt.IsZero() || l.CheckedAt.After(now) {
+			s.Locations[i].CheckedAt = now
+		}
 	}
 	if s, err = domain.NewPhotoSource(s); err != nil {
 		return err
@@ -95,6 +97,23 @@ func (uc Sources) Correct(ctx context.Context, pid domain.PortfolioID, ref strin
 		return err
 	}
 	return uc.Sources.SaveSource(ctx, s)
+}
+
+// CorrectAll corrects several photos in one go: a request for each one would exceed the limit of the
+// server. A photo that cannot be corrected does not stop the others.
+func (uc Sources) CorrectAll(ctx context.Context, pid domain.PortfolioID, list []domain.PhotoSource) (map[domain.PhotoID]error, error) {
+	failed := map[domain.PhotoID]error{}
+	for _, s := range list {
+		err := uc.Correct(ctx, pid, string(s.PhotoID), s)
+		switch {
+		case err == nil:
+		case errors.Is(err, ErrSourceChanged), errors.Is(err, ErrPhotoNotFound), errors.Is(err, ErrMasterNotFound), errors.Is(err, domain.ErrInvalidSource):
+			failed[s.PhotoID] = err
+		default:
+			return nil, err
+		}
+	}
+	return failed, nil
 }
 
 // PhotoWithSource is a photo online with its record.

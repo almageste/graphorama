@@ -27,6 +27,8 @@ type Client struct {
 	api *http.Client
 	// UserAgent identifies the CLI in the server logs.
 	UserAgent string
+	// OnWait, if given, is told of each pause asked by a server that receives too many requests.
+	OnWait func(time.Duration)
 }
 
 var _ app.GalleryClient = (*Client)(nil)
@@ -76,26 +78,61 @@ func (e *apiError) Error() string {
 	return fmt.Sprintf("the server replied %d: %s", e.Status, e.Message)
 }
 
-func (c *Client) do(ctx context.Context, method, path string, in, out any) error {
-	var body io.Reader
-	if in != nil {
-		b, err := json.Marshal(in)
+const (
+	// maxWaits and maxWait bound the patience of the client with a busy server.
+	maxWaits = 5
+	maxWait  = 2 * time.Minute
+)
+
+// send sends a request, again after the delay the server asks for if there were too many of them.
+func (c *Client) send(ctx context.Context, client *http.Client, request func() (*http.Request, error)) (*http.Response, error) {
+	for n := 0; ; n++ {
+		req, err := request()
 		if err != nil {
+			return nil, err
+		}
+		resp, err := client.Do(req)
+		if err != nil || resp.StatusCode != http.StatusTooManyRequests || n == maxWaits {
+			return resp, err
+		}
+		seconds, err := strconv.Atoi(resp.Header.Get("Retry-After"))
+		if err != nil || seconds < 0 {
+			return resp, nil
+		}
+		resp.Body.Close()
+		wait := min(time.Duration(seconds)*time.Second, maxWait)
+		if c.OnWait != nil {
+			c.OnWait(wait)
+		}
+		select {
+		case <-ctx.Done():
+			return nil, ctx.Err()
+		case <-time.After(wait):
+		}
+	}
+}
+
+func (c *Client) do(ctx context.Context, method, path string, in, out any) error {
+	var body []byte
+	if in != nil {
+		var err error
+		if body, err = json.Marshal(in); err != nil {
 			return err
 		}
-		body = bytes.NewReader(b)
 	}
-	req, err := http.NewRequestWithContext(ctx, method, c.base.String()+path, body)
-	if err != nil {
-		return err
-	}
-	req.Header.Set("Authorization", "Bearer "+c.token)
-	req.Header.Set("Accept", "application/json")
-	req.Header.Set("User-Agent", c.UserAgent)
-	if in != nil {
-		req.Header.Set("Content-Type", "application/json")
-	}
-	resp, err := c.api.Do(req)
+	resp, err := c.send(ctx, c.api, func() (*http.Request, error) {
+		req, err := http.NewRequestWithContext(ctx, method, c.base.String()+path, bytes.NewReader(body))
+		if err != nil {
+			return nil, err
+		}
+		req.Header.Set("Authorization", "Bearer "+c.token)
+		req.Header.Set("Accept", "application/json")
+		req.Header.Set("User-Agent", c.UserAgent)
+		if in != nil {
+			req.Header.Set("Content-Type", "application/json")
+		}
+		return req, nil
+	})
 	if err != nil {
 		return fmt.Errorf("%s %s: %w", method, path, err)
 	}
@@ -125,7 +162,7 @@ func (c *Client) do(ctx context.Context, method, path string, in, out any) error
 			return fmt.Errorf("%w (%s)", app.ErrUnauthorized, e.Error)
 		case http.StatusNotFound:
 			if path == mastersPath || strings.HasPrefix(path, mastersPath+"/") || strings.HasSuffix(path, sourceSuffix) || path == matchesPath ||
-				strings.HasPrefix(path, sourcesPath) || strings.HasSuffix(path, locationsSuffix) {
+				strings.HasPrefix(path, sourcesPath) {
 				return sourceError(e.Error, ae)
 			}
 			if strings.HasPrefix(path, "/api/photos/") {
@@ -144,18 +181,11 @@ func (c *Client) do(ctx context.Context, method, path string, in, out any) error
 			if len(e.Changes) > 0 {
 				return &app.OverwriteError{Photo: e.Photo, Revision: e.Revision, Changes: e.Changes}
 			}
-			if strings.HasSuffix(path, locationsSuffix) {
-				return app.ErrSourceChanged
-			}
 			if strings.Contains(e.Error, "order") {
 				return fmt.Errorf("%w: %s", app.ErrPhotoHasOrders, e.Error)
 			}
 			if strings.HasSuffix(e.Error, app.ErrImageChanged.Error()) {
 				return serverError{msg: e.Error, err: app.ErrImageChanged}
-			}
-		case http.StatusUnprocessableEntity:
-			if strings.HasSuffix(e.Error, app.ErrProductNotFound.Error()) {
-				return serverError{msg: e.Error, err: app.ErrProductNotFound}
 			}
 		}
 		return ae
@@ -177,6 +207,7 @@ func (c *Client) Portfolio(ctx context.Context) (app.RemotePortfolio, error) {
 		WebWidths []int            `json:"web_widths"`
 		Watermark domain.Watermark `json:"watermark"`
 		Locale    domain.Locale    `json:"locale"`
+		Products  []string         `json:"products"`
 	}
 	if err := c.do(ctx, http.MethodGet, "/api/portfolio", nil, &out); err != nil {
 		return app.RemotePortfolio{}, err
@@ -185,7 +216,7 @@ func (c *Client) Portfolio(ctx context.Context) (app.RemotePortfolio, error) {
 	if err != nil {
 		return app.RemotePortfolio{}, err
 	}
-	return app.RemotePortfolio{Slug: out.Slug, Name: out.Name, URL: out.URL, WebWidths: out.WebWidths, Watermark: wm, Locale: out.Locale}, nil
+	return app.RemotePortfolio{Slug: out.Slug, Name: out.Name, URL: out.URL, WebWidths: out.WebWidths, Watermark: wm, Locale: out.Locale, Products: out.Products}, nil
 }
 
 func (c *Client) Presign(ctx context.Context, req app.UploadRequest) (app.UploadPlan, error) {
@@ -230,15 +261,17 @@ func (c *Client) Upload(ctx context.Context, to app.SignedUpload, body []byte) e
 	if method == "" {
 		method = http.MethodPut
 	}
-	req, err := http.NewRequestWithContext(ctx, method, to.URL, bytes.NewReader(body))
-	if err != nil {
-		return err
-	}
-	for k, v := range to.Headers {
-		req.Header.Set(k, v)
-	}
-	req.ContentLength = int64(len(body))
-	resp, err := c.http.Do(req)
+	resp, err := c.send(ctx, c.http, func() (*http.Request, error) {
+		req, err := http.NewRequestWithContext(ctx, method, to.URL, bytes.NewReader(body))
+		if err != nil {
+			return nil, err
+		}
+		for k, v := range to.Headers {
+			req.Header.Set(k, v)
+		}
+		req.ContentLength = int64(len(body))
+		return req, nil
+	})
 	if err != nil {
 		return fmt.Errorf("upload to %s: %w", u.Host, err)
 	}

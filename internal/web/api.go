@@ -85,7 +85,7 @@ func (s *server) registerAPI(mux *http.ServeMux) {
 			mux.HandleFunc("DELETE /api/masters/{id}", s.withAPIToken(s.apiDeleteMaster))
 			mux.HandleFunc("GET /api/photos/{ref}/source", s.withAPIToken(s.apiGetSource))
 			mux.HandleFunc("PUT /api/photos/{ref}/source", s.withAPIToken(s.apiRecordSource))
-			mux.HandleFunc("PUT /api/photos/{ref}/source/locations", s.withAPIToken(s.apiCorrectSource))
+			mux.HandleFunc("PUT /api/sources/locations", s.withAPIToken(s.apiCorrectSources))
 			mux.HandleFunc("GET /api/sources", s.withAPIToken(s.apiListSources))
 		}
 		if s.opts.API.Backups != nil {
@@ -239,8 +239,18 @@ func (s *server) apiPortfolio(w http.ResponseWriter, r *http.Request, p domain.P
 	if err != nil {
 		wm, _ = domain.Watermark{}.Resolve(p.Name)
 	}
+	products, err := s.opts.API.Publish.Products.List(r.Context(), p.ID)
+	if err != nil {
+		s.apiError(w, r, err)
+		return
+	}
+	labels := make([]string, 0, len(products))
+	for _, pr := range products {
+		labels = append(labels, pr.Label)
+	}
 	writeJSON(w, http.StatusOK, map[string]any{
-		"slug": p.Slug, "name": p.Name, "url": s.baseURL(p), "web_widths": domain.WebWidths, "locale": p.Settings.Locale,
+		"products": labels,
+		"slug":     p.Slug, "name": p.Name, "url": s.baseURL(p), "web_widths": domain.WebWidths, "locale": p.Settings.Locale,
 		"watermark": map[string]any{"text": wm.Text, "position": wm.Position, "opacity": wm.Opacity},
 	})
 }

@@ -37,7 +37,7 @@ type DuplicateFunc func(matches []RemoteMatch) (replace *RemoteMatch, err error)
 func (uc PushPhoto) recognize(ctx context.Context, req RecognizeRequest, known *RemotePhoto, opts PushOptions) (target *RemoteMatch, asked bool, err error) {
 	matches, err := uc.Client.Recognize(ctx, req)
 	if errors.Is(err, ErrSourcesUnsupported) {
-		return nil, false, nil // older server: only the identity counts (F-24)
+		return nil, false, err // older server: only the identity counts (F-24)
 	}
 	if err != nil {
 		return nil, false, fmt.Errorf("check before sending: %w", err)
@@ -66,9 +66,9 @@ func (uc PushPhoto) recognize(ctx context.Context, req RecognizeRequest, known *
 	switch {
 	case opts.NewVersion:
 		return nil, false, nil
-	case opts.Replace && len(matches) == 1:
+	case opts.Replace && len(matches) == 1 && first.Certain:
 		return first, true, nil
-	case opts.Replace || opts.Duplicate == nil || opts.DryRun:
+	case opts.Duplicate == nil || opts.DryRun:
 		return nil, false, &DuplicateError{Matches: matches}
 	}
 	target, err = opts.Duplicate(matches)

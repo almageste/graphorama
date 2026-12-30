@@ -64,6 +64,8 @@ type PushSource struct {
 	SpecDigest string
 	// Place is where the pushed file is (F-87); without a path, nothing is recorded.
 	Place domain.SourceLocation
+	// Known is the former record of the photo (F-90): it tells where the original is when it is not at hand.
+	Known *domain.PhotoSource
 	// Original is the file the export comes from, RAW or image; nil: the pushed file itself.
 	Original *OriginalFile
 }
@@ -113,6 +115,10 @@ type PushResult struct {
 	Replaced bool
 	// Unchanged: the photo was already online as is, nothing was sent.
 	Unchanged bool
+	// Unrecognized: the server is too old to tell whether the photo is already online.
+	Unrecognized bool
+	// ExportDigest and OriginalDigest tell the files apart.
+	ExportDigest, OriginalDigest string
 	// Changes are the values changed in the admin that the push would replace; set by a dry run.
 	Changes []FieldChange
 	// Match tells how a photo already online was recognized; empty for a new photo.
@@ -189,6 +195,7 @@ func (uc PushPhoto) Execute(ctx context.Context, portfolio RemotePortfolio, src 
 	digest := sourceDigest(src.Data)
 	identity := SourceHashOf(src.Spec.ID, src.Data)
 	originalDigest, originalErr := originalDigestOf(src, digest)
+	res.ExportDigest, res.OriginalDigest = digest, originalDigest
 	status := domain.PhotoStatus("")
 	if src.Spec.Hidden {
 		status = domain.PhotoHidden
@@ -209,6 +216,9 @@ func (uc PushPhoto) Execute(ctx context.Context, portfolio RemotePortfolio, src 
 		names = append(names, src.Original.Name)
 	}
 	target, asked, err := uc.recognize(ctx, RecognizeRequest{Photo: in, OriginalDigest: originalDigest, Names: names, Place: src.Place}, src.Target, opts)
+	if errors.Is(err, ErrSourcesUnsupported) {
+		res.Unrecognized, err = true, nil
+	}
 	if err != nil {
 		return res, err
 	}
@@ -446,6 +456,9 @@ func (uc PushPhoto) record(ctx context.Context, photo, digest, originalDigest st
 	}
 	export.Kind, original.Kind = domain.SourceExport, domain.SourceOriginal
 	s.Locations = []domain.SourceLocation{export, original}
+	if src.Known != nil {
+		s = s.After(*src.Known)
+	}
 	return uc.Client.RecordSource(ctx, photo, s)
 }
 

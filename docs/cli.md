@@ -89,9 +89,9 @@ Even without an `id`, `push` recognizes a photo that is already online:
 
 A second version is a photo of its own, for a black and white next to the color one for example. When you export it again to the same file, `push` offers to replace that version only.
 
-For a photo published before the [places were recorded](#find-where-the-originals-are), the file number is not known. The command then says that it could be another shot of the same burst, and asks each time, even after `ra` or `na`.
+For a photo published before the [places were recorded](#find-where-the-originals-are), the file number is not known. The command then says that it could be another shot of the same burst, and asks each time, even after `ra` or `na`. The same goes for names that hold several numbers, such as `IMG_1234-2048.jpg`.
 
-Without a terminal, a new export is not sent: run again with `--replace` or `--new`. `--replace` also sends an unchanged photo again, after a change of watermark for example.
+Without a terminal, a new export is not sent: run again with `--replace` or `--new`. `--replace` also sends an unchanged photo again, after a change of watermark for example. When nothing tells which photo it is, even `--replace` asks.
 
 ### Changes made in the admin
 
@@ -244,7 +244,7 @@ graphorama push --changed      # sends the changed photos again
 graphorama push --changed -n   # shows them first
 ```
 
-What was [changed in the admin](#changes-made-in-the-admin) is still only replaced after confirmation.
+What was [changed in the admin](#changes-made-in-the-admin) is still only replaced after confirmation. For an image without a shooting date, such as a scan, the command asks before it replaces the image, as `push` does.
 
 The first run can take a while on a large disk. The next ones only read the files that changed.
 
@@ -261,9 +261,10 @@ Each `push` and each `sync` keeps a copy of the record on the disks plugged in: 
 
 - A photo whose export is on a disk that is not plugged in is listed with the name of the disk. Plug it in, then run the command again.
 - A photo with only its original left is listed too: export it again to the same place. Graphorama does not develop RAW files.
-- A format that is no longer in the catalog is left out: create the catalog first if you sell prints.
+- When another picture has taken the name of the file, nothing is published in its place: the photo is listed with the path.
+- A format that is no longer in the catalog is left out, and named: create the catalog first if you sell prints.
 - A photo you deleted on purpose is offered as well. Answer `f` to forget all those that are no longer online.
-- On a new server with another address, give the former one: `graphorama push --missing --from https://old.example.com`.
+- On a new server with another address, give the former one: `graphorama push --missing --from https://old.example.com`. The next runs no longer need it.
 
 Orders, the register of limited editions, artists and accounts are not on the disks. They come back with a [copy of the server](maintain.md#back-up), which remains the best way to recover everything.
 

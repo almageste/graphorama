@@ -3,6 +3,7 @@ package apiclient_test
 import (
 	"context"
 	"errors"
+	"io"
 	"net/http"
 	"net/http/httptest"
 	"path/filepath"
@@ -187,5 +188,42 @@ func TestUploadRefusesPlainHTTPElsewhere(t *testing.T) {
 	err = c.Upload(context.Background(), app.SignedUpload{URL: "http://evil.example/x", Method: "PUT"}, []byte("x"))
 	if !errors.Is(err, app.ErrInvalidUpload) {
 		t.Errorf("clear text upload accepted: %v", err)
+	}
+}
+
+// Too many requests: the client waits as long as the server asks, then goes on.
+func TestClientWaitsForABusyServer(t *testing.T) {
+	calls := 0
+	srv := httptest.NewServer(http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
+		calls++
+		body, _ := io.ReadAll(r.Body)
+		if calls%2 == 1 {
+			w.Header().Set("Retry-After", "0")
+			w.WriteHeader(http.StatusTooManyRequests)
+			return
+		}
+		if r.Method == http.MethodPut && len(body) == 0 {
+			t.Error("empty body on the second try")
+		}
+		_, _ = w.Write([]byte(`{"masters": []}`))
+	}))
+	defer srv.Close()
+	c, err := apiclient.New(srv.URL, "gra_abcdefghijklmnopqrstuvwxyzABCDEFGHIJKLMNOPQ", nil)
+	if err != nil {
+		t.Fatal(err)
+	}
+	waits := 0
+	c.OnWait = func(time.Duration) { waits++ }
+	if _, err := c.Masters(t.Context()); err != nil {
+		t.Error(err)
+	}
+	if err := c.SaveMaster(t.Context(), "id", "Disk"); err != nil {
+		t.Error(err)
+	}
+	if err := c.Upload(t.Context(), app.SignedUpload{Method: http.MethodPut, URL: srv.URL}, []byte("image")); err != nil {
+		t.Error(err)
+	}
+	if waits != 3 {
+		t.Errorf("%d waits", waits)
 	}
 }
