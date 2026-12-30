@@ -244,7 +244,7 @@ graphorama push --changed      # sends the changed photos again
 graphorama push --changed -n   # shows them first
 ```
 
-What was [changed in the admin](#changes-made-in-the-admin) is still only replaced after confirmation. For an image without a shooting date, such as a scan, the command asks before it replaces the image, as `push` does.
+What was [changed in the admin](#changes-made-in-the-admin) is still only replaced after confirmation. For an image without a shooting date, such as a scan, the command asks before it replaces the image, as `push` does. If a photo was exported again on one disk and its description file edited on another, both are sent.
 
 The first run can take a while on a large disk. The next ones only read the files that changed.
 

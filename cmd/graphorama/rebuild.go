@@ -36,16 +36,43 @@ type siteRecord struct {
 // photoIdentity recognizes a photo from one record to another.
 type photoIdentity struct {
 	// ID on the server: it stays when the image is replaced, unlike the digests.
-	ID           string `json:"id"`
-	SourceHash   string `json:"source_hash"`
-	ExportDigest string `json:"export_digest"`
+	ID string `json:"id"`
+	// FormerIDs are those it had on servers since lost: a disk not plugged in during the rebuild only
+	// knows these.
+	FormerIDs    []string `json:"former_ids,omitempty"`
+	SourceHash   string   `json:"source_hash"`
+	ExportDigest string   `json:"export_digest"`
 }
 
 // same: another server gives other identifiers, hence the digests. The same file published under two
 // identifiers of the photographer makes two photos.
 func (a photoIdentity) same(b photoIdentity) bool {
-	return a.ID == b.ID || a.SourceHash == b.SourceHash ||
+	return a.sameID(b) || a.SourceHash == b.SourceHash ||
 		(a.ExportDigest != "" && a.ExportDigest == b.ExportDigest && !(strings.HasPrefix(a.SourceHash, "id:") && strings.HasPrefix(b.SourceHash, "id:")))
+}
+
+// is tells the very same entry, not another version of the photo.
+func (a photoIdentity) is(b photoIdentity) bool {
+	return a.ID == b.ID && a.SourceHash == b.SourceHash && a.ExportDigest == b.ExportDigest
+}
+
+func (a photoIdentity) sameID(b photoIdentity) bool {
+	return a.ID == b.ID || slices.Contains(a.FormerIDs, b.ID) || slices.Contains(b.FormerIDs, a.ID)
+}
+
+// follow notes the identifiers that a photo online had in the former records.
+func (a *photoIdentity) follow(old []recordedPhoto, online map[string]bool) {
+	for _, o := range old {
+		// A former version published next to the new one is another photo.
+		if !a.same(o.photoIdentity) || (o.ID != a.ID && online[o.ID]) {
+			continue
+		}
+		for _, id := range append([]string{o.ID}, o.FormerIDs...) {
+			if id != a.ID && !slices.Contains(a.FormerIDs, id) {
+				a.FormerIDs = append(a.FormerIDs, id)
+			}
+		}
+	}
 }
 
 func identityOf(p app.RemoteSource) photoIdentity {
@@ -175,7 +202,7 @@ func mergeRecords(site string, records []siteRecord) siteRecord {
 			}
 		}
 		for _, f := range r.Forgotten {
-			if !slices.Contains(merged.Forgotten, f) {
+			if !slices.ContainsFunc(merged.Forgotten, func(o forgottenPhoto) bool { return o.is(f.photoIdentity) && o.At.Equal(f.At) }) {
 				merged.Forgotten = append(merged.Forgotten, f)
 			}
 		}
@@ -225,9 +252,15 @@ func (e env) keepRecord(ctx context.Context, client app.GalleryClient, site stri
 		now := e.clock.Now().UTC()
 		r := siteRecord{Site: site, SavedAt: now, Masters: old.Masters}
 		maps.Copy(r.Masters, d.known)
+		ids := map[string]bool{}
+		for _, p := range online {
+			ids[p.Photo.ID] = true
+		}
 		for _, p := range online {
 			if p.Source != nil {
-				r.Photos = append(r.Photos, newRecordedPhoto(p, now))
+				rec := newRecordedPhoto(p, now)
+				rec.follow(old.Photos, ids)
+				r.Photos = append(r.Photos, rec)
 			}
 		}
 		for _, p := range old.Photos {
@@ -276,7 +309,16 @@ func (r pushRun) changed(ctx context.Context) error {
 			fmt.Fprintf(r.env.stdout, "⚠ “%s”: image missing on the server, and its export is not at hand\n", c.Photo.Photo.Title)
 			continue
 		}
-		jobs = append(jobs, pushJob{path: d.path(l), load: loadOptions{missingOriginals: true}, prepare: func(src *app.PushSource) error {
+		load := loadOptions{missingOriginals: true}
+		if c.NewSpec && !c.SpecOf.SamePlace(l) {
+			if c.SameShot {
+				load.specOf = d.path(*c.SpecOf)
+			} else {
+				// Perhaps another picture: this description is not for it.
+				fmt.Fprintf(r.env.stdout, "⚠ “%s”: its description file was also edited, and is not sent with this image: %s\n", c.Photo.Photo.Title, findSidecar(d.path(*c.SpecOf)))
+			}
+		}
+		jobs = append(jobs, pushJob{path: d.path(l), load: load, prepare: func(src *app.PushSource) error {
 			if c.NewExport && !c.SameShot {
 				return nil // perhaps another picture that took the name of the file: recognized, or asked
 			}
@@ -286,6 +328,8 @@ func (r pushRun) changed(ctx context.Context) error {
 				src.Spec, src.NoSpec, src.SpecDigest = app.PhotoSpec{ID: src.Spec.ID}, true, ""
 				if c.Photo.Source != nil {
 					src.SpecDigest = c.Photo.Source.SpecDigest
+					_, err := recordedOriginal(ctx, src, c.Photo, check, d)
+					return err
 				}
 			}
 			return nil
@@ -328,6 +372,17 @@ func (r pushRun) missing(ctx context.Context, from string, yes bool) error {
 	records, others, err := d.readRecords(site, e.warn)
 	if err != nil {
 		return err
+	}
+	sites := []string{site}
+	if len(records) > 0 && siteKey(site) != siteKey(r.portfolio.URL) {
+		// Some photos are perhaps back at the new address, and changed there since.
+		current, _, err := d.readRecords(r.portfolio.URL, func(error) {}) // already reported
+		if err != nil {
+			return err
+		}
+		if len(current) > 0 {
+			records, sites = append(records, current...), append(sites, r.portfolio.URL)
+		}
 	}
 	rec := mergeRecords(site, records)
 	for id, name := range rec.Masters {
@@ -449,7 +504,7 @@ func (r pushRun) missing(ctx context.Context, from string, yes bool) error {
 		switch strings.ToLower(strings.TrimSpace(line)) {
 		case "y", "yes":
 		case "f":
-			return e.forget(rec, gone, d)
+			return e.forget(rec, gone, d, sites)
 		default:
 			fmt.Fprintln(e.stdout, "Cancelled: nothing was changed.")
 			return nil
@@ -527,23 +582,11 @@ func (p recordedPhoto) restore(ctx context.Context, src *app.PushSource, export 
 	src.Known = p.source()
 	places := export.Places
 	if p.OriginalDigest != p.ExportDigest {
-		original, err := check.FindFile(ctx, p.remote(), domain.SourceOriginal)
+		original, err := recordedOriginal(ctx, src, p.remote(), check, d)
 		if err != nil {
 			return err
 		}
-		places = slices.Concat(places, original.Places)
-		// The original is no longer next to the export: the record tells where it is.
-		if src.Original == nil && original.Place != nil && !original.Changed {
-			o, err := originalFile(d.path(*original.Place))
-			if err != nil {
-				return err
-			}
-			o.Place = *original.Place
-			src.Original = &o
-			if len(src.Originals) == 0 {
-				src.Originals = []app.OriginalFile{o}
-			}
-		}
+		places = slices.Concat(places, original)
 	}
 	src.Known.Locations = nil
 	for _, l := range places {
@@ -560,6 +603,44 @@ func (p recordedPhoto) restore(ctx context.Context, src *app.PushSource, export 
 		src.Known.Locations = append(src.Known.Locations, l)
 	}
 	return nil
+}
+
+// recordedOriginal gives a file the original of the record rather than the one guessed from its name,
+// and returns the places of this original.
+func recordedOriginal(ctx context.Context, src *app.PushSource, p app.RemoteSource, check *app.CheckSources, d *disks) ([]domain.SourceLocation, error) {
+	if p.Source.OriginalIsExport() {
+		return nil, nil
+	}
+	found, err := check.FindFile(ctx, p, domain.SourceOriginal)
+	if err != nil {
+		return nil, err
+	}
+	if src.Original != nil {
+		if found.Changed && d.path(*found.Place) == src.Original.Path {
+			return found.Places, nil // edited since, then exported again
+		}
+		st, err := d.Stat(ctx, src.Original.Place)
+		if err != nil {
+			return nil, err
+		}
+		if st.Digest == p.Source.OriginalDigest {
+			return found.Places, nil
+		}
+		src.Original, src.Originals = nil, nil
+	}
+	if found.Place == nil || found.Changed {
+		return found.Places, nil // the push keeps the last known places
+	}
+	o, err := originalFile(d.path(*found.Place))
+	if err != nil {
+		return nil, err
+	}
+	o.Place = *found.Place
+	src.Original = &o
+	if len(src.Originals) == 0 {
+		src.Originals = []app.OriginalFile{o}
+	}
+	return found.Places, nil
 }
 
 // unpluggedNames are the disks where the export could be.
@@ -580,17 +661,19 @@ func (p recordedPhoto) unpluggedNames(rec siteRecord, d *disks) []string {
 	return out
 }
 
-func (e env) forget(rec siteRecord, gone []recordedPhoto, d *disks) error {
+func (e env) forget(rec siteRecord, gone []recordedPhoto, d *disks, sites []string) error {
 	now := e.clock.Now().UTC()
 	rec.Photos = slices.DeleteFunc(rec.Photos, func(p recordedPhoto) bool {
-		return slices.ContainsFunc(gone, func(g recordedPhoto) bool { return g.photoIdentity == p.photoIdentity })
+		return slices.ContainsFunc(gone, func(g recordedPhoto) bool { return g.is(p.photoIdentity) })
 	})
 	for _, g := range gone {
 		rec.Forgotten = append(rec.Forgotten, forgottenPhoto{g.photoIdentity, now})
 	}
 	rec.SavedAt = now
-	if err := d.writeRecord(rec); err != nil {
-		return err
+	for _, rec.Site = range sites {
+		if err := d.writeRecord(rec); err != nil {
+			return err
+		}
 	}
 	fmt.Fprintf(e.stdout, "✓ %d photo(s) forgotten; their files were left alone\n", len(gone))
 	return nil

@@ -323,3 +323,93 @@ func TestRecordFileOfEachSite(t *testing.T) {
 		t.Error("same site, two files")
 	}
 }
+
+// The original named by the description file is preferred to a RAW file of the same name (F-90).
+func TestPushMissingKeepsTheNamedOriginal(t *testing.T) {
+	first := photographer{t, startGallery(t), t.TempDir()}
+	disk := t.TempDir()
+	save(t, filepath.Join(disk, "P1.RW2"), []byte("raw"))
+	save(t, filepath.Join(disk, "edit", "lake.png"), plainJPEG(t, 900, 600, 20))
+	export := save(t, filepath.Join(disk, "out", "P1.jpg"), plainJPEG(t, 900, 600, 10))
+	save(t, filepath.Join(disk, "out", "P1.yaml"), []byte("title: Lake\noriginal: ../edit/lake.png\n"))
+	first.run("", "master", "add", "Disk", disk)
+	first.run("", "push", export)
+
+	second := photographer{t, startGallery(t), first.config}
+	missing := []string{"push", "--missing", "--yes", "--from", first.server.url}
+	second.run("", missing...)
+	out := second.run("", "where", "lake")
+	wantAll(t, out, "Disk: edit/lake.png")
+	without(t, out, "P1.RW2")
+
+	// It is found nowhere: its last known place stays.
+	if err := os.Remove(filepath.Join(disk, "edit", "lake.png")); err != nil {
+		t.Fatal(err)
+	}
+	third := photographer{t, startGallery(t), first.config}
+	third.run("", append(missing[:4:4], second.server.url)...)
+	out = third.run("", "where", "lake")
+	wantAll(t, out, "Disk: edit/lake.png")
+	without(t, out, "P1.RW2")
+}
+
+// After a rebuild, the photo has another identifier on the server: a disk plugged in again with the
+// first version of a photo replaced since does not bring it back (F-90).
+func TestFormerVersionAfterARebuild(t *testing.T) {
+	first := photographer{t, startGallery(t), t.TempDir()}
+	root := t.TempDir()
+	disk, copied := filepath.Join(root, "disk"), filepath.Join(root, "copy")
+	// So that the identifiers of the two servers differ.
+	save(t, filepath.Join(disk, "sea.jpg"), plainJPEG(t, 900, 600, 40))
+	first.run("", "master", "add", "Disk", disk)
+	first.run("", "push", disk)
+	lake := save(t, filepath.Join(disk, "lake.jpg"), plainJPEG(t, 900, 600, 10))
+	first.run("", "push", lake)
+	first.run("", "delete", "--yes", "sea")
+	first.run("f\n", "push", "--missing")
+	if err := os.CopyFS(copied, os.DirFS(disk)); err != nil {
+		t.Fatal(err)
+	}
+	first.run("", "master", "add", "Copy", copied)
+	first.run("", "sync")
+	move(t, copied, filepath.Join(root, "unplugged"))
+
+	second := photographer{t, startGallery(t), first.config}
+	second.run("", "push", "--missing", "--yes", "--from", first.server.url)
+	save(t, lake, plainJPEG(t, 900, 600, 90))
+	second.run("", "push", "--replace", lake)
+	move(t, filepath.Join(root, "unplugged"), copied)
+	wantAll(t, second.run("", "push", "--missing", "-n", "--from", first.server.url), "is online (1)")
+
+	// The first version published on purpose next to the new one is another photo.
+	second.run("", "push", "--new", filepath.Join(copied, "lake.jpg"))
+	wantAll(t, second.run("", "list"), "2 photo(s)")
+	second.run("", "delete", "--yes", "lake-2")
+	wantAll(t, second.run("", "push", "--missing", "-n"), "ready to be published again (1)")
+}
+
+// The image exported again on one disk, the description edited on another: both are sent (F-90).
+func TestPushChangedOnTwoDisks(t *testing.T) {
+	p := photographer{t, startGallery(t), t.TempDir()}
+	root := t.TempDir()
+	disk, nas := filepath.Join(root, "disk"), filepath.Join(root, "nas")
+	const date = "2026:05:01 10:00:00"
+	past := time.Now().Add(-time.Hour)
+	for _, dir := range []string{disk, nas} {
+		for _, f := range []string{save(t, filepath.Join(dir, "lake.jpg"), shot(t, 900, 600, 10, date)), save(t, filepath.Join(dir, "lake.yaml"), []byte("title: Lake\n"))} {
+			if err := os.Chtimes(f, past, past); err != nil {
+				t.Fatal(err)
+			}
+		}
+	}
+	p.run("", "master", "add", "Disk", disk)
+	p.run("", "master", "add", "NAS", nas)
+	p.run("", "push", filepath.Join(disk, "lake.jpg"))
+	p.run("", "sync")
+	save(t, filepath.Join(disk, "lake.yaml"), []byte("title: Mountain lake\n"))
+	save(t, filepath.Join(nas, "lake.jpg"), shot(t, 900, 600, 90, date))
+	wantAll(t, p.run("", "push", "--changed"), "✓ Mountain lake (updated, new image)")
+	wantAll(t, p.run("", "push", "--changed"), "Nothing to send")
+	without(t, p.run("", "sync"), "To send again")
+	wantAll(t, p.run("", "list"), "Mountain lake")
+}

@@ -2,6 +2,7 @@ package main
 
 import (
 	"bytes"
+	"cmp"
 	"errors"
 	"fmt"
 	"io"
@@ -75,6 +76,8 @@ func loadSource(path string) (app.PushSource, error) { return loadSourceFor(path
 type loadOptions struct {
 	// noSpec leaves the description file out.
 	noSpec bool
+	// specOf is the export whose description file is read; empty: that of the export itself.
+	specOf string
 	// missingOriginals accepts originals that are not there: their disk is perhaps not plugged in.
 	missingOriginals bool
 }
@@ -93,7 +96,7 @@ func loadSourceFor(path string, o loadOptions) (app.PushSource, error) {
 	}
 	specPath := ""
 	if !o.noSpec {
-		specPath = findSidecar(path)
+		specPath = findSidecar(cmp.Or(o.specOf, path))
 	}
 	src := app.PushSource{Name: filepath.Base(path), Data: data, NoSpec: specPath == ""}
 	if specPath != "" {

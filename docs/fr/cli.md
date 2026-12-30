@@ -246,7 +246,7 @@ graphorama push --changed      # renvoie les photos modifiées
 graphorama push --changed -n   # les montre d'abord
 ```
 
-Ce qui a été [modifié dans l'admin](#modifications-faites-dans-ladmin) n'est toujours remplacé qu'après confirmation. Pour une image sans date de prise de vue, comme un scan, la commande demande avant de remplacer l'image, comme `push`.
+Ce qui a été [modifié dans l'admin](#modifications-faites-dans-ladmin) n'est toujours remplacé qu'après confirmation. Pour une image sans date de prise de vue, comme un scan, la commande demande avant de remplacer l'image, comme `push`. Si une photo a été exportée de nouveau sur un disque et son fichier de description modifié sur un autre, les deux sont envoyés.
 
 Le premier passage peut être long sur un gros disque. Les suivants ne relisent que les fichiers qui ont changé.
 
