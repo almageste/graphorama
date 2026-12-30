@@ -122,25 +122,16 @@ func (uc PublishPhoto) Recognize(ctx context.Context, pid domain.PortfolioID, re
 }
 
 // matchShot compares the shooting data. The number given by the camera tells the photos of a burst
-// apart; sure is false when one of the names does not have it.
+// apart; sure is false when the names do not tell.
 func matchShot(p domain.Photo, src domain.PhotoSource, in PhotoInput, names []string) (same, sure bool) {
 	if p.TakenAt == nil || in.TakenAt == nil || in.Technical.Camera == "" || p.Technical.Camera != in.Technical.Camera || !sameSecond(*p.TakenAt, *in.TakenAt) {
 		return false, false
 	}
-	var online, sent []string
+	var online []string
 	for _, l := range src.Locations {
-		online = append(online, domain.ShotNumber(l.Path))
+		online = append(online, l.Path)
 	}
-	for _, n := range names {
-		sent = append(sent, domain.ShotNumber(n))
-	}
-	none := func(s string) bool { return s == "" }
-	online, sent = slices.DeleteFunc(online, none), slices.DeleteFunc(sent, none)
-	if len(online) == 0 || len(sent) == 0 {
-		return true, false
-	}
-	same = slices.ContainsFunc(sent, func(n string) bool { return slices.Contains(online, n) })
-	return same, same
+	return domain.SameShotNumber(online, names)
 }
 
 func sameSecond(a, b time.Time) bool { return a.Truncate(time.Second).Equal(b.Truncate(time.Second)) }
