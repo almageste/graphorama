@@ -29,6 +29,9 @@ type SourceCheck struct {
 	NewExport, NewSpec bool
 	// SameShot: the shooting dates confirm that the new export is the same photo.
 	SameShot bool
+	// SpecOf is the export whose description file is the one to send: another copy than Changed when
+	// the image was exported again on one disk and the description edited on another.
+	SpecOf *domain.SourceLocation
 	// OriginalChanged is an original whose content is not the one the export came from.
 	OriginalChanged *domain.SourceLocation
 }
@@ -245,14 +248,17 @@ func (uc *CheckSources) checkSpec(ctx context.Context, c *SourceCheck, export fo
 			other = &datedPlace{p.SourceLocation, st.ModTime}
 		}
 	}
-	if pushed.IsZero() && export.unplugged {
-		pushed = c.Photo.Source.PushedAt // the pushed one is perhaps on a disk that is not plugged in
+	if pushed.IsZero() && (export.unplugged || c.Record.SpecDigest != "") {
+		// The pushed one is on a disk that is not plugged in, or next to a former export.
+		pushed = c.Photo.Source.PushedAt
 	}
-	// An export that changed is sent with its own description file.
-	if other == nil || !other.at.After(pushed) || (c.Changed != nil && !c.Changed.SamePlace(other.SourceLocation)) {
+	if other == nil || !other.at.After(pushed) {
 		return nil
 	}
-	c.NewSpec, c.Changed = true, &other.SourceLocation
+	c.NewSpec, c.SpecOf = true, &other.SourceLocation
+	if c.Changed == nil {
+		c.Changed = c.SpecOf
+	}
 	return nil
 }
 
