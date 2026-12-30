@@ -261,9 +261,10 @@ place, `master_name` and `checked_at`. It answers `404` if nothing was recorded.
 `GET /api/sources` lists every photo with its `source` (or `null`), its `products`, and `files_missing` if an
 image is missing on the server.
 
-`PUT /api/photos/{ref}/source/locations` replaces the places after a check of the disks, with the same body as
-above. Set `"checked": true` on those that you have just seen; the others keep their date. It answers `409` if the
-photo was published again meanwhile.
+`PUT /api/sources/locations` replaces the places of several photos after a check of the disks. The body is
+`{"photos": [{"photo": "<id>", …}]}`, each one with the same fields as above. Set `"checked": true` on the places
+that you have just seen; the others keep their date. The answer gives the reason for each photo that was not
+corrected, for example because it was published again meanwhile: `{"errors": {"<id>": "…"}}`.
 
 A master folder is a disk or a folder where originals are kept:
 

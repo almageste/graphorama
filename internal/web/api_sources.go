@@ -23,7 +23,7 @@ type apiLocation struct {
 	MasterName string     `json:"master_name,omitempty"`
 	Path       string     `json:"path"`
 	CheckedAt  *time.Time `json:"checked_at,omitempty"`
-	// Checked is only read, by apiCorrectSource: the file was seen there now.
+	// Checked is only read, by apiCorrectSources: the file was seen there now.
 	Checked bool `json:"checked,omitempty"`
 }
 
@@ -95,17 +95,34 @@ func (in apiSource) source() domain.PhotoSource {
 	return src
 }
 
-// apiCorrectSource replaces the places of a photo after a check of the disks (F-89).
-func (s *server) apiCorrectSource(w http.ResponseWriter, r *http.Request, p domain.Portfolio) {
-	var in apiSource
+// apiCorrectSources replaces the places of several photos after a check of the disks (F-89). Those
+// that could not be corrected are listed in the answer.
+func (s *server) apiCorrectSources(w http.ResponseWriter, r *http.Request, p domain.Portfolio) {
+	var in struct {
+		Photos []struct {
+			Photo string `json:"photo"`
+			apiSource
+		} `json:"photos"`
+	}
 	if !decodeJSON(w, r, &in) {
 		return
 	}
-	if err := s.opts.API.Sources.Correct(r.Context(), p.ID, r.PathValue("ref"), in.source()); err != nil {
+	list := make([]domain.PhotoSource, 0, len(in.Photos))
+	for _, x := range in.Photos {
+		src := x.source()
+		src.PhotoID = domain.PhotoID(x.Photo)
+		list = append(list, src)
+	}
+	failed, err := s.opts.API.Sources.CorrectAll(r.Context(), p.ID, list)
+	if err != nil {
 		s.apiError(w, r, err)
 		return
 	}
-	w.WriteHeader(http.StatusNoContent)
+	out := map[string]string{}
+	for id, err := range failed {
+		out[string(id)] = err.Error()
+	}
+	writeJSON(w, http.StatusOK, map[string]any{"errors": out})
 }
 
 // apiListSources describes every photo with its record, for a check against the disks (F-89).

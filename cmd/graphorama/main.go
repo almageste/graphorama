@@ -194,7 +194,14 @@ func (e env) client() (app.GalleryClient, error) {
 	if url == "" {
 		return nil, errors.New("GRAPHORAMA_URL is not set (address of the gallery)")
 	}
-	return apiclient.New(url, e.get("GRAPHORAMA_TOKEN"), nil)
+	c, err := apiclient.New(url, e.get("GRAPHORAMA_TOKEN"), nil)
+	if err != nil {
+		return nil, err
+	}
+	c.OnWait = func(d time.Duration) {
+		fmt.Fprintf(e.stderr, "  … the server asks to slow down: going on in %.0f s\n", d.Seconds())
+	}
+	return c, nil
 }
 
 // archive builds the cold storage of the CLI: a folder, or an S3 bucket with its own credentials

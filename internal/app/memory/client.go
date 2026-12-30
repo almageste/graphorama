@@ -215,8 +215,8 @@ func (c *GalleryClient) RecordSource(ctx context.Context, ref string, s domain.P
 	return c.sources().Record(ctx, c.Portfolio_.ID, ref, s)
 }
 
-func (c *GalleryClient) CorrectSource(ctx context.Context, ref string, s domain.PhotoSource) error {
-	return c.sources().Correct(ctx, c.Portfolio_.ID, ref, s)
+func (c *GalleryClient) CorrectSources(ctx context.Context, list []domain.PhotoSource) (map[domain.PhotoID]error, error) {
+	return c.sources().CorrectAll(ctx, c.Portfolio_.ID, list)
 }
 
 func (c *GalleryClient) ListSources(ctx context.Context) ([]app.RemoteSource, error) {

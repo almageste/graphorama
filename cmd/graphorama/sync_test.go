@@ -151,3 +151,71 @@ func TestSyncAdoptsPhotosWithoutARecord(t *testing.T) {
 	wantAll(t, out, "+ export: Disk: best/sea.jpg", "- export: Disk: 2026/renamed.jpg")
 	without(t, out, "To send again")
 }
+
+// The copy of a description file that was not updated is not a change (F-89): sending it would bring
+// the former texts back.
+func TestSyncIgnoresStaleDescriptions(t *testing.T) {
+	p := photographer{t, startGallery(t), t.TempDir()}
+	root := t.TempDir()
+	disk, nas := filepath.Join(root, "disk"), filepath.Join(root, "nas")
+	lake := save(t, filepath.Join(disk, "z", "lake.jpg"), plainJPEG(t, 900, 600, 10))
+	spec := save(t, filepath.Join(disk, "z", "lake.yaml"), []byte("title: Lake\n"))
+	p.run("", "master", "add", "Disk", disk)
+	p.run("", "push", lake)
+	if err := os.CopyFS(nas, os.DirFS(disk)); err != nil { // more recent dates
+		t.Fatal(err)
+	}
+	move(t, filepath.Join(nas, "z"), filepath.Join(nas, "a"))
+	p.run("", "master", "add", "NAS", nas)
+	p.run("", "sync")
+
+	at := func(path, text string, d time.Duration) {
+		t.Helper()
+		save(t, path, []byte(text))
+		if when := time.Now().Add(d); os.Chtimes(path, when, when) != nil {
+			t.Fatal("date of the file not changed")
+		}
+	}
+	at(spec, "title: New title\n", time.Second)
+	wantAll(t, p.run("", "sync", "-n"), "description file changed\n    "+lake)
+	p.run("", "push", lake)
+	for range 2 {
+		without(t, p.run("", "sync"), "To send again")
+	}
+	// The up-to-date copy is not plugged in.
+	move(t, disk, filepath.Join(root, "unplugged"))
+	at(filepath.Join(nas, "a", "lake.yaml"), "title: Lake\n", -time.Minute)
+	without(t, p.run("", "sync"), "To send again")
+	move(t, filepath.Join(root, "unplugged"), disk)
+	// Edited on the NAS only.
+	at(filepath.Join(nas, "a", "lake.yaml"), "title: Edited on the NAS\n", time.Minute)
+	wantAll(t, p.run("", "sync"), "description file changed\n    "+filepath.Join(nas, "a", "lake.jpg"))
+}
+
+// Files renamed without any clue in their names, a master folder declared inside another one, and a
+// place that cannot be recorded (F-89).
+func TestSyncFollowsRenamedFiles(t *testing.T) {
+	p := photographer{t, startGallery(t), t.TempDir()}
+	disk, err := realPath(t.TempDir())
+	if err != nil {
+		t.Fatal(err)
+	}
+	raw := save(t, filepath.Join(disk, "a", "P1000001.RW2"), []byte("raw"))
+	export := save(t, filepath.Join(disk, "a", "out", "P1000001.jpg"), shot(t, 900, 600, 10, "2026:05:01 10:00:00"))
+	scan := save(t, filepath.Join(disk, "scans", "0001.jpg"), plainJPEG(t, 900, 600, 60))
+	odd := save(t, filepath.Join(disk, "scans", "odd.jpg"), plainJPEG(t, 900, 600, 90))
+	p.run("", "master", "add", "Disk", disk)
+	p.run("", "push", export, scan, odd)
+	move(t, raw, filepath.Join(disk, "b", "lake.RW2"))
+	move(t, export, filepath.Join(disk, "b", "out", "lake.jpg"))
+	move(t, scan, filepath.Join(disk, "scans", "grandmother.jpg"))
+	move(t, odd, filepath.Join(disk, "two\nlines", "odd.jpg"))
+	out := p.run("", "sync")
+	wantAll(t, out, "+ original: Disk: b/lake.RW2", "+ export: Disk: b/out/lake.jpg", "+ export: Disk: scans/grandmother.jpg", "“odd”: its places were not corrected")
+	without(t, out, "found nowhere")
+	wantAll(t, p.run("", "where", "p1000001"), "Disk: b/lake.RW2")
+
+	p.run("", "master", "add", "Scans", filepath.Join(disk, "scans"))
+	wantAll(t, p.run("", "sync"), "+ export: Scans: grandmother.jpg", "- export: Disk: scans/grandmother.jpg")
+	without(t, p.run("", "where", "0001"), "Disk:")
+}

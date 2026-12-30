@@ -89,10 +89,11 @@ func (d *disks) path(l domain.SourceLocation) string {
 }
 
 func (d *disks) Locate(l domain.SourceLocation) domain.SourceLocation {
-	if l.Master != "" {
+	path := d.path(l)
+	if path == "" {
 		return l
 	}
-	if found, err := locate(d.path(l), d.known); err == nil && found.Master != "" && d.roots[found.Master] != "" {
+	if found, err := locate(path, d.known); err == nil && found.Master != "" && d.roots[found.Master] != "" {
 		l.Master, l.Path = found.Master, found.Path
 	}
 	return l
@@ -223,15 +224,20 @@ func (d *disks) Original(_ context.Context, export domain.SourceLocation) (*doma
 	return &src.Original.Place, nil
 }
 
-func (d *disks) SpecDigest(_ context.Context, export domain.SourceLocation) (string, error) {
+func (d *disks) Spec(_ context.Context, export domain.SourceLocation) (app.FileState, error) {
 	path := findSidecar(d.path(export))
 	if path == "" {
-		return "", nil
+		return app.FileState{}, nil
 	}
 	f, err := os.Open(path)
 	if err != nil {
-		return "", err
+		return app.FileState{}, err
 	}
 	defer f.Close()
-	return app.DigestOf(f)
+	fi, err := f.Stat()
+	if err != nil {
+		return app.FileState{}, err
+	}
+	digest, err := app.DigestOf(f)
+	return app.FileState{Digest: digest, ModTime: fi.ModTime()}, err
 }

@@ -44,7 +44,7 @@ func runSync(ctx context.Context, args []string, e env) error {
 		return err
 	}
 
-	var checked, corrected, unplugged, unknown, failed int
+	var checked, corrected, unplugged, unknown int
 	var send []string
 	for _, c := range checks {
 		switch {
@@ -66,14 +66,20 @@ func runSync(ctx context.Context, args []string, e env) error {
 		if len(c.Added)+len(c.Removed) > 0 {
 			corrected++
 		}
-		if *dry {
-			continue
-		}
-		if ok, err := check.Apply(ctx, c); err != nil {
+	}
+	if !*dry {
+		failed, err := check.Apply(ctx, checks)
+		if err != nil {
 			return err
-		} else if !ok {
-			failed++
-			fmt.Fprintf(e.stdout, "  ⚠ “%s” was pushed again or deleted meanwhile: run sync again\n", c.Photo.Photo.Title)
+		}
+		for _, c := range checks {
+			switch err := failed[domain.PhotoID(c.Photo.Photo.ID)]; {
+			case err == nil:
+			case errors.Is(err, app.ErrSourceChanged), errors.Is(err, app.ErrPhotoNotFound):
+				fmt.Fprintf(e.stdout, "  ⚠ “%s” was pushed again or deleted meanwhile: run sync again\n", c.Photo.Photo.Title)
+			default:
+				fmt.Fprintf(e.stdout, "  ⚠ “%s”: its places were not corrected: %v\n", c.Photo.Photo.Title, err)
+			}
 		}
 	}
 	if len(send) > 0 {

@@ -97,6 +97,23 @@ func (uc Sources) Correct(ctx context.Context, pid domain.PortfolioID, ref strin
 	return uc.Sources.SaveSource(ctx, s)
 }
 
+// CorrectAll corrects several photos in one go: a request for each one would exceed the limit of the
+// server. A photo that cannot be corrected does not stop the others.
+func (uc Sources) CorrectAll(ctx context.Context, pid domain.PortfolioID, list []domain.PhotoSource) (map[domain.PhotoID]error, error) {
+	failed := map[domain.PhotoID]error{}
+	for _, s := range list {
+		err := uc.Correct(ctx, pid, string(s.PhotoID), s)
+		switch {
+		case err == nil:
+		case errors.Is(err, ErrSourceChanged), errors.Is(err, ErrPhotoNotFound), errors.Is(err, ErrMasterNotFound), errors.Is(err, domain.ErrInvalidSource):
+			failed[s.PhotoID] = err
+		default:
+			return nil, err
+		}
+	}
+	return failed, nil
+}
+
 // PhotoWithSource is a photo online with its record.
 type PhotoWithSource struct {
 	Photo AdminPhoto

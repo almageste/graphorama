@@ -85,7 +85,7 @@ func (s *server) registerAPI(mux *http.ServeMux) {
 			mux.HandleFunc("DELETE /api/masters/{id}", s.withAPIToken(s.apiDeleteMaster))
 			mux.HandleFunc("GET /api/photos/{ref}/source", s.withAPIToken(s.apiGetSource))
 			mux.HandleFunc("PUT /api/photos/{ref}/source", s.withAPIToken(s.apiRecordSource))
-			mux.HandleFunc("PUT /api/photos/{ref}/source/locations", s.withAPIToken(s.apiCorrectSource))
+			mux.HandleFunc("PUT /api/sources/locations", s.withAPIToken(s.apiCorrectSources))
 			mux.HandleFunc("GET /api/sources", s.withAPIToken(s.apiListSources))
 		}
 		if s.opts.API.Backups != nil {
