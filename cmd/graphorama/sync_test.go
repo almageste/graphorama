@@ -192,6 +192,43 @@ func TestSyncIgnoresStaleDescriptions(t *testing.T) {
 	wantAll(t, p.run("", "sync"), "description file changed\n    "+filepath.Join(nas, "a", "lake.jpg"))
 }
 
+// The image exported again on one disk, the description edited on another: both are reported, and the
+// outdated description next to the new export is not a change once they are pushed (F-89).
+func TestSyncFindsChangesOnTwoDisks(t *testing.T) {
+	p := photographer{t, startGallery(t), t.TempDir()}
+	root := t.TempDir()
+	disk, nas := filepath.Join(root, "disk"), filepath.Join(root, "nas")
+	lake := save(t, filepath.Join(disk, "lake.jpg"), plainJPEG(t, 900, 600, 10))
+	spec := save(t, filepath.Join(disk, "lake.yaml"), []byte("title: Lake\n"))
+	copied := save(t, filepath.Join(nas, "lake.jpg"), plainJPEG(t, 900, 600, 10))
+	outdated := save(t, filepath.Join(nas, "lake.yaml"), []byte("title: Lake\n"))
+	past := time.Now().Add(-time.Hour)
+	for _, f := range []string{lake, spec, copied, outdated} {
+		if err := os.Chtimes(f, past, past); err != nil {
+			t.Fatal(err)
+		}
+	}
+	p.run("", "master", "add", "Disk", disk)
+	p.run("", "master", "add", "NAS", nas)
+	p.run("", "push", lake)
+	p.run("", "sync")
+	save(t, spec, []byte("title: Mountain lake\n"))
+	save(t, copied, plainJPEG(t, 900, 600, 90))
+	wantAll(t, p.run("", "sync"), "export and description file changed\n    "+copied, "edited elsewhere: "+spec)
+
+	text, err := os.ReadFile(spec)
+	if err != nil {
+		t.Fatal(err)
+	}
+	save(t, outdated, text)
+	p.run("", "push", "--replace", copied)
+	save(t, outdated, []byte("title: Lake\n"))
+	if err := os.Chtimes(outdated, past, past); err != nil {
+		t.Fatal(err)
+	}
+	without(t, p.run("", "sync"), "To send again")
+}
+
 // Files renamed without any clue in their names, a master folder declared inside another one, and a
 // place that cannot be recorded (F-89).
 func TestSyncFollowsRenamedFiles(t *testing.T) {

@@ -166,7 +166,11 @@ func whatChanged(c app.SourceCheck) string {
 // exportPath is the path to give to push, if the export is at hand.
 func (d *disks) exportPath(c app.SourceCheck) string {
 	if l, ok := c.Export(); ok {
-		return "\n    " + d.path(l)
+		out := "\n    " + d.path(l)
+		if c.NewSpec && !c.SpecOf.SamePlace(l) {
+			out += "\n    after a copy next to it of the description file edited elsewhere: " + findSidecar(d.path(*c.SpecOf))
+		}
+		return out
 	}
 	return "; its export is not at hand"
 }
