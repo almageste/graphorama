@@ -117,6 +117,16 @@ func (c *GalleryClient) Publish(ctx context.Context, in app.PhotoInput) (app.Rem
 	return rp, res.Created, nil
 }
 
+func (c *GalleryClient) Recognize(ctx context.Context, req app.RecognizeRequest) ([]app.RemoteMatch, error) {
+	list, err := app.PublishPhoto{Gallery: c.gallery(), Products: c.Gallery.Products, WebFiles: c.Web, PrintFiles: c.Print,
+		Sources: c.Gallery.Sources}.Recognize(ctx, c.Portfolio_.ID, req)
+	var out []app.RemoteMatch
+	for _, m := range list {
+		out = append(out, app.RemoteMatch{Photo: c.remote(m.Photo), Reason: m.Reason, Certain: m.Certain, Unchanged: m.Unchanged})
+	}
+	return out, err
+}
+
 func (c *GalleryClient) Conflicts(ctx context.Context, in app.PhotoInput) ([]app.FieldChange, error) {
 	return app.PublishPhoto{Gallery: c.gallery(), Products: c.Gallery.Products, IDs: c.IDs, Clock: c.Clock}.
 		Conflicts(ctx, c.Portfolio_.ID, in)

@@ -140,6 +140,8 @@ La photo est en ligne dès la réponse : `201` si elle est nouvelle, `200` si el
 | `source_digest` | | Empreinte du fichier source, pour remarquer que l'image a changé |
 | `replace` | | `true` pour accepter une image qui ressemble à une autre photo |
 | `overwrite` | | `true` pour remplacer des modifications faites ailleurs |
+| `photo_id` | | Photo à mettre à jour, quand `source_hash` n'est pas son identité : voir [Reconnaître une photo](#reconnaître-une-photo). Elle prend cette nouvelle identité |
+| `keep_texts` | | `true` pour garder le titre, la légende, les tags, les séries et les produits d'une photo existante |
 
 Lors d'une mise à jour, la requête décrit toute la photo : sans `tags`, `series`, `products` ou `caption_md`,
 ils sont vidés. Pour changer une seule valeur, utilisez [`PATCH`](#modifier-une-photo).
@@ -161,6 +163,22 @@ Pour connaître les changements en jeu sans rien envoyer :
 ```json
 {"changes": [{"field": "Title", "current": "La jetée à midi", "new": "Vieille jetée"}]}
 ```
+
+### Reconnaître une photo
+
+Pour éviter un doublon quand l'identité a changé, demandez avant d'envoyer quoi que ce soit :
+
+`POST /api/photos/matches`, avec le même corps qu'une publication et, si vous les connaissez, `original_digest`,
+`names` (noms de l'export et de son original), `master` et `path` (emplacement de l'export, voir
+[Où sont les originaux](#où-sont-les-originaux)), répond
+
+```json
+{"matches": [{"reason": "original", "certain": true, "unchanged": false, "photo": {"slug": "la-jetee-a-midi", "…": "…"}}]}
+```
+
+`reason` vaut `identity` (même `source_hash`), `file` (même `source_digest`), `original`, `shot` (même boîtier,
+même seconde) ou `place`. `certain` vaut `false` s'il peut s'agir d'une autre vue de la même rafale. `unchanged` dit
+que publier ne changerait rien. Pour mettre la photo à jour, publiez avec son `id` dans `photo_id`.
 
 ## Lire
 

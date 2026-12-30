@@ -182,12 +182,12 @@ func TestPushRefusals(t *testing.T) {
 	if _, err := noArchive.Execute(ctx, f.p, src, app.PushOptions{Archive: true}); !errors.Is(err, app.ErrNoArchive) {
 		t.Errorf("without an archive: %v", err)
 	}
-	if _, err := f.uc.Execute(ctx, f.p, app.PushSource{Name: "a.txt", Data: []byte("not an image")}, app.PushOptions{}); !errors.Is(err, app.ErrUnsupportedImage) {
+	if _, err := f.uc.Execute(ctx, f.p, app.PushSource{Name: "a.txt", Data: []byte("not an image")}, app.PushOptions{NewVersion: true}); !errors.Is(err, app.ErrUnsupportedImage) {
 		t.Errorf("unknown format: %v", err)
 	}
 	broken := f.uc
 	broken.Client = failingClient{f.client}
-	if _, err := broken.Execute(ctx, f.p, src, app.PushOptions{}); err == nil || !strings.Contains(err.Error(), "network down") {
+	if _, err := broken.Execute(ctx, f.p, src, app.PushOptions{NewVersion: true}); err == nil || !strings.Contains(err.Error(), "network down") {
 		t.Errorf("failed upload: %v", err)
 	}
 	if list, _ := f.client.ListPhotos(ctx); len(list) != 1 {
@@ -233,7 +233,7 @@ func TestPushRecordsPendingSuggestions(t *testing.T) {
 	if ai.Calls != 0 {
 		t.Fatalf("--no-ai: %d calls", ai.Calls)
 	}
-	res, err := f.uc.Execute(ctx, f.p, app.PushSource{Name: "b.jpg", Data: []byte("b"), Spec: app.PhotoSpec{Tags: []string{"Automne"}}}, app.PushOptions{})
+	res, err := f.uc.Execute(ctx, f.p, app.PushSource{Name: "b.jpg", Data: []byte("b"), Spec: app.PhotoSpec{Tags: []string{"Automne"}}}, app.PushOptions{NewVersion: true})
 	if err != nil || res.AIErr != nil {
 		t.Fatal(err, res.AIErr)
 	}

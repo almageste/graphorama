@@ -16,6 +16,7 @@ import (
 const (
 	mastersPath  = "/api/masters"
 	sourceSuffix = "/source"
+	matchesPath  = "/api/photos/matches"
 )
 
 // sourceError tells apart what the server does not know: the route (older server), the master

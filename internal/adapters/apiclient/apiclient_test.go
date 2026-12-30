@@ -76,7 +76,7 @@ func server(t *testing.T) (string, string) {
 		API: &web.API{
 			Authenticate: app.AuthenticateAPIToken{Tokens: tokens, Clock: clock},
 			Presign:      app.PresignUpload{Web: pub, Print: priv, IDs: ids, Photos: gallery.Photos},
-			Publish:      app.PublishPhoto{Gallery: gallery, Products: g.Products, WebFiles: pub, PrintFiles: priv, IDs: ids, Clock: clock},
+			Publish:      app.PublishPhoto{Gallery: gallery, Products: g.Products, WebFiles: pub, PrintFiles: priv, IDs: ids, Clock: clock, Sources: g.Sources},
 			List:         app.ListPhotos{Gallery: gallery},
 			Find:         app.FindPhoto{Gallery: gallery},
 			Update:       app.UpdatePhoto{Gallery: gallery, IDs: ids, Clock: clock},

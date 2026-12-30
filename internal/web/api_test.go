@@ -60,7 +60,7 @@ func newAPIFixture(t *testing.T) apiFixture {
 		API: &API{
 			Authenticate: app.AuthenticateAPIToken{Tokens: tokens, Clock: clock},
 			Presign:      app.PresignUpload{Web: f.web, Print: f.print, IDs: ids, Photos: gallery.Photos},
-			Publish:      app.PublishPhoto{Gallery: gallery, Products: g.Products, WebFiles: f.web, PrintFiles: f.print, IDs: ids, Clock: clock},
+			Publish:      app.PublishPhoto{Gallery: gallery, Products: g.Products, WebFiles: f.web, PrintFiles: f.print, IDs: ids, Clock: clock, Sources: g.Sources},
 			List:         app.ListPhotos{Gallery: gallery},
 			Find:         app.FindPhoto{Gallery: gallery},
 			Update:       app.UpdatePhoto{Gallery: gallery, IDs: ids, Clock: clock},

@@ -384,6 +384,8 @@ type SourceRepository interface {
 	SaveSource(ctx context.Context, s domain.PhotoSource) error
 	// FindSource returns ErrNoSource if the photo has no record. Locations: last checked first.
 	FindSource(ctx context.Context, portfolio domain.PortfolioID, photo domain.PhotoID) (domain.PhotoSource, error)
+	// ListSources returns the records of all the photos, in no particular order (F-88).
+	ListSources(ctx context.Context, portfolio domain.PortfolioID) ([]domain.PhotoSource, error)
 }
 
 var (
@@ -649,6 +651,13 @@ type RemotePhoto struct {
 	ImageReplaced bool
 }
 
+// RemoteMatch is a PhotoMatch as seen by the CLI.
+type RemoteMatch struct {
+	Photo              RemotePhoto
+	Reason             MatchReason
+	Certain, Unchanged bool
+}
+
 // GalleryClient is the CLI's access to an online gallery, on behalf of an API token.
 type GalleryClient interface {
 	Portfolio(ctx context.Context) (RemotePortfolio, error)
@@ -660,6 +669,9 @@ type GalleryClient interface {
 	// Conflicts lists the values changed in the admin since the last push that Publish would
 	// replace (F-31); empty if there are none. Nothing is written.
 	Conflicts(ctx context.Context, in PhotoInput) ([]FieldChange, error)
+	// Recognize finds the photos online that a file is, or could be, before it is sent (F-88);
+	// ErrSourcesUnsupported on a server that does not do it.
+	Recognize(ctx context.Context, req RecognizeRequest) ([]RemoteMatch, error)
 	ListPhotos(ctx context.Context) ([]RemotePhoto, error)
 	// SetStatus and DeletePhoto accept an identifier or a slug.
 	SetStatus(ctx context.Context, ref string, status domain.PhotoStatus) (RemotePhoto, error)

@@ -1,6 +1,6 @@
 // Command graphorama: publishes photos from the photographer's computer (F-20 to F-26).
 //
-//	graphorama push [--archive] [--logo logo.png] [--hidden] [--replace] [--overwrite] photo.jpg… | folder
+//	graphorama push [--archive] [--logo logo.png] [--hidden] [--replace | --new] [--overwrite] photo.jpg… | folder
 //	graphorama list
 //	graphorama hide <id|slug>   graphorama show <id|slug>
 //	graphorama delete [--yes] <id|slug>
@@ -23,6 +23,7 @@ import (
 	"os/signal"
 	"path/filepath"
 	"runtime"
+	"strconv"
 	"strings"
 	"text/tabwriter"
 	"time"
@@ -47,6 +48,7 @@ Commands:
       --hidden         publish the photos as hidden
       --review         review the tags suggested by AI before publishing
       --no-ai          no tag suggestions
+      --new            publish a second version of a photo already online
       --replace        replace the image of an existing photo (same id) even if it
                        looks like another photo (other shooting date, other framing)
       --overwrite      replace without asking what was changed in the admin since
@@ -226,10 +228,14 @@ func runPush(ctx context.Context, args []string, e env) error {
 	hidden := fs.Bool("hidden", false, "publish the photos as hidden")
 	review := fs.Bool("review", false, "review the suggested tags before publishing")
 	noAI := fs.Bool("no-ai", false, "no tag suggestions")
-	replace := fs.Bool("replace", false, "replace the image of an existing photo even if it looks like another photo")
+	replace := fs.Bool("replace", false, "replace the image of an existing photo without asking, even if it looks like another photo")
+	newVersion := fs.Bool("new", false, "publish a second version of a photo already online without asking")
 	overwrite := fs.Bool("overwrite", false, "replace without asking what was changed in the admin since the last push")
-	if err := fs.Parse(interspersed(args, "archive", "hidden", "review", "no-ai", "replace", "overwrite")); err != nil {
+	if err := fs.Parse(interspersed(args, "archive", "hidden", "review", "no-ai", "replace", "new", "overwrite")); err != nil {
 		return errUsage
+	}
+	if *replace && *newVersion {
+		return fmt.Errorf("choose --replace or --new: %w", errUsage)
 	}
 	if fs.NArg() == 0 {
 		return fmt.Errorf("no file to publish: %w", errUsage)
@@ -258,7 +264,8 @@ func runPush(ctx context.Context, args []string, e env) error {
 		}
 	}
 	opts := app.PushOptions{WatermarkPNG: logoPNG, Archive: *archive, NoAI: *noAI, Replace: *replace,
-		Overwrite: *overwrite, ConfirmOverwrite: e.confirmOverwrite}
+		Overwrite: *overwrite, ConfirmOverwrite: e.confirmOverwrite,
+		NewVersion: *newVersion, Duplicate: e.askDuplicate()}
 	if !*noAI {
 		if uc.Suggester, uc.SuggestTimeout, err = e.suggester(); err != nil {
 			return err
@@ -312,12 +319,15 @@ func pushOne(ctx context.Context, uc app.PushPhoto, p app.RemotePortfolio, path 
 			return err
 		}
 	}
-	if src.Spec.Title == "" {
-		fmt.Fprintln(e.stdout, "  no description file: title taken from the file name")
-	}
 	res, err := uc.Execute(ctx, p, src, opts)
 	if errors.Is(err, app.ErrImageChanged) {
 		return fmt.Errorf("%w\n    nothing was sent; check the id in the description file, or run again with --replace to replace its image", err)
+	}
+	if de, ok := errors.AsType[*app.DuplicateError](err); ok {
+		if opts.Replace {
+			return fmt.Errorf("%w\n    nothing was sent: --replace cannot choose between them; run again without it, or give the id of the right one in the description file", de)
+		}
+		return fmt.Errorf("%w\n    nothing was sent; run again with --replace to replace its image, or with --new to publish a second version", de)
 	}
 	if oe, ok := errors.AsType[*app.OverwriteError](err); ok && oe.Revision != 0 {
 		// Changed in the admin between the check and the publication.
@@ -329,12 +339,14 @@ func pushOne(ctx context.Context, uc app.PushPhoto, p app.RemotePortfolio, path 
 	if err != nil {
 		return err
 	}
-	fmt.Fprintf(e.stdout, "  EXIF: %s\n", describeMeta(res.Metadata))
-	if res.Metadata.HasGPS {
-		fmt.Fprintln(e.stdout, "  GPS found in the source: never published, removed from the online files")
+	if !res.Unchanged {
+		fmt.Fprintf(e.stdout, "  EXIF: %s\n", describeMeta(res.Metadata))
+		if res.Metadata.HasGPS {
+			fmt.Fprintln(e.stdout, "  GPS found in the source: never published, removed from the online files")
+		}
+		fmt.Fprintf(e.stdout, "  Processing: %d × %d, %d files without metadata in %s\n", res.Width, res.Height, res.Files, seconds(res.Processing))
+		fmt.Fprintf(e.stdout, "  Upload: %s in %s\n", megabytes(res.Bytes), seconds(res.Uploading))
 	}
-	fmt.Fprintf(e.stdout, "  Processing: %d × %d, %d files without metadata in %s\n", res.Width, res.Height, res.Files, seconds(res.Processing))
-	fmt.Fprintf(e.stdout, "  Upload: %s in %s\n", megabytes(res.Bytes), seconds(res.Uploading))
 	if record {
 		describeOriginal(e, src, masters, res.SourceErr)
 	}
@@ -352,7 +364,7 @@ func pushOne(ctx context.Context, uc app.PushPhoto, p app.RemotePortfolio, path 
 		}
 	}
 	switch {
-	case opts.NoAI || uc.Suggester == nil:
+	case opts.NoAI || uc.Suggester == nil || res.Unchanged:
 	case res.AIErr != nil:
 		fmt.Fprintf(e.stdout, "  ⚠ AI tags: %v (the photo is published)\n", res.AIErr)
 	case opts.Review != nil && res.ReviewErr != nil:
@@ -363,12 +375,22 @@ func pushOne(ctx context.Context, uc app.PushPhoto, p app.RemotePortfolio, path 
 		fmt.Fprintf(e.stdout, "  AI tags: %d suggestion(s) pending review in %s; suggested: %s%s\n", res.Recorded, seconds(res.Suggesting),
 			describeTags(res.Suggestions), alreadyJudged(res.Suggestions, res.Recorded))
 	}
+	if res.Unchanged {
+		fmt.Fprintf(e.stdout, "  ✓ %s: already online, nothing to send (--replace sends it anyway): %s\n", res.Photo.Title, res.Photo.URL)
+		return nil
+	}
+	if res.Match == app.MatchFile && src.Spec.ID != "" && res.Photo.SourceHash == app.SourceHashOf(src.Spec.ID, nil) {
+		fmt.Fprintf(e.stdout, "  Identifier “%s” attached to the photo already online\n", src.Spec.ID)
+	}
 	verb := "updated"
 	switch {
 	case res.Created:
 		verb = "created"
 	case res.Replaced:
 		verb = "updated, new image"
+	}
+	if res.Created && src.Spec.Title == "" {
+		fmt.Fprintln(e.stdout, "  no title in a description file: taken from the file name")
 	}
 	state := ""
 	if res.Photo.Status == domain.PhotoHidden {
@@ -420,6 +442,82 @@ func (e env) confirmOverwrite(photo string, changes []app.FieldChange) (bool, er
 		return true, nil
 	}
 	return false, nil
+}
+
+// askDuplicate asks whether a file that looks like a photo already online replaces it (F-88). An
+// answer can cover the rest of the batch, but not the uncertain cases: they are asked one by one.
+func (e env) askDuplicate() app.DuplicateFunc {
+	forAll := ""
+	return func(matches []app.RemoteMatch) (*app.RemoteMatch, error) {
+		single := len(matches) == 1 && matches[0].Certain
+		if single {
+			switch forAll {
+			case "r":
+				fmt.Fprintf(e.stdout, "  Replaces “%s” (%s)\n", matches[0].Photo.Title, describeMatch(matches[0]))
+				return &matches[0], nil
+			case "n":
+				fmt.Fprintf(e.stdout, "  Second version of “%s” (%s)\n", matches[0].Photo.Title, describeMatch(matches[0]))
+				return nil, nil
+			}
+		}
+		fmt.Fprintln(e.stdout, "  ⚠ This photo seems to be online already:")
+		for i, m := range matches {
+			fmt.Fprintf(e.stdout, "    %d. “%s” (%s): %s\n", i+1, m.Photo.Title, m.Photo.Slug, describeMatch(m))
+		}
+		replace := "r"
+		if len(matches) > 1 {
+			replace = "its number"
+		}
+		fmt.Fprintf(e.stdout, "  %s: replace its image, n: publish a second version, s: skip", replace)
+		if single {
+			fmt.Fprint(e.stdout, " (ra or na: same answer for the rest)")
+		}
+		for range 3 {
+			fmt.Fprint(e.stdout, "\n  Answer: ")
+			line, err := e.in().ReadString('\n')
+			if err != nil && line == "" {
+				fmt.Fprintln(e.stdout)
+				return nil, &app.DuplicateError{Matches: matches}
+			}
+			answer := strings.ToLower(strings.Join(strings.Fields(line), ""))
+			if single && (answer == "ra" || answer == "na") {
+				forAll = answer[:1]
+				answer = forAll
+			}
+			switch answer {
+			case "n":
+				return nil, nil
+			case "s":
+				return nil, app.ErrDuplicateSkipped
+			case "r":
+				if len(matches) == 1 {
+					return &matches[0], nil
+				}
+			}
+			if i, err := strconv.Atoi(answer); err == nil && i >= 1 && i <= len(matches) {
+				return &matches[i-1], nil
+			}
+			fmt.Fprint(e.stdout, "  This answer is not in the list.")
+		}
+		fmt.Fprintln(e.stdout)
+		return nil, &app.DuplicateError{Matches: matches}
+	}
+}
+
+func describeMatch(m app.RemoteMatch) string {
+	switch {
+	case m.Reason == app.MatchFile:
+		return "same file, with another identifier"
+	case m.Reason == app.MatchOriginal:
+		return "same original"
+	case m.Reason == app.MatchShot && m.Certain:
+		return "same camera, same second, same file number"
+	case m.Reason == app.MatchShot:
+		return "same camera, same second; perhaps another shot of the same burst"
+	case m.Certain:
+		return "same place in the master folder, other content"
+	}
+	return "same place in the master folder, but another shooting date"
 }
 
 var errNoConfirmation = errors.New("overwrite not confirmed (no terminal)")

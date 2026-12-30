@@ -312,7 +312,7 @@ func run(ctx context.Context, logger *slog.Logger, lookup config.Lookup) error {
 	webOpts.API = &web.API{
 		Authenticate: app.AuthenticateAPIToken{Tokens: tokens, Users: users, Clock: clock},
 		Presign:      app.PresignUpload{Web: publicFiles, Print: privateFiles, IDs: ids, Photos: gallery.Photos},
-		Publish:      app.PublishPhoto{Gallery: gallery, Products: products, WebFiles: publicFiles, PrintFiles: privateFiles, IDs: ids, Clock: clock},
+		Publish:      app.PublishPhoto{Gallery: gallery, Products: products, WebFiles: publicFiles, PrintFiles: privateFiles, IDs: ids, Clock: clock, Sources: postgres.SourceRepository{Pool: pool}},
 		List:         app.ListPhotos{Gallery: gallery},
 		Find:         app.FindPhoto{Gallery: gallery},
 		Update:       app.UpdatePhoto{Gallery: gallery, IDs: ids, Clock: clock},

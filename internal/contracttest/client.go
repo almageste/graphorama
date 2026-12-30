@@ -270,6 +270,19 @@ func GalleryClient(t *testing.T, newClient func(t *testing.T) app.GalleryClient)
 		if list, err := c.Masters(ctx); err != nil || len(list) != 1 || list[0].Master.ID != disk || list[0].Master.Name != "Disk 1" || list[0].Photos != 1 {
 			t.Errorf("master folders: %+v, %v", list, err)
 		}
+		// F-88: another export of the same original is recognized before it is sent.
+		req := app.RecognizeRequest{Photo: app.PhotoInput{SourceHash: "new", SourceDigest: "sha256:" + strings.Repeat("c", 64), Title: "Lac"}, OriginalDigest: raw}
+		if got, err := c.Recognize(ctx, req); err != nil || len(got) != 1 || got[0].Photo.ID != ph.ID || got[0].Reason != app.MatchOriginal || !got[0].Certain || got[0].Unchanged {
+			t.Errorf("same original: %+v, %v", got, err)
+		}
+		req.OriginalDigest = "sha256:" + strings.Repeat("d", 64)
+		if got, err := c.Recognize(ctx, req); err != nil || len(got) != 0 {
+			t.Errorf("other photo: %+v, %v", got, err)
+		}
+		req.Place = domain.SourceLocation{Path: "/home/lou/lac.jpg"} // outside the master folders: no clue
+		if got, err := c.Recognize(ctx, req); err != nil || len(got) != 0 {
+			t.Errorf("same path outside the master folders: %+v, %v", got, err)
+		}
 		src.Locations[1].Master = nas
 		if err := c.RecordSource(ctx, ph.ID, src); !errors.Is(err, app.ErrMasterNotFound) {
 			t.Errorf("unknown master folder: %v", err)

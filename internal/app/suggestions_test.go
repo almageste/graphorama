@@ -56,7 +56,7 @@ func TestSuggestOnline(t *testing.T) {
 	ctx := context.Background()
 	f := newPush(t)
 	for _, n := range []string{"a", "b"} {
-		if _, err := f.uc.Execute(ctx, f.p, app.PushSource{Name: n + ".jpg", Data: []byte(n), Spec: app.PhotoSpec{Tags: []string{"Lac"}}}, app.PushOptions{}); err != nil {
+		if _, err := f.uc.Execute(ctx, f.p, app.PushSource{Name: n + ".jpg", Data: []byte(n), Spec: app.PhotoSpec{Tags: []string{"Lac"}}}, app.PushOptions{NewVersion: true}); err != nil {
 			t.Fatal(err)
 		}
 	}

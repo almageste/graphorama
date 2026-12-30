@@ -78,8 +78,8 @@ func loadSource(path string) (app.PushSource, error) {
 	if err != nil {
 		return app.PushSource{}, err
 	}
-	src := app.PushSource{Name: filepath.Base(path), Data: data}
 	specPath := findSidecar(path)
+	src := app.PushSource{Name: filepath.Base(path), Data: data, NoSpec: specPath == ""}
 	if specPath != "" {
 		raw, err := os.ReadFile(specPath)
 		if err != nil {

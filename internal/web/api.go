@@ -70,6 +70,7 @@ func (s *server) registerAPI(mux *http.ServeMux) {
 		mux.HandleFunc("GET /api/photos", s.withAPIToken(s.apiListPhotos))
 		mux.HandleFunc("POST /api/photos", s.withAPIToken(s.apiPublishPhoto))
 		mux.HandleFunc("POST /api/photos/conflicts", s.withAPIToken(s.apiPhotoConflicts))
+		mux.HandleFunc("POST /api/photos/matches", s.withAPIToken(s.apiPhotoMatches))
 		mux.HandleFunc("GET /api/photos/{ref}", s.withAPIToken(s.apiGetPhoto))
 		mux.HandleFunc("PATCH /api/photos/{ref}", s.withAPIToken(s.apiUpdatePhoto))
 		mux.HandleFunc("DELETE /api/photos/{ref}", s.withAPIToken(s.apiDeletePhoto))
@@ -144,10 +145,10 @@ func (s *server) apiError(w http.ResponseWriter, r *http.Request, err error) {
 	}
 	var status int
 	switch {
-	case errors.Is(err, app.ErrPhotoNotFound), errors.Is(err, app.ErrNoBackup), errors.Is(err, app.ErrMasterNotFound), errors.Is(err, app.ErrNoSource):
+	case errors.Is(err, app.ErrPhotoNotFound), errors.Is(err, app.ErrNoBackup), errors.Is(err, app.ErrMasterNotFound), errors.Is(err, app.ErrNoSource), errors.Is(err, app.ErrTargetNotFound):
 		status = http.StatusNotFound
 	case errors.Is(err, app.ErrDuplicateSlug), errors.Is(err, app.ErrPhotoHasOrders), errors.Is(err, app.ErrCheckoutOpen), errors.Is(err, app.ErrImageChanged),
-		errors.Is(err, app.ErrFileKeyInUse), errors.Is(err, app.ErrBackupRecent), errors.Is(err, app.ErrDuplicateMaster):
+		errors.Is(err, app.ErrFileKeyInUse), errors.Is(err, app.ErrBackupRecent), errors.Is(err, app.ErrDuplicateMaster), errors.Is(err, app.ErrIdentityTaken):
 		status = http.StatusConflict
 	case errors.Is(err, app.ErrInvalidUpload), errors.Is(err, app.ErrMissingFile), errors.Is(err, app.ErrPrintFileRequired),
 		errors.Is(err, app.ErrInvalidSourceHash), errors.Is(err, app.ErrInvalidPhotoStatus), errors.Is(err, app.ErrProductNotFound),
@@ -299,6 +300,8 @@ type apiPhotoInput struct {
 	SourceDigest string       `json:"source_digest"`
 	Replace      bool         `json:"replace"`
 	Overwrite    bool         `json:"overwrite"`
+	PhotoID      string       `json:"photo_id"`
+	KeepTexts    bool         `json:"keep_texts"`
 }
 
 func (in apiPhotoInput) app() app.PhotoInput {
@@ -307,7 +310,7 @@ func (in apiPhotoInput) app() app.PhotoInput {
 		Technical: domain.TechnicalData(in.Technical), Width: in.Width, Height: in.Height,
 		WebKeyPrefix: in.WebKeyPrefix, PrintKey: in.PrintKey, Tags: in.Tags, Series: in.Series, Products: in.Products,
 		Featured: in.Featured, Status: domain.PhotoStatus(in.Status), SourceDigest: in.SourceDigest, Replace: in.Replace,
-		Overwrite: in.Overwrite,
+		Overwrite: in.Overwrite, PhotoID: domain.PhotoID(in.PhotoID), KeepTexts: in.KeepTexts,
 	}
 }
 
@@ -327,6 +330,37 @@ func (s *server) apiPhotoConflicts(w http.ResponseWriter, r *http.Request, p dom
 		changes = []app.FieldChange{}
 	}
 	writeJSON(w, http.StatusOK, map[string]any{"changes": changes})
+}
+
+// apiPhotoMatches finds the photos online that a file is, or could be, before it is sent (F-88).
+func (s *server) apiPhotoMatches(w http.ResponseWriter, r *http.Request, p domain.Portfolio) {
+	var in struct {
+		apiPhotoInput
+		OriginalDigest string   `json:"original_digest"`
+		Names          []string `json:"names"`
+		Master         string   `json:"master"`
+		Path           string   `json:"path"`
+	}
+	if !decodeJSON(w, r, &in) {
+		return
+	}
+	list, err := s.opts.API.Publish.Recognize(r.Context(), p.ID, app.RecognizeRequest{Photo: in.app(), OriginalDigest: in.OriginalDigest,
+		Names: in.Names, Place: domain.SourceLocation{Kind: domain.SourceExport, Master: domain.MasterFolderID(in.Master), Path: in.Path}})
+	if err != nil {
+		s.apiError(w, r, err)
+		return
+	}
+	type match struct {
+		Reason    string   `json:"reason"`
+		Certain   bool     `json:"certain"`
+		Unchanged bool     `json:"unchanged"`
+		Photo     apiPhoto `json:"photo"`
+	}
+	out := make([]match, 0, len(list))
+	for _, m := range list {
+		out = append(out, match{string(m.Reason), m.Certain, m.Unchanged, s.toAPIPhoto(p, m.Photo)})
+	}
+	writeJSON(w, http.StatusOK, map[string]any{"matches": out})
 }
 
 func (s *server) apiPublishPhoto(w http.ResponseWriter, r *http.Request, p domain.Portfolio) {

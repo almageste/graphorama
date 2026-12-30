@@ -90,6 +90,42 @@ func (r SourceRepository) SaveSource(ctx context.Context, s domain.PhotoSource) 
 	})
 }
 
+func (r SourceRepository) ListSources(ctx context.Context, pid domain.PortfolioID) ([]domain.PhotoSource, error) {
+	rows, err := r.Pool.Query(ctx, `SELECT photo_id, export_digest, original_digest, pushed_at FROM photo_sources WHERE portfolio_id = $1`, pid)
+	if err != nil {
+		return nil, err
+	}
+	index := map[domain.PhotoID]int{}
+	list, err := pgx.CollectRows(rows, func(row pgx.CollectableRow) (domain.PhotoSource, error) {
+		s := domain.PhotoSource{PortfolioID: pid}
+		err := row.Scan(&s.PhotoID, &s.ExportDigest, &s.OriginalDigest, &s.PushedAt)
+		s.PushedAt = s.PushedAt.UTC()
+		index[s.PhotoID] = len(index)
+		return s, err
+	})
+	if err != nil {
+		return nil, err
+	}
+	rows, err = r.Pool.Query(ctx, `SELECT photo_id, kind, coalesce(master_folder_id::text, ''), path, checked_at FROM photo_locations
+		WHERE portfolio_id = $1 ORDER BY kind, checked_at DESC, path`, pid)
+	if err != nil {
+		return nil, err
+	}
+	var (
+		photo domain.PhotoID
+		l     domain.SourceLocation
+	)
+	_, err = pgx.ForEachRow(rows, []any{&photo, &l.Kind, &l.Master, &l.Path, &l.CheckedAt}, func() error {
+		// A record written between the two queries is left out.
+		if i, ok := index[photo]; ok {
+			l.CheckedAt = l.CheckedAt.UTC()
+			list[i].Locations = append(list[i].Locations, l)
+		}
+		return nil
+	})
+	return list, err
+}
+
 func (r SourceRepository) FindSource(ctx context.Context, pid domain.PortfolioID, photo domain.PhotoID) (domain.PhotoSource, error) {
 	s := domain.PhotoSource{PhotoID: photo, PortfolioID: pid}
 	if !isUUID(string(photo)) {

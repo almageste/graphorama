@@ -141,7 +141,7 @@ func startGallery(t *testing.T) galleryServer {
 		API: &web.API{
 			Authenticate: app.AuthenticateAPIToken{Tokens: tokens, Clock: clock},
 			Presign:      app.PresignUpload{Web: pub, Print: priv, IDs: ids, Photos: gallery.Photos},
-			Publish:      app.PublishPhoto{Gallery: gallery, Products: g.Products, WebFiles: pub, PrintFiles: priv, IDs: ids, Clock: clock},
+			Publish:      app.PublishPhoto{Gallery: gallery, Products: g.Products, WebFiles: pub, PrintFiles: priv, IDs: ids, Clock: clock, Sources: g.Sources},
 			List:         app.ListPhotos{Gallery: gallery},
 			Find:         app.FindPhoto{Gallery: gallery},
 			Update:       app.UpdatePhoto{Gallery: gallery, IDs: ids, Clock: clock},
@@ -255,9 +255,9 @@ func TestPushListHideDelete(t *testing.T) {
 		t.Errorf("%d web files", webFiles)
 	}
 
-	// Pushing again updates without a duplicate, and does not archive twice.
+	// Pushing the same photo again sends nothing (F-88), and does not archive twice.
 	out, err = cli(t, s, map[string]string{"GRAPHORAMA_ARCHIVE_DIR": archive}, "", "push", "--archive", filepath.Join(dir, "darktable_exported"))
-	if err != nil || !strings.Contains(out, "(updated)") || !strings.Contains(out, "0 original(s) sent, 2 already archived") {
+	if err != nil || !strings.Contains(out, "nothing to send") || !strings.Contains(out, "0 original(s) sent, 2 already archived") {
 		t.Errorf("second push: %v\n%s", err, out)
 	}
 
