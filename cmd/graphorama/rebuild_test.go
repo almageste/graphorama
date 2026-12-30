@@ -69,6 +69,12 @@ func TestPushDryRun(t *testing.T) {
 		t.Errorf("record written: %v", files)
 	}
 	twin := save(t, filepath.Join(disk, "twin.jpg"), plainJPEG(t, 900, 600, 10))
+	one := save(t, filepath.Join(disk, "P1000001.jpg"), shot(t, 900, 600, 10, "2026:05:01 10:00:00"))
+	again := save(t, filepath.Join(disk, "P1000001_01.jpg"), shot(t, 900, 600, 90, "2026:05:01 10:00:00"))
+	next := save(t, filepath.Join(disk, "P1000002.jpg"), shot(t, 900, 600, 120, "2026:05:01 10:00:00"))
+	if out := p.run("", "push", "-n", one, again, next); strings.Count(out, "would publish") != 2 || !strings.Contains(out, "would ask what to do: same shot as "+one) {
+		t.Errorf("same shot in the batch:\n%s", out)
+	}
 	version := save(t, filepath.Join(disk, "lake_01.jpg"), plainJPEG(t, 900, 600, 70))
 	wantAll(t, p.run("", "push", "-n", lake, twin, version), "nothing more to send: same file as "+lake, "would ask what to do: same original as "+lake)
 	p.run("", "push", lake)

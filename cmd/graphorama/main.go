@@ -325,7 +325,7 @@ func runPush(ctx context.Context, args []string, e env) error {
 		opts.Review = e.review
 	}
 
-	run := pushRun{uc: uc, client: client, portfolio: portfolio, hidden: *hidden, opts: opts, env: e, planned: map[string]string{}}
+	run := pushRun{uc: uc, client: client, portfolio: portfolio, hidden: *hidden, opts: opts, env: e, planned: &[]plannedPhoto{}}
 	switch {
 	case *changed:
 		return run.changed(ctx)
@@ -350,8 +350,8 @@ type pushRun struct {
 	masters   map[domain.MasterFolderID]string
 	record    bool // where the files are is recorded
 	env       env
-	// planned are the files a dry run would publish, by digest.
-	planned map[string]string
+	// planned are the photos a dry run would publish.
+	planned *[]plannedPhoto
 	// former is the record of the former address of the site (F-90).
 	former *siteRecord
 }
@@ -492,6 +492,30 @@ func (r pushRun) one(ctx context.Context, j pushJob) error {
 	return nil
 }
 
+// plannedPhoto is a photo a dry run would publish: the next files of the batch are compared to it, as
+// the server would do.
+type plannedPhoto struct {
+	path string
+	res  app.PushResult
+}
+
+func (p plannedPhoto) sameAs(o plannedPhoto) string {
+	a, b := p.res, o.res
+	if a.ExportDigest == b.ExportDigest {
+		return "nothing more to send: same file"
+	}
+	if a.OriginalDigest != "" && a.OriginalDigest == b.OriginalDigest {
+		return "would ask what to do: same original"
+	}
+	ta, tb, camera := a.Metadata.TakenAt, b.Metadata.TakenAt, a.Metadata.Technical.Camera
+	if ta != nil && tb != nil && camera != "" && camera == b.Metadata.Technical.Camera && ta.Truncate(time.Second).Equal(tb.Truncate(time.Second)) {
+		if same, _ := domain.SameShotNumber([]string{p.path}, []string{o.path}); same {
+			return "would ask what to do: same shot"
+		}
+	}
+	return ""
+}
+
 // describeDryRun tells what a push would do; a question to answer is not a failure.
 func (r pushRun) describeDryRun(path string, res app.PushResult, err error) error {
 	e := r.env
@@ -509,16 +533,16 @@ func (r pushRun) describeDryRun(path string, res app.PushResult, err error) erro
 		fmt.Fprintf(e.stdout, "  nothing to send: “%s” is online as is\n", res.Photo.Title)
 	case res.Unrecognized:
 		fmt.Fprintln(e.stdout, "  would be sent; this server is too old to tell whether the photo is online already: update it")
-	case res.Created && r.planned["export "+res.ExportDigest] != "":
-		fmt.Fprintf(e.stdout, "  nothing more to send: same file as %s\n", r.planned["export "+res.ExportDigest])
-	case res.Created && r.planned["original "+res.OriginalDigest] != "":
-		fmt.Fprintf(e.stdout, "  would ask what to do: same original as %s\n", r.planned["original "+res.OriginalDigest])
 	case res.Created:
-		fmt.Fprintln(e.stdout, "  would publish a new photo")
-		r.planned["export "+res.ExportDigest] = path
-		if res.OriginalDigest != "" {
-			r.planned["original "+res.OriginalDigest] = path
+		p := plannedPhoto{path, res}
+		for _, o := range *r.planned {
+			if what := p.sameAs(o); what != "" {
+				fmt.Fprintf(e.stdout, "  %s as %s\n", what, o.path)
+				return nil
+			}
 		}
+		*r.planned = append(*r.planned, p)
+		fmt.Fprintln(e.stdout, "  would publish a new photo")
 	default:
 		fmt.Fprintf(e.stdout, "  would update “%s” (%s)\n", res.Photo.Title, res.Photo.Slug)
 		if len(res.Changes) > 0 {

@@ -280,7 +280,7 @@ func (r pushRun) changed(ctx context.Context) error {
 			if c.NewExport && !c.SameShot {
 				return nil // perhaps another picture that took the name of the file: recognized, or asked
 			}
-			src.Target = &c.Photo.Photo
+			src.Target, src.Known = &c.Photo.Photo, c.Photo.Source
 			if !c.NewSpec {
 				// The description next to this copy can be an outdated one: the photo keeps its texts.
 				src.Spec, src.NoSpec, src.SpecDigest = app.PhotoSpec{ID: src.Spec.ID}, true, ""
