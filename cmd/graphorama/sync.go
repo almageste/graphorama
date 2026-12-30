@@ -1,0 +1,166 @@
+package main
+
+import (
+	"context"
+	"errors"
+	"flag"
+	"fmt"
+	"strings"
+
+	"github.com/almageste/graphorama/internal/app"
+	"github.com/almageste/graphorama/internal/domain"
+)
+
+// dryRunFlag declares -n and --dry-run.
+func dryRunFlag(fset *flag.FlagSet) *bool {
+	dry := fset.Bool("dry-run", false, "show what would be done, change nothing")
+	fset.BoolVar(dry, "n", false, "same as --dry-run")
+	return dry
+}
+
+// runSync corrects the record of where the photos come from (F-89). It never changes the gallery,
+// nor the files of the disks.
+func runSync(ctx context.Context, args []string, e env) error {
+	fset := flag.NewFlagSet("sync", flag.ContinueOnError)
+	fset.SetOutput(e.stderr)
+	dry := dryRunFlag(fset)
+	if err := fset.Parse(args); err != nil {
+		return errUsage
+	}
+	if fset.NArg() > 0 {
+		return fmt.Errorf("sync takes no file: %w", errUsage)
+	}
+	client, err := e.client()
+	if err != nil {
+		return err
+	}
+	check, d, err := e.checkSources(ctx, client)
+	if err != nil {
+		return err
+	}
+	checks, err := check.Execute(ctx)
+	// What was computed is kept even if the check was interrupted.
+	if err := errors.Join(err, d.save()); err != nil {
+		return err
+	}
+
+	var checked, corrected, unplugged, unknown, failed int
+	var send []string
+	for _, c := range checks {
+		switch {
+		case c.Photo.FilesMissing:
+			send = append(send, fmt.Sprintf("“%s” (%s): image missing on the server%s", c.Photo.Photo.Title, c.Photo.Photo.Slug, d.exportPath(c)))
+		case c.Changed != nil:
+			send = append(send, fmt.Sprintf("“%s” (%s): %s changed%s", c.Photo.Photo.Title, c.Photo.Photo.Slug, whatChanged(c), d.exportPath(c)))
+		}
+		if c.Record == nil {
+			if c.Photo.Source == nil {
+				unknown++
+			} else {
+				unplugged++
+			}
+			continue
+		}
+		checked++
+		describeCheck(e, c, d)
+		if len(c.Added)+len(c.Removed) > 0 {
+			corrected++
+		}
+		if *dry {
+			continue
+		}
+		if ok, err := check.Apply(ctx, c); err != nil {
+			return err
+		} else if !ok {
+			failed++
+			fmt.Fprintf(e.stdout, "  ⚠ “%s” was pushed again or deleted meanwhile: run sync again\n", c.Photo.Photo.Title)
+		}
+	}
+	if len(send) > 0 {
+		fmt.Fprintln(e.stdout, "\nTo send again with graphorama push:")
+		for _, s := range send {
+			fmt.Fprintf(e.stdout, "  %s\n", s)
+		}
+	}
+	verb := "corrected"
+	if *dry {
+		verb = "to correct"
+	}
+	fmt.Fprintf(e.stdout, "\n%d photo(s) checked, %d %s", checked, corrected, verb)
+	if unplugged > 0 {
+		fmt.Fprintf(e.stdout, ", %d not checked: their disks are not plugged in", unplugged)
+	}
+	if unknown > 0 {
+		fmt.Fprintf(e.stdout, ", %d without a record: their files were not found", unknown)
+	}
+	fmt.Fprintln(e.stdout)
+	if *dry {
+		fmt.Fprintln(e.stdout, "Dry run: nothing was changed.")
+	}
+	return nil
+}
+
+// checkSources prepares the comparison with the disks plugged in, and lists them.
+func (e env) checkSources(ctx context.Context, client app.GalleryClient) (*app.CheckSources, *disks, error) {
+	masters, err := client.Masters(ctx)
+	if err != nil {
+		return nil, nil, err
+	}
+	known := map[domain.MasterFolderID]string{}
+	for _, m := range masters {
+		known[m.Master.ID] = m.Master.Name
+	}
+	d := e.disks(known)
+	if len(d.roots) == 0 {
+		return nil, nil, errors.New("no master folder is plugged in: plug a disk in, or declare its folder with graphorama master add <name> <folder>")
+	}
+	for _, m := range masters {
+		state := "not plugged in"
+		if dir := d.roots[m.Master.ID]; dir != "" {
+			state = dir
+		}
+		fmt.Fprintf(e.stdout, "Master folder “%s”: %s\n", m.Master.Name, state)
+	}
+	return &app.CheckSources{Client: client, Files: d, Warn: func(err error) { fmt.Fprintf(e.stdout, "  ⚠ %v\n", err) }}, d, nil
+}
+
+func describeCheck(e env, c app.SourceCheck, d *disks) {
+	if len(c.Added)+len(c.Removed)+len(c.Lost) == 0 && c.OriginalChanged == nil {
+		return
+	}
+	fmt.Fprintf(e.stdout, "“%s” (%s)\n", c.Photo.Photo.Title, c.Photo.Photo.Slug)
+	for _, l := range c.Added {
+		fmt.Fprintf(e.stdout, "  + %s: %s\n", l.Kind, describePlace(l, d.known[l.Master]))
+	}
+	for _, l := range c.Removed {
+		fmt.Fprintf(e.stdout, "  - %s: %s\n", l.Kind, describePlace(l, d.known[l.Master]))
+	}
+	for _, kind := range c.Lost {
+		var last []string
+		for _, l := range c.Record.Of(kind) {
+			last = append(last, describePlace(l, d.known[l.Master]))
+		}
+		fmt.Fprintf(e.stdout, "  ⚠ %s found nowhere; last known place: %s\n", kind, strings.Join(last, ", "))
+	}
+	if l := c.OriginalChanged; l != nil {
+		fmt.Fprintf(e.stdout, "  ⚠ original changed since the export: %s\n", describePlace(*l, d.known[l.Master]))
+	}
+}
+
+func whatChanged(c app.SourceCheck) string {
+	switch {
+	case c.NewExport && c.NewSpec:
+		return "export and description file"
+	case c.NewExport:
+		return "export"
+	}
+	return "description file"
+}
+
+// exportPath is the path to give to push, if the export is at hand.
+func (d *disks) exportPath(c app.SourceCheck) string {
+	if l, ok := c.Export(); ok {
+		return "\n    " + d.path(l)
+	}
+	return "; its export is not at hand"
+}

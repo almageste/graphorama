@@ -215,6 +215,21 @@ func (c *GalleryClient) RecordSource(ctx context.Context, ref string, s domain.P
 	return c.sources().Record(ctx, c.Portfolio_.ID, ref, s)
 }
 
+func (c *GalleryClient) CorrectSource(ctx context.Context, ref string, s domain.PhotoSource) error {
+	return c.sources().Correct(ctx, c.Portfolio_.ID, ref, s)
+}
+
+func (c *GalleryClient) ListSources(ctx context.Context) ([]app.RemoteSource, error) {
+	list, err := c.sources().List(ctx, c.Portfolio_.ID, c.Gallery.Products, c.Web, c.Print)
+	var out []app.RemoteSource
+	for _, x := range list {
+		p := x.Photo.Photo
+		out = append(out, app.RemoteSource{Photo: c.remote(x.Photo), CaptionMD: p.CaptionMD, SourceDigest: p.SourceDigest, TakenAt: p.TakenAt,
+			Camera: p.Technical.Camera, Products: x.Products, Source: x.Source, FilesMissing: x.FilesMissing})
+	}
+	return out, err
+}
+
 func (c *GalleryClient) FindSource(ctx context.Context, ref string) (app.RemotePhoto, app.SourceDetails, error) {
 	found, err := app.FindPhoto{Gallery: c.gallery()}.Execute(ctx, c.Portfolio_.ID, ref)
 	if err != nil {

@@ -63,7 +63,7 @@ func Sources(t *testing.T, newRepos func(t *testing.T) (GalleryRepos, app.Source
 	if _, err := repo.FindSource(ctx, a, photo.ID); !errors.Is(err, app.ErrNoSource) {
 		t.Errorf("without a record: %v", err)
 	}
-	src := domain.PhotoSource{PhotoID: photo.ID, PortfolioID: a, ExportDigest: "sha256:aa", OriginalDigest: "sha256:bb", PushedAt: at,
+	src := domain.PhotoSource{PhotoID: photo.ID, PortfolioID: a, ExportDigest: "sha256:aa", OriginalDigest: "sha256:bb", SpecDigest: "sha256:cc", PushedAt: at,
 		Locations: []domain.SourceLocation{
 			{Kind: domain.SourceExport, Path: "/home/lou/lac.jpg", CheckedAt: at},
 			{Kind: domain.SourceOriginal, Master: nas.ID, Path: "2026/lac.rw2", CheckedAt: at.Add(time.Hour)},

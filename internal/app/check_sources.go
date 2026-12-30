@@ -1,0 +1,448 @@
+package app
+
+import (
+	"context"
+	"errors"
+	"fmt"
+	"io/fs"
+	"path"
+	"slices"
+	"strings"
+	"time"
+
+	"github.com/almageste/graphorama/internal/domain"
+)
+
+// SourceCheck is the result of the comparison of a photo online with the disks (F-89).
+type SourceCheck struct {
+	Photo RemoteSource
+	// Checked: at least one of its files was looked for. False when its disks are all unplugged.
+	Checked bool
+	// Record is the corrected record; nil without one, or if nothing was checked.
+	Record *domain.PhotoSource
+	// Added and Removed are the places that changed.
+	Added, Removed []domain.SourceLocation
+	// Lost are the kinds of files found nowhere: their last known places are kept.
+	Lost []domain.SourceKind
+	// Changed is the export to push again, because its content or its description file changed.
+	Changed            *domain.SourceLocation
+	NewExport, NewSpec bool
+	// OriginalChanged is an original whose content is not the one the export came from.
+	OriginalChanged *domain.SourceLocation
+}
+
+// Export is a place of the export seen during the check, or the last known one.
+func (c SourceCheck) Export() (domain.SourceLocation, bool) {
+	if c.Changed != nil {
+		return *c.Changed, true
+	}
+	if c.Record == nil {
+		return domain.SourceLocation{}, false
+	}
+	list := c.Record.Of(domain.SourceExport)
+	if i := slices.IndexFunc(list, func(l domain.SourceLocation) bool { return !l.CheckedAt.IsZero() }); i >= 0 {
+		return list[i], true
+	}
+	return domain.SourceLocation{}, false
+}
+
+// CheckSources compares the photos online with the master folders plugged in (F-89). It reads the
+// known places first, then looks for the files that are not there by name and by date, and only
+// computes the digest of those. Nothing is written: see Apply.
+type CheckSources struct {
+	Client GalleryClient
+	Files  SourceFiles
+	// Progress, if given, is called before each photo.
+	Progress func(done, total int)
+	// Warn, if given, receives the files that could not be read.
+	Warn func(error)
+
+	indexes map[domain.MasterFolderID]*photoIndex
+}
+
+// photoIndex finds the photos of a master folder by name, then by date if needed.
+type photoIndex struct {
+	paths    []string
+	byName   map[string][]string
+	byNumber map[string][]string
+	byTitle  map[string][]string
+	byDate   map[int64][]string
+}
+
+func (uc *CheckSources) Execute(ctx context.Context) ([]SourceCheck, error) {
+	photos, err := uc.Client.ListSources(ctx)
+	if err != nil {
+		return nil, err
+	}
+	out := make([]SourceCheck, 0, len(photos))
+	for i, p := range photos {
+		if err := ctx.Err(); err != nil {
+			return nil, err
+		}
+		if uc.Progress != nil {
+			uc.Progress(i, len(photos))
+		}
+		c, err := uc.check(ctx, p)
+		if err != nil {
+			return nil, fmt.Errorf("“%s”: %w", p.Photo.Title, err)
+		}
+		out = append(out, c)
+	}
+	return out, nil
+}
+
+// Apply records the result of a check; false if the photo was pushed again meanwhile.
+func (uc *CheckSources) Apply(ctx context.Context, c SourceCheck) (bool, error) {
+	if c.Record == nil {
+		return false, nil
+	}
+	err := uc.Client.CorrectSource(ctx, c.Photo.Photo.ID, *c.Record)
+	if errors.Is(err, ErrSourceChanged) || errors.Is(err, ErrPhotoNotFound) {
+		return false, nil
+	}
+	return err == nil, err
+}
+
+func (uc *CheckSources) check(ctx context.Context, p RemoteSource) (SourceCheck, error) {
+	if p.Source == nil {
+		return uc.adopt(ctx, p)
+	}
+	c := SourceCheck{Photo: p}
+	rec := *p.Source
+	export, err := uc.places(ctx, p, domain.SourceExport, rec.ExportDigest)
+	if err != nil {
+		return c, err
+	}
+	original := export
+	if !rec.OriginalIsExport() {
+		if original, err = uc.places(ctx, p, domain.SourceOriginal, rec.OriginalDigest); err != nil {
+			return c, err
+		}
+		c.OriginalChanged = original.changed
+	}
+	c.Checked = export.checked || original.checked
+	if !c.Checked {
+		return c, nil
+	}
+	rec.Locations = slices.Clone(export.list)
+	for _, l := range original.list {
+		l.Kind = domain.SourceOriginal
+		rec.Locations = append(rec.Locations, l)
+	}
+	c.Record = &rec
+	for _, l := range rec.Locations {
+		if !slices.ContainsFunc(p.Source.Locations, l.SamePlace) {
+			c.Added = append(c.Added, l)
+		}
+	}
+	for _, l := range p.Source.Locations {
+		if !slices.ContainsFunc(rec.Locations, l.SamePlace) {
+			c.Removed = append(c.Removed, l)
+		}
+	}
+	if export.lost {
+		c.Lost = append(c.Lost, domain.SourceExport)
+	}
+	if original.lost && !rec.OriginalIsExport() {
+		c.Lost = append(c.Lost, domain.SourceOriginal)
+	}
+	if export.changed != nil {
+		c.Changed, c.NewExport = export.changed, true
+	}
+	return c, uc.checkSpec(ctx, &c, export.newest)
+}
+
+// checkSpec compares the description file next to the most recent export with the pushed one.
+func (uc *CheckSources) checkSpec(ctx context.Context, c *SourceCheck, export *domain.SourceLocation) error {
+	if export == nil {
+		return nil
+	}
+	digest, err := uc.Files.SpecDigest(ctx, *export)
+	if err != nil {
+		return uc.warn(ctx, err)
+	}
+	// Without a description file, the photo keeps its texts (F-88): there is nothing to send.
+	if digest != "" && digest != c.Record.SpecDigest {
+		c.NewSpec = true
+		if c.Changed == nil {
+			c.Changed = export
+		}
+	}
+	return nil
+}
+
+// adopt gives a record to a photo that has none, if the very file that was published is found.
+func (uc *CheckSources) adopt(ctx context.Context, p RemoteSource) (SourceCheck, error) {
+	c := SourceCheck{Photo: p}
+	digest := p.SourceDigest
+	if digest == "" {
+		return c, nil
+	}
+	for _, m := range uc.Files.Plugged() {
+		c.Checked = true
+		l, err := uc.search(ctx, p, m, domain.SourceExport, digest, nil, true)
+		if err != nil {
+			return c, err
+		}
+		if l == nil {
+			continue
+		}
+		if c.Record == nil {
+			from, err := uc.Files.Original(ctx, *l)
+			if err != nil {
+				return c, uc.warn(ctx, err)
+			}
+			spec, err := uc.Files.SpecDigest(ctx, *l)
+			if err != nil {
+				return c, uc.warn(ctx, err)
+			}
+			c.Record = &domain.PhotoSource{ExportDigest: digest, OriginalDigest: digest, SpecDigest: spec}
+			original := *l
+			if from != nil {
+				st, err := uc.Files.Stat(ctx, *from)
+				if err != nil {
+					c.Record = nil
+					return c, uc.warn(ctx, err)
+				}
+				original, c.Record.OriginalDigest = *from, st.Digest
+			}
+			original.Kind, original.CheckedAt = domain.SourceOriginal, time.Now()
+			c.Record.Locations = append(c.Record.Locations, original)
+		}
+		c.Record.Locations = append(c.Record.Locations, *l)
+	}
+	if c.Record != nil {
+		c.Added = c.Record.Locations
+	}
+	return c, nil
+}
+
+// foundPlaces is what the disks say about one file of a photo.
+type foundPlaces struct {
+	checked bool
+	// list are the places to record; those seen now have a CheckedAt.
+	list []domain.SourceLocation
+	// changed is a place whose content is more recent than the one online.
+	changed *domain.SourceLocation
+	// newest is the most recent place seen, changed or not.
+	newest *domain.SourceLocation
+	lost   bool
+}
+
+func (uc *CheckSources) places(ctx context.Context, p RemoteSource, kind domain.SourceKind, digest string) (foundPlaces, error) {
+	var out foundPlaces
+	type dated struct {
+		domain.SourceLocation
+		at time.Time
+	}
+	var kept, gone []domain.SourceLocation
+	var seen, other []dated
+	var names []string
+	plugged := uc.Files.Plugged()
+	for _, known := range p.Source.Of(kind) {
+		names = append(names, known.Path)
+		l := known
+		if l.Master == "" {
+			l = uc.Files.Locate(l)
+		}
+		unplugged := l.Master != "" && !slices.Contains(plugged, l.Master)
+		l.CheckedAt = time.Time{}
+		if unplugged {
+			kept = append(kept, l)
+			continue
+		}
+		st, err := uc.Files.Stat(ctx, l)
+		switch {
+		case errors.Is(err, fs.ErrNotExist) && l.Master == "":
+			kept = append(kept, l) // perhaps the path of another computer
+		case errors.Is(err, fs.ErrNotExist):
+			out.checked = true
+			gone = append(gone, l)
+		case err != nil:
+			if err := uc.warn(ctx, err); err != nil {
+				return out, err
+			}
+			kept = append(kept, l)
+		case st.Digest == digest:
+			out.checked = true
+			l.CheckedAt = time.Now()
+			if !slices.ContainsFunc(seen, func(d dated) bool { return d.SamePlace(l) }) {
+				seen = append(seen, dated{l, st.ModTime})
+			}
+		default:
+			out.checked = true
+			// Another shot that took the name: the file is no longer there.
+			taken, err := uc.Files.Shot(ctx, l)
+			if err != nil {
+				if err := uc.warn(ctx, err); err != nil {
+					return out, err
+				}
+			}
+			if taken != nil && p.TakenAt != nil && !sameSecond(*taken, *p.TakenAt) {
+				gone = append(gone, l)
+				continue
+			}
+			other = append(other, dated{l, st.ModTime})
+		}
+	}
+	for _, m := range plugged {
+		if slices.ContainsFunc(seen, func(d dated) bool { return d.Master == m }) {
+			continue
+		}
+		out.checked = true
+		l, err := uc.search(ctx, p, m, kind, digest, names, len(gone) > 0)
+		if err != nil {
+			return out, err
+		}
+		if l != nil {
+			st, err := uc.Files.Stat(ctx, *l)
+			if err != nil {
+				return out, err
+			}
+			seen = append(seen, dated{*l, st.ModTime})
+		}
+	}
+	var last *dated
+	for i, d := range seen {
+		out.list = append(out.list, d.SourceLocation)
+		if last == nil || d.at.After(last.at) {
+			last = &seen[i]
+		}
+	}
+	// Another content at a known place: a more recent one is a change to push, an older one is a copy
+	// that was not updated.
+	for i, d := range other {
+		if last != nil && !d.at.After(last.at) {
+			continue
+		}
+		last, out.changed = &other[i], &other[i].SourceLocation
+	}
+	if last != nil {
+		out.newest = &last.SourceLocation
+	}
+	out.list = append(out.list, kept...)
+	if out.changed != nil && !slices.ContainsFunc(out.list, out.changed.SamePlace) {
+		out.list = append(out.list, *out.changed)
+	}
+	if len(out.list) == 0 {
+		// Found nowhere: the last known places remain the best clue.
+		out.list, out.lost = gone, len(gone) > 0
+	}
+	return out, nil
+}
+
+// search looks for a file in a master folder: same name, same number, or same shooting date if
+// deep. It returns nil if no candidate has the right content.
+func (uc *CheckSources) search(ctx context.Context, p RemoteSource, m domain.MasterFolderID, kind domain.SourceKind, digest string, names []string, deep bool) (*domain.SourceLocation, error) {
+	ix, err := uc.index(ctx, m)
+	if err != nil {
+		return nil, err
+	}
+	tried := map[string]bool{}
+	try := func(paths []string) (*domain.SourceLocation, error) {
+		for _, c := range paths {
+			if tried[c] {
+				continue
+			}
+			tried[c] = true
+			l := domain.SourceLocation{Kind: kind, Master: m, Path: c}
+			st, err := uc.Files.Stat(ctx, l)
+			if err != nil {
+				if err := uc.warn(ctx, err); err != nil {
+					return nil, err
+				}
+				continue
+			}
+			if st.Digest == digest {
+				l.CheckedAt = time.Now()
+				return &l, nil
+			}
+		}
+		return nil, nil
+	}
+	for _, n := range names {
+		if l, err := try(ix.byName[nameKey(n)]); l != nil || err != nil {
+			return l, err
+		}
+	}
+	for _, n := range names {
+		if l, err := try(ix.byNumber[numberKey(n)]); l != nil || err != nil {
+			return l, err
+		}
+	}
+	if !deep {
+		return nil, nil
+	}
+	if names == nil {
+		if l, err := try(ix.byTitle[domain.Slugify(p.Photo.Title)]); l != nil || err != nil {
+			return l, err
+		}
+	}
+	if p.TakenAt == nil {
+		return nil, nil
+	}
+	if ix.byDate == nil {
+		ix.byDate = map[int64][]string{}
+		for _, c := range ix.paths {
+			if err := ctx.Err(); err != nil {
+				return nil, err
+			}
+			at, err := uc.Files.Shot(ctx, domain.SourceLocation{Kind: kind, Master: m, Path: c})
+			if err != nil {
+				if err := uc.warn(ctx, err); err != nil {
+					return nil, err
+				}
+				continue
+			}
+			if at != nil {
+				ix.byDate[at.Unix()] = append(ix.byDate[at.Unix()], c)
+			}
+		}
+	}
+	return try(ix.byDate[p.TakenAt.Unix()])
+}
+
+func (uc *CheckSources) index(ctx context.Context, m domain.MasterFolderID) (*photoIndex, error) {
+	if ix := uc.indexes[m]; ix != nil {
+		return ix, nil
+	}
+	paths, err := uc.Files.Photos(ctx, m)
+	if err != nil {
+		return nil, err
+	}
+	ix := &photoIndex{paths: paths, byName: map[string][]string{}, byNumber: map[string][]string{}, byTitle: map[string][]string{}}
+	for _, p := range paths {
+		ix.byName[nameKey(p)] = append(ix.byName[nameKey(p)], p)
+		if k := numberKey(p); k != "" {
+			ix.byNumber[k] = append(ix.byNumber[k], p)
+		}
+		title := domain.Slugify(titleOf("", p))
+		ix.byTitle[title] = append(ix.byTitle[title], p)
+	}
+	if uc.indexes == nil {
+		uc.indexes = map[domain.MasterFolderID]*photoIndex{}
+	}
+	uc.indexes[m] = ix
+	return ix, nil
+}
+
+func nameKey(p string) string { return strings.ToLower(path.Base(p)) }
+
+func numberKey(p string) string {
+	n := domain.ShotNumber(p)
+	if n == "" {
+		return ""
+	}
+	return n + strings.ToLower(path.Ext(p))
+}
+
+// warn reports a file that could not be read, and goes on; an interruption stops the check.
+func (uc *CheckSources) warn(ctx context.Context, err error) error {
+	if ctx.Err() != nil {
+		return ctx.Err()
+	}
+	if uc.Warn != nil {
+		uc.Warn(err)
+	}
+	return nil
+}

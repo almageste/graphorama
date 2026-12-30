@@ -14,9 +14,11 @@ import (
 // Master folders and record of where the photos come from (F-86, F-87).
 
 const (
-	mastersPath  = "/api/masters"
-	sourceSuffix = "/source"
-	matchesPath  = "/api/photos/matches"
+	mastersPath     = "/api/masters"
+	sourceSuffix    = "/source"
+	matchesPath     = "/api/photos/matches"
+	sourcesPath     = "/api/sources"
+	locationsSuffix = sourceSuffix + "/locations"
 )
 
 // sourceError tells apart what the server does not know: the route (older server), the master
@@ -66,11 +68,13 @@ type sourceLocation struct {
 	MasterName string                `json:"master_name,omitempty"`
 	Path       string                `json:"path"`
 	CheckedAt  *time.Time            `json:"checked_at,omitempty"`
+	Checked    bool                  `json:"checked,omitempty"`
 }
 
 type photoSource struct {
 	ExportDigest   string           `json:"export_digest"`
 	OriginalDigest string           `json:"original_digest"`
+	SpecDigest     string           `json:"spec_digest,omitempty"`
 	PushedAt       *time.Time       `json:"pushed_at,omitempty"`
 	Locations      []sourceLocation `json:"locations"`
 }
@@ -80,11 +84,58 @@ func (c *Client) RecordSource(ctx context.Context, ref string, s domain.PhotoSou
 	if err != nil {
 		return err
 	}
-	in := photoSource{ExportDigest: s.ExportDigest, OriginalDigest: s.OriginalDigest}
+	in := photoSource{ExportDigest: s.ExportDigest, OriginalDigest: s.OriginalDigest, SpecDigest: s.SpecDigest}
 	for _, l := range s.Locations {
 		in.Locations = append(in.Locations, sourceLocation{Kind: l.Kind, Master: l.Master, Path: l.Path})
 	}
 	return c.do(ctx, http.MethodPut, p+sourceSuffix, in, nil)
+}
+
+func (c *Client) CorrectSource(ctx context.Context, ref string, s domain.PhotoSource) error {
+	p, err := photoPath(ref)
+	if err != nil {
+		return err
+	}
+	in := photoSource{ExportDigest: s.ExportDigest, OriginalDigest: s.OriginalDigest, SpecDigest: s.SpecDigest, Locations: []sourceLocation{}}
+	for _, l := range s.Locations {
+		in.Locations = append(in.Locations, sourceLocation{Kind: l.Kind, Master: l.Master, Path: l.Path, Checked: !l.CheckedAt.IsZero()})
+	}
+	return c.do(ctx, http.MethodPut, p+locationsSuffix, in, nil)
+}
+
+func (c *Client) ListSources(ctx context.Context) ([]app.RemoteSource, error) {
+	var out struct {
+		Photos []struct {
+			Photo        apiPhoto     `json:"photo"`
+			Products     []string     `json:"products"`
+			Source       *photoSource `json:"source"`
+			FilesMissing bool         `json:"files_missing"`
+		} `json:"photos"`
+	}
+	if err := c.do(ctx, http.MethodGet, sourcesPath, nil, &out); err != nil {
+		return nil, err
+	}
+	list := make([]app.RemoteSource, 0, len(out.Photos))
+	for _, x := range out.Photos {
+		rs := app.RemoteSource{Photo: x.Photo.remote(), CaptionMD: x.Photo.CaptionMD, SourceDigest: x.Photo.SourceDigest, TakenAt: x.Photo.TakenAt,
+			Camera: x.Photo.Technical.Camera, Products: x.Products, FilesMissing: x.FilesMissing}
+		if x.Source != nil {
+			s := domain.PhotoSource{PhotoID: domain.PhotoID(x.Photo.ID), ExportDigest: x.Source.ExportDigest, OriginalDigest: x.Source.OriginalDigest, SpecDigest: x.Source.SpecDigest}
+			if x.Source.PushedAt != nil {
+				s.PushedAt = *x.Source.PushedAt
+			}
+			for _, l := range x.Source.Locations {
+				loc := domain.SourceLocation{Kind: l.Kind, Master: l.Master, Path: l.Path}
+				if l.CheckedAt != nil {
+					loc.CheckedAt = *l.CheckedAt
+				}
+				s.Locations = append(s.Locations, loc)
+			}
+			rs.Source = &s
+		}
+		list = append(list, rs)
+	}
+	return list, nil
 }
 
 func (c *Client) FindSource(ctx context.Context, ref string) (app.RemotePhoto, app.SourceDetails, error) {

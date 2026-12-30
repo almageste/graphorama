@@ -339,7 +339,7 @@ func runWhere(ctx context.Context, args []string, e env) error {
 	}
 	photo, d, err := client.FindSource(ctx, args[0])
 	if errors.Is(err, app.ErrNoSource) {
-		return fmt.Errorf("%w: it was uploaded from the browser, or before the places were recorded; push it again to record them", err)
+		return fmt.Errorf("%w: it was uploaded from the browser, or before the places were recorded; run graphorama sync, or push it again", err)
 	}
 	if err != nil {
 		return err

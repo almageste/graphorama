@@ -60,10 +60,10 @@ func (r SourceRepository) SaveSource(ctx context.Context, s domain.PhotoSource) 
 		return app.ErrPhotoNotFound
 	}
 	return pgx.BeginFunc(ctx, r.Pool, func(tx pgx.Tx) error {
-		_, err := tx.Exec(ctx, `INSERT INTO photo_sources (photo_id, portfolio_id, export_digest, original_digest, pushed_at)
-			VALUES ($1, $2, $3, $4, $5) ON CONFLICT (photo_id, portfolio_id) DO UPDATE SET export_digest = EXCLUDED.export_digest,
-			original_digest = EXCLUDED.original_digest, pushed_at = EXCLUDED.pushed_at`,
-			s.PhotoID, s.PortfolioID, s.ExportDigest, s.OriginalDigest, s.PushedAt)
+		_, err := tx.Exec(ctx, `INSERT INTO photo_sources (photo_id, portfolio_id, export_digest, original_digest, spec_digest, pushed_at)
+			VALUES ($1, $2, $3, $4, $5, $6) ON CONFLICT (photo_id, portfolio_id) DO UPDATE SET export_digest = EXCLUDED.export_digest,
+			original_digest = EXCLUDED.original_digest, spec_digest = EXCLUDED.spec_digest, pushed_at = EXCLUDED.pushed_at`,
+			s.PhotoID, s.PortfolioID, s.ExportDigest, s.OriginalDigest, s.SpecDigest, s.PushedAt)
 		if isForeignKeyViolation(err) {
 			return app.ErrPhotoNotFound
 		}
@@ -91,14 +91,14 @@ func (r SourceRepository) SaveSource(ctx context.Context, s domain.PhotoSource) 
 }
 
 func (r SourceRepository) ListSources(ctx context.Context, pid domain.PortfolioID) ([]domain.PhotoSource, error) {
-	rows, err := r.Pool.Query(ctx, `SELECT photo_id, export_digest, original_digest, pushed_at FROM photo_sources WHERE portfolio_id = $1`, pid)
+	rows, err := r.Pool.Query(ctx, `SELECT photo_id, export_digest, original_digest, spec_digest, pushed_at FROM photo_sources WHERE portfolio_id = $1`, pid)
 	if err != nil {
 		return nil, err
 	}
 	index := map[domain.PhotoID]int{}
 	list, err := pgx.CollectRows(rows, func(row pgx.CollectableRow) (domain.PhotoSource, error) {
 		s := domain.PhotoSource{PortfolioID: pid}
-		err := row.Scan(&s.PhotoID, &s.ExportDigest, &s.OriginalDigest, &s.PushedAt)
+		err := row.Scan(&s.PhotoID, &s.ExportDigest, &s.OriginalDigest, &s.SpecDigest, &s.PushedAt)
 		s.PushedAt = s.PushedAt.UTC()
 		index[s.PhotoID] = len(index)
 		return s, err
@@ -131,8 +131,8 @@ func (r SourceRepository) FindSource(ctx context.Context, pid domain.PortfolioID
 	if !isUUID(string(photo)) {
 		return s, app.ErrNoSource
 	}
-	err := r.Pool.QueryRow(ctx, `SELECT export_digest, original_digest, pushed_at FROM photo_sources
-		WHERE portfolio_id = $1 AND photo_id = $2`, pid, photo).Scan(&s.ExportDigest, &s.OriginalDigest, &s.PushedAt)
+	err := r.Pool.QueryRow(ctx, `SELECT export_digest, original_digest, spec_digest, pushed_at FROM photo_sources
+		WHERE portfolio_id = $1 AND photo_id = $2`, pid, photo).Scan(&s.ExportDigest, &s.OriginalDigest, &s.SpecDigest, &s.PushedAt)
 	if errors.Is(err, pgx.ErrNoRows) {
 		return s, app.ErrNoSource
 	}

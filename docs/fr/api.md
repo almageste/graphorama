@@ -258,11 +258,18 @@ site.
 ```
 
 `kind` vaut `original` ou `export`. `path` est relatif au dossier maître, ou absolu sans `master`. Si le fichier
-envoyé est l'original, les deux empreintes sont les mêmes. Les autres emplacements déjà connus des mêmes
+envoyé est l'original, les deux empreintes sont les mêmes. `spec_digest`, facultatif, est celle de son fichier de description. Les autres emplacements déjà connus des mêmes
 fichiers sont gardés.
 
 `GET /api/photos/{ref}/source` donne la `photo` et sa `source`, avec la date de l'envoi et, pour chaque
 emplacement, `master_name` et `checked_at`. Elle répond `404` si rien n'a été noté.
+
+`GET /api/sources` liste toutes les photos avec leur `source` (ou `null`), leurs `products`, et `files_missing` si
+une image manque sur le serveur.
+
+`PUT /api/photos/{ref}/source/locations` remplace les emplacements après une vérification des disques, avec le même
+corps que ci-dessus. Mettez `"checked": true` sur ceux que vous venez de voir ; les autres gardent leur date. Elle
+répond `409` si la photo a été publiée de nouveau entre-temps.
 
 Un dossier maître est un disque ou un dossier où sont gardés des originaux :
 

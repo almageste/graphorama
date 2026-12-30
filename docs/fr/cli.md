@@ -225,7 +225,22 @@ graphorama master remove "Disque 2"              # l'oublie ; ses fichiers reste
 - **Le nouveau dossier est une copie** (un deuxième disque, un NAS) : `master add` trouve l'identifiant copié avec les photos et demande si le dossier a été déplacé (`m`) ou si c'est une copie (`c`). Une copie devient un dossier maître à part entière. Sans terminal, répondez avec `--moved` ou `--copy`.
 - **Pour renommer un dossier maître** : `master add` avec le nouveau nom et le même dossier.
 
-Un fichier envoyé depuis un autre endroit est noté avec son chemin complet. Les photos publiées avant l'existence de cette trace n'en ont pas : envoyez-les de nouveau pour la créer.
+Un fichier envoyé depuis un autre endroit est noté avec son chemin complet. Les photos publiées avant l'existence de cette trace n'en ont pas : [`sync`](#après-un-tri-ou-un-déménagement) ou un nouvel envoi la crée.
+
+### Après un tri ou un déménagement
+
+```sh
+graphorama sync      # regarde les disques branchés et corrige les emplacements
+graphorama sync -n   # montre ce qui serait corrigé, sans rien changer
+```
+
+`sync` compare les photos en ligne aux dossiers maîtres branchés. La commande suit une photo déplacée ou renommée sur son disque, ajoute un deuxième emplacement quand elle trouve une copie, et retire un emplacement où le fichier n'est plus. Elle crée aussi la trace des photos publiées avant l'enregistrement des emplacements, quand elle retrouve exactement le fichier publié. Un disque débranché est laissé de côté, et ses emplacements sont gardés.
+
+Après un déménagement vers un NAS : copiez les photos, déclarez le nouveau dossier avec `master add`, puis lancez `sync`. `where` donne le nouvel emplacement, et l'ancien tant que les fichiers y sont.
+
+La commande ne change jamais la galerie ni vos fichiers. À la fin, elle liste les photos dont l'export ou le fichier de description a changé depuis le dernier envoi, et celles dont les images manquent sur le serveur : envoyez-les avec `push`.
+
+Le premier passage peut être long sur un gros disque. Les suivants ne relisent que les fichiers qui ont changé.
 
 ## Gérer les photos en ligne
 

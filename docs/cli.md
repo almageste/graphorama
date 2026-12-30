@@ -223,7 +223,22 @@ graphorama master remove "Disk 2"              # forgets it; its files are left 
 - **The new folder is a copy** (a second disk, a NAS): `master add` finds the identifier copied with the photos and asks whether the folder moved or is a copy. A copy becomes a master folder of its own. Without a terminal, answer with `--moved` or `--copy`.
 - **To rename a master folder**: `master add` with the new name and the same folder.
 
-A file pushed from anywhere else is recorded with its full path. Photos published before this record existed have none: push them again to create it.
+A file pushed from anywhere else is recorded with its full path. Photos published before this record existed have none: [`sync`](#after-sorting-or-moving-your-photos) or a new push creates it.
+
+### After sorting or moving your photos
+
+```sh
+graphorama sync      # looks at the disks plugged in and corrects the places
+graphorama sync -n   # shows what it would correct, changes nothing
+```
+
+`sync` compares the photos online with the master folders plugged in. It follows a photo moved or renamed on its disk, adds a second place when it finds a copy, and removes a place where the file is no longer. It also gives a record to photos published before the places were recorded, when it finds the very file that was published. A disk that is not plugged in is left out, and its places are kept.
+
+After a move to a NAS: copy the photos, declare the new folder with `master add`, then run `sync`. `where` gives the new place, and the old one as long as the files are still there.
+
+It never changes the gallery nor your files. At the end, it lists the photos whose export or description file changed since the last push, and those whose images are missing on the server: send them with `push`.
+
+The first run can take a while on a large disk. The next ones only read the files that changed.
 
 ## Manage the photos online
 

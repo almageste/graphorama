@@ -124,7 +124,8 @@ func (c *Client) do(ctx context.Context, method, path string, in, out any) error
 		case http.StatusUnauthorized, http.StatusForbidden:
 			return fmt.Errorf("%w (%s)", app.ErrUnauthorized, e.Error)
 		case http.StatusNotFound:
-			if path == mastersPath || strings.HasPrefix(path, mastersPath+"/") || strings.HasSuffix(path, sourceSuffix) || path == matchesPath {
+			if path == mastersPath || strings.HasPrefix(path, mastersPath+"/") || strings.HasSuffix(path, sourceSuffix) || path == matchesPath ||
+				path == sourcesPath || strings.HasSuffix(path, locationsSuffix) {
 				return sourceError(e.Error, ae)
 			}
 			if strings.HasPrefix(path, "/api/photos/") {
@@ -142,6 +143,9 @@ func (c *Client) do(ctx context.Context, method, path string, in, out any) error
 			}
 			if len(e.Changes) > 0 {
 				return &app.OverwriteError{Photo: e.Photo, Revision: e.Revision, Changes: e.Changes}
+			}
+			if strings.HasSuffix(path, locationsSuffix) {
+				return app.ErrSourceChanged
 			}
 			if strings.Contains(e.Error, "order") {
 				return fmt.Errorf("%w: %s", app.ErrPhotoHasOrders, e.Error)
@@ -255,6 +259,11 @@ type apiPhoto struct {
 	URL        string    `json:"url"`
 	ImageURL   string    `json:"image_url"`
 	UpdatedAt  time.Time `json:"updated_at"`
+	// Only read by ListSources.
+	CaptionMD    string       `json:"caption_md"`
+	SourceDigest string       `json:"source_digest"`
+	TakenAt      *time.Time   `json:"taken_at"`
+	Technical    apiTechnical `json:"technical"`
 }
 
 func (p apiPhoto) remote() app.RemotePhoto {
