@@ -365,7 +365,12 @@ func writePlaces(e env, places []app.NamedLocation, paths map[domain.MasterFolde
 	for _, l := range places {
 		fmt.Fprintf(e.stdout, "  %s\n", describePlace(l.SourceLocation, l.MasterName))
 		if dir := paths[l.Master]; l.Master != "" && pluggedIn(dir, l.Master) {
-			fmt.Fprintf(e.stdout, "    here: %s\n", filepath.Join(dir, filepath.FromSlash(l.Path)))
+			path := filepath.Join(dir, filepath.FromSlash(l.Path))
+			if _, err := os.Stat(path); err == nil {
+				fmt.Fprintf(e.stdout, "    here: %s\n", path)
+			} else {
+				fmt.Fprintln(e.stdout, "    no longer there: moved, renamed or deleted")
+			}
 		}
 		fmt.Fprintf(e.stdout, "    checked on %s\n", l.CheckedAt.Local().Format(time.DateOnly))
 	}
