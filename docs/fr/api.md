@@ -260,7 +260,8 @@ site.
 
 `kind` vaut `original` ou `export`. `path` est relatif au dossier maître, ou absolu sans `master`. Si le fichier
 envoyé est l'original, les deux empreintes sont les mêmes. `spec_digest`, facultatif, est celle de son fichier de description. Les autres emplacements déjà connus des mêmes
-fichiers sont gardés. Un emplacement est noté comme vu maintenant, sauf si vous donnez son `checked_at`.
+fichiers sont gardés. Un emplacement est noté comme vu maintenant, sauf si vous donnez son
+`checked_at`, et la photo comme envoyée maintenant, sauf si vous donnez `pushed_at`.
 
 `GET /api/photos/{ref}/source` donne la `photo` et sa `source`, avec la date de l'envoi et, pour chaque
 emplacement, `master_name` et `checked_at`. Elle répond `404` si rien n'a été noté.

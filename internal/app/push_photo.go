@@ -62,6 +62,9 @@ type PushSource struct {
 	Status domain.PhotoStatus
 	// SpecDigest is the digest of the description file (F-89); empty without one.
 	SpecDigest string
+	// PushedAt is the date of the texts of a photo that is put back (F-90): a description file edited
+	// since is still a change. Zero: now.
+	PushedAt time.Time
 	// Place is where the pushed file is (F-87); without a path, nothing is recorded.
 	Place domain.SourceLocation
 	// Known is the former record of the photo (F-90): it tells where the original is when it is not at hand.
@@ -449,7 +452,7 @@ func (uc PushPhoto) record(ctx context.Context, photo, digest, originalDigest st
 	if src.Place.Path == "" || originalErr != nil {
 		return originalErr
 	}
-	s := domain.PhotoSource{ExportDigest: digest, OriginalDigest: originalDigest, SpecDigest: src.SpecDigest}
+	s := domain.PhotoSource{ExportDigest: digest, OriginalDigest: originalDigest, SpecDigest: src.SpecDigest, PushedAt: src.PushedAt}
 	export, original := src.Place, src.Place
 	if src.Original != nil {
 		original = src.Original.Place

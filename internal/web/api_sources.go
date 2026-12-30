@@ -82,6 +82,9 @@ func (s *server) apiRecordSource(w http.ResponseWriter, r *http.Request, p domai
 			src.Locations[i].CheckedAt = *l.CheckedAt // seen before, on a disk that is not plugged in now
 		}
 	}
+	if in.PushedAt != nil {
+		src.PushedAt = in.PushedAt.UTC()
+	}
 	if err := s.opts.API.Sources.Record(r.Context(), p.ID, r.PathValue("ref"), src); err != nil {
 		s.apiError(w, r, err)
 		return

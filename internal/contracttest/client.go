@@ -283,6 +283,23 @@ func GalleryClient(t *testing.T, newClient func(t *testing.T) app.GalleryClient)
 		if got, err := c.Recognize(ctx, req); err != nil || len(got) != 0 {
 			t.Errorf("same path outside the master folders: %+v, %v", got, err)
 		}
+		// F-90: a rebuild gives the date of the former push, never a date to come.
+		former := time.Date(2026, 5, 1, 10, 0, 0, 0, time.UTC)
+		src.PushedAt = former
+		if err := c.RecordSource(ctx, ph.ID, src); err != nil {
+			t.Fatal(err)
+		}
+		if _, d, err := c.FindSource(ctx, ph.ID); err != nil || !d.PushedAt.Equal(former) {
+			t.Errorf("date of the former push: %v, %v", d.PushedAt, err)
+		}
+		src.PushedAt = former.AddDate(1000, 0, 0)
+		if err := c.RecordSource(ctx, ph.ID, src); err != nil {
+			t.Fatal(err)
+		}
+		if _, d, err := c.FindSource(ctx, ph.ID); err != nil || d.PushedAt.Equal(src.PushedAt) {
+			t.Errorf("push to come: %v, %v", d.PushedAt, err)
+		}
+		src.PushedAt = time.Time{}
 		// F-89: a check replaces the places, but not the record of another push.
 		src.SpecDigest = "sha256:" + strings.Repeat("e", 64)
 		if err := c.RecordSource(ctx, ph.ID, src); err != nil {

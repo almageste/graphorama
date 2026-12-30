@@ -36,14 +36,18 @@ func (uc Sources) DeleteMaster(ctx context.Context, pid domain.PortfolioID, id d
 }
 
 // Record notes where a photo that has just been pushed comes from. The places already known of the
-// same files are kept. A location without a CheckedAt was seen now.
+// same files are kept. A location without a CheckedAt was seen now, and a source without a PushedAt was
+// pushed now: a gallery that is rebuilt keeps the date of its texts (F-90).
 func (uc Sources) Record(ctx context.Context, pid domain.PortfolioID, ref string, s domain.PhotoSource) error {
 	ap, err := FindPhoto{uc.Gallery}.Execute(ctx, pid, ref)
 	if err != nil {
 		return err
 	}
 	now := uc.Clock.Now().UTC()
-	s.PhotoID, s.PortfolioID, s.PushedAt = ap.Photo.ID, pid, now
+	s.PhotoID, s.PortfolioID = ap.Photo.ID, pid
+	if s.PushedAt.IsZero() || s.PushedAt.After(now) {
+		s.PushedAt = now
+	}
 	for i, l := range s.Locations {
 		if l.CheckedAt.IsZero() || l.CheckedAt.After(now) {
 			s.Locations[i].CheckedAt = now

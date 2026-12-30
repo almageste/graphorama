@@ -87,7 +87,9 @@ type forgottenPhoto struct {
 type recordedPhoto struct {
 	photoIdentity
 	// OnlineAt is when the photo was last known to be online.
-	OnlineAt  time.Time          `json:"online_at"`
+	OnlineAt time.Time `json:"online_at"`
+	// PushedAt is the date of the last push.
+	PushedAt  time.Time          `json:"pushed_at"`
 	Slug      string             `json:"slug"`
 	Title     string             `json:"title"`
 	CaptionMD string             `json:"caption_md,omitempty"`
@@ -113,7 +115,7 @@ type recordedLocation struct {
 func newRecordedPhoto(p app.RemoteSource, now time.Time) recordedPhoto {
 	id := identityOf(p)
 	id.ExportDigest = p.Source.ExportDigest
-	out := recordedPhoto{photoIdentity: id, OnlineAt: now, Slug: p.Photo.Slug, Title: p.Photo.Title, CaptionMD: p.CaptionMD, Status: p.Photo.Status,
+	out := recordedPhoto{photoIdentity: id, OnlineAt: now, PushedAt: p.Source.PushedAt, Slug: p.Photo.Slug, Title: p.Photo.Title, CaptionMD: p.CaptionMD, Status: p.Photo.Status,
 		Featured: p.Photo.Featured, Tags: p.Photo.Tags, Series: p.Photo.Series, Products: p.Products, TakenAt: p.TakenAt,
 		OriginalDigest: p.Source.OriginalDigest, SpecDigest: p.Source.SpecDigest}
 	for _, l := range p.Source.Locations {
@@ -576,6 +578,7 @@ func (p recordedPhoto) restore(ctx context.Context, src *app.PushSource, export 
 	src.Spec = app.PhotoSpec{ID: id, Slug: p.Slug, Title: p.Title, CaptionMD: p.CaptionMD, Tags: p.Tags, Series: p.Series,
 		Products: p.Products, Featured: &p.Featured}
 	src.NoSpec, src.SpecDigest, src.Status = false, p.SpecDigest, p.Status
+	src.PushedAt = p.PushedAt
 	if hidden && p.Status == domain.PhotoPublished {
 		src.Status = domain.PhotoHidden
 	}

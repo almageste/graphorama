@@ -87,6 +87,9 @@ func (c *Client) RecordSource(ctx context.Context, ref string, s domain.PhotoSou
 		return err
 	}
 	in := photoSource{ExportDigest: s.ExportDigest, OriginalDigest: s.OriginalDigest, SpecDigest: s.SpecDigest}
+	if !s.PushedAt.IsZero() {
+		in.PushedAt = &s.PushedAt
+	}
 	for _, l := range s.Locations {
 		loc := sourceLocation{Kind: l.Kind, Master: l.Master, Path: l.Path}
 		if !l.CheckedAt.IsZero() {

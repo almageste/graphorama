@@ -413,3 +413,23 @@ func TestPushChangedOnTwoDisks(t *testing.T) {
 	without(t, p.run("", "sync"), "To send again")
 	wantAll(t, p.run("", "list"), "Mountain lake")
 }
+
+// A description edited before the loss of the server, and not sent, is still a change afterwards (F-90).
+func TestPushMissingKeepsTheDateOfTheTexts(t *testing.T) {
+	first := photographer{t, startGallery(t), t.TempDir()}
+	disk := t.TempDir()
+	lake := save(t, filepath.Join(disk, "lake.jpg"), plainJPEG(t, 900, 600, 10))
+	spec := save(t, filepath.Join(disk, "lake.yaml"), []byte("title: Lake\n"))
+	first.run("", "master", "add", "Disk", disk)
+	first.run("", "push", lake)
+	time.Sleep(20 * time.Millisecond) // the clock of the files is less precise
+	save(t, spec, []byte("title: Mountain lake\n"))
+	wantAll(t, first.run("", "sync"), "description file changed")
+	time.Sleep(20 * time.Millisecond)
+
+	second := photographer{t, startGallery(t), first.config}
+	wantAll(t, second.run("", "push", "--missing", "--yes", "--from", first.server.url), "✓ Lake (created)")
+	wantAll(t, second.run("", "sync"), "description file changed")
+	wantAll(t, second.run("", "push", "--changed"), "✓ Mountain lake (updated)")
+	wantAll(t, second.run("", "push", "--changed"), "Nothing to send")
+}

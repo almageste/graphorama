@@ -255,7 +255,8 @@ The disks and folders the photos come from, for the photographer only: nothing o
 
 `kind` is `original` or `export`. `path` is relative to the master folder, or absolute without a `master`. If the
 pushed file is the original, both digests are the same. The optional `spec_digest` is the one of its description file. The other places already known of the same files are kept.
-A place is noted as seen now, unless you give its `checked_at`.
+A place is noted as seen now, unless you give its `checked_at`, and the photo as pushed now, unless you give
+`pushed_at`.
 
 `GET /api/photos/{ref}/source` gives the `photo` and its `source`, with the date of the push and, for each
 place, `master_name` and `checked_at`. It answers `404` if nothing was recorded.
