@@ -58,9 +58,9 @@ func (uc PushPhoto) recognize(ctx context.Context, req RecognizeRequest, opts Pu
 	switch {
 	case opts.NewVersion:
 		return nil, false, nil
-	case opts.Replace && len(matches) == 1:
+	case opts.Replace && len(matches) == 1 && first.Certain:
 		return first, true, nil
-	case opts.Replace || opts.Duplicate == nil:
+	case opts.Duplicate == nil:
 		return nil, false, &DuplicateError{Matches: matches}
 	}
 	target, err = opts.Duplicate(matches)

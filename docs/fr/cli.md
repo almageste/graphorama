@@ -90,9 +90,9 @@ Répondez `r` pour remplacer l'image, `n` pour publier une deuxième version, `s
 
 Une deuxième version est une photo à part entière, par exemple un noir et blanc à côté de la version en couleur. Quand vous l'exportez de nouveau dans le même fichier, `push` propose de remplacer cette version seulement.
 
-Pour une photo publiée avant l'[enregistrement des emplacements](#retrouver-où-sont-les-originaux), le numéro de fichier n'est pas connu. La commande prévient alors qu'il peut s'agir d'une autre vue de la même rafale, et pose la question à chaque fois, même après `ra` ou `na`.
+Pour une photo publiée avant l'[enregistrement des emplacements](#retrouver-où-sont-les-originaux), le numéro de fichier n'est pas connu. La commande prévient alors qu'il peut s'agir d'une autre vue de la même rafale, et pose la question à chaque fois, même après `ra` ou `na`. Il en va de même pour les noms qui contiennent plusieurs nombres, comme `IMG_1234-2048.jpg`.
 
-Sans terminal, un nouvel export n'est pas envoyé : relancez avec `--replace` ou `--new`. `--replace` renvoie aussi une photo inchangée, après un changement de filigrane par exemple.
+Sans terminal, un nouvel export n'est pas envoyé : relancez avec `--replace` ou `--new`. `--replace` renvoie aussi une photo inchangée, après un changement de filigrane par exemple. Quand rien ne dit de quelle photo il s'agit, même `--replace` pose la question.
 
 ### Modifications faites dans l'admin
 

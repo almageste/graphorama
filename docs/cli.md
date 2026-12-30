@@ -88,9 +88,9 @@ Even without an `id`, `push` recognizes a photo that is already online:
 
 A second version is a photo of its own, for a black and white next to the color one for example. When you export it again to the same file, `push` offers to replace that version only.
 
-For a photo published before the [places were recorded](#find-where-the-originals-are), the file number is not known. The command then says that it could be another shot of the same burst, and asks each time, even after `ra` or `na`.
+For a photo published before the [places were recorded](#find-where-the-originals-are), the file number is not known. The command then says that it could be another shot of the same burst, and asks each time, even after `ra` or `na`. The same goes for names that hold several numbers, such as `IMG_1234-2048.jpg`.
 
-Without a terminal, a new export is not sent: run again with `--replace` or `--new`. `--replace` also sends an unchanged photo again, after a change of watermark for example.
+Without a terminal, a new export is not sent: run again with `--replace` or `--new`. `--replace` also sends an unchanged photo again, after a change of watermark for example. When nothing tells which photo it is, even `--replace` asks.
 
 ### Changes made in the admin
 
