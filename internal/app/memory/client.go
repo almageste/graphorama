@@ -184,6 +184,36 @@ func (c *GalleryClient) FetchImage(ctx context.Context, url string) ([]byte, err
 	return c.Web.Get(ctx, key)
 }
 
+func (c *GalleryClient) sources() app.Sources {
+	return app.Sources{Gallery: c.gallery(), Sources: c.Gallery.Sources, Clock: c.Clock}
+}
+
+func (c *GalleryClient) Masters(ctx context.Context) ([]app.MasterUsage, error) {
+	return c.sources().Masters(ctx, c.Portfolio_.ID)
+}
+
+func (c *GalleryClient) SaveMaster(ctx context.Context, id domain.MasterFolderID, name string) error {
+	_, err := c.sources().SaveMaster(ctx, c.Portfolio_.ID, id, name)
+	return err
+}
+
+func (c *GalleryClient) DeleteMaster(ctx context.Context, id domain.MasterFolderID) error {
+	return c.sources().DeleteMaster(ctx, c.Portfolio_.ID, id)
+}
+
+func (c *GalleryClient) RecordSource(ctx context.Context, ref string, s domain.PhotoSource) error {
+	return c.sources().Record(ctx, c.Portfolio_.ID, ref, s)
+}
+
+func (c *GalleryClient) FindSource(ctx context.Context, ref string) (app.RemotePhoto, app.SourceDetails, error) {
+	found, err := app.FindPhoto{Gallery: c.gallery()}.Execute(ctx, c.Portfolio_.ID, ref)
+	if err != nil {
+		return app.RemotePhoto{}, app.SourceDetails{}, err
+	}
+	d, err := c.sources().Find(ctx, c.Portfolio_.ID, found.Photo.ID)
+	return c.remote(found), d, err
+}
+
 func (c *GalleryClient) StartBackup(ctx context.Context) (app.BackupStatus, error) {
 	return app.Backups{Runner: c.Backups, Clock: c.Clock}.Start(ctx)
 }

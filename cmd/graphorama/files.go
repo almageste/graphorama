@@ -8,9 +8,12 @@ import (
 	"regexp"
 	"slices"
 	"strings"
+	"time"
 
+	"github.com/almageste/graphorama/internal/adapters/exif"
 	"github.com/almageste/graphorama/internal/adapters/sidecar"
 	"github.com/almageste/graphorama/internal/app"
+	"github.com/almageste/graphorama/internal/domain"
 )
 
 // maxSource bounds the size of an export read into memory (a 100 MP 16-bit TIFF takes 600 MB).
@@ -99,17 +102,106 @@ func loadSource(path string) (app.PushSource, error) {
 		originals = findOriginals(path)
 	}
 	for _, o := range originals {
-		fi, err := os.Stat(o)
+		f, err := originalFile(o)
 		if err != nil {
-			return src, fmt.Errorf("original: %w", err)
+			return src, err
 		}
-		if !fi.Mode().IsRegular() {
-			return src, fmt.Errorf("original %s: not a file", o)
-		}
-		src.Originals = append(src.Originals, app.OriginalFile{Name: filepath.Base(o), Size: fi.Size(),
-			Open: func() (io.ReadCloser, error) { return os.Open(o) }})
+		src.Originals = append(src.Originals, f)
 	}
 	return src, nil
+}
+
+func originalFile(path string) (app.OriginalFile, error) {
+	fi, err := os.Stat(path)
+	if err != nil {
+		return app.OriginalFile{}, fmt.Errorf("original: %w", err)
+	}
+	if !fi.Mode().IsRegular() {
+		return app.OriginalFile{}, fmt.Errorf("original %s: not a file", path)
+	}
+	return app.OriginalFile{Name: filepath.Base(path), Path: path, Size: fi.Size(),
+		Open: func() (io.ReadCloser, error) { return os.Open(path) }}, nil
+}
+
+// findPlaces fills in where the export and its original are (F-87). The original is the file named
+// by the description file, or the RAW of the same name; without a RAW, the image of the same name
+// in the parent folder, if it is the same shot; otherwise the pushed file itself.
+func findPlaces(src *app.PushSource, path string, masters map[domain.MasterFolderID]string) (err error) {
+	if src.Place, err = locate(path, masters); err != nil {
+		return err
+	}
+	src.Original = nil
+	for _, o := range src.Originals {
+		if !strings.EqualFold(filepath.Ext(o.Name), ".xmp") {
+			src.Original = &o
+			break
+		}
+	}
+	if src.Original == nil {
+		if p := findOriginalImage(path, src.Data); p != "" {
+			o, err := originalFile(p)
+			if err != nil {
+				return err
+			}
+			src.Original = &o
+		}
+	}
+	if o := src.Original; o != nil {
+		if o.Place, err = locate(o.Path, masters); err != nil {
+			return err
+		}
+		if o.Place == src.Place {
+			src.Original = nil
+		}
+	}
+	return nil
+}
+
+// findOriginalImage looks in the parent folder for the image an export comes from, for a
+// photographer without RAW files: same name, same camera, same second.
+func findOriginalImage(path string, data []byte) string {
+	meta, err := exif.Reader{}.Read(data)
+	if err != nil || meta.TakenAt == nil || meta.Technical.Camera == "" {
+		return ""
+	}
+	parent := filepath.Dir(filepath.Dir(path))
+	entries, err := os.ReadDir(parent)
+	if err != nil {
+		return ""
+	}
+	stems := exportStems(path)
+	for _, en := range entries {
+		name := en.Name()
+		if !en.Type().IsRegular() || !hasExt(name, imageExts) || !slices.Contains(stems, strings.TrimSuffix(name, filepath.Ext(name))) {
+			continue
+		}
+		p := filepath.Join(parent, name)
+		if fi, err := en.Info(); err != nil || fi.Size() > maxSource {
+			continue
+		}
+		b, err := os.ReadFile(p)
+		if err != nil {
+			continue
+		}
+		m, err := exif.Reader{}.Read(b)
+		if err == nil && m.TakenAt != nil && m.Technical.Camera == meta.Technical.Camera &&
+			m.TakenAt.Truncate(time.Second).Equal(meta.TakenAt.Truncate(time.Second)) {
+			return p
+		}
+	}
+	return ""
+}
+
+// exportStems are the names an original can have: that of the export, without its extension nor the
+// duplicate suffix of darktable.
+func exportStems(path string) []string {
+	base := filepath.Base(path)
+	stem := strings.TrimSuffix(base, filepath.Ext(base))
+	stems := []string{stem}
+	if s := duplicateSuffix.ReplaceAllString(stem, ""); s != stem {
+		stems = append(stems, s)
+	}
+	return stems
 }
 
 // findSidecar looks for “photo.jpg.yaml”, then “photo.yaml” (and .yml).
@@ -127,12 +219,7 @@ func findSidecar(path string) string {
 // duplicate suffix), in the folder of the export or its parent (by default darktable exports into
 // “darktable_exported/”).
 func findOriginals(path string) []string {
-	base := filepath.Base(path)
-	stem := strings.TrimSuffix(base, filepath.Ext(base))
-	stems := []string{stem}
-	if s := duplicateSuffix.ReplaceAllString(stem, ""); s != stem {
-		stems = append(stems, s)
-	}
+	stems := exportStems(path)
 	dir := filepath.Dir(path)
 	for _, d := range []string{dir, filepath.Dir(dir)} {
 		entries, err := os.ReadDir(d)

@@ -150,6 +150,7 @@ func startGallery(t *testing.T) galleryServer {
 			Suggestions:  app.RecordSuggestions{Gallery: gallery, Suggestions: suggestions, IDs: ids, Clock: clock},
 			ListSuggest:  app.ListSuggestions{Suggestions: suggestions},
 			Backups:      &app.Backups{Runner: backups, Clock: clock},
+			Sources:      &app.Sources{Gallery: gallery, Sources: g.Sources, Clock: clock},
 		},
 	})
 	if err != nil {

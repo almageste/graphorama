@@ -5,7 +5,7 @@
 A JSON API over HTTP to publish and manage the photos of a site from a program: an export plugin, a script,
 a sync with another tool. The [`graphorama` command](cli.md) uses nothing else.
 
-It covers photos, tags and copies of the server. Orders, limited editions, photo books, shipping costs, artists,
+It covers photos, where their originals are, tags and copies of the server. Orders, limited editions, photo books, shipping costs, artists,
 appearance and settings are only in the administration.
 
 :::caution
@@ -217,6 +217,34 @@ It asks for no confirmation: the last change wins.
 
 `DELETE /api/photos/{ref}` deletes the photo and its files, and answers `204`. It cannot be undone. A photo
 that was ordered cannot be deleted (`409`): hide it instead.
+
+## Where the originals are
+
+The disks and folders the photos come from, for the photographer only: nothing of it is shown on the site.
+
+`PUT /api/photos/{ref}/source` records the places of a photo, and answers `204`:
+
+```json
+{
+  "export_digest": "sha256:9f2c…", "original_digest": "sha256:41d7…",
+  "locations": [
+    {"kind": "original", "master": "0b0c6c1e-…", "path": "2026-10 Alps/P1010234.RW2"},
+    {"kind": "export", "path": "/home/lou/exports/P1010234.jpg"}
+  ]
+}
+```
+
+`kind` is `original` or `export`. `path` is relative to the master folder, or absolute without a `master`. If the
+pushed file is the original, both digests are the same. The other places already known of the same files are kept.
+
+`GET /api/photos/{ref}/source` gives the `photo` and its `source`, with the date of the push and, for each
+place, `master_name` and `checked_at`. It answers `404` if nothing was recorded.
+
+A master folder is a disk or a folder where originals are kept:
+
+- `GET /api/masters` lists them, with the number of `photos` in each one.
+- `PUT /api/masters/{id}` with `{"name": "Disk 2"}` creates one, under an identifier chosen by you, or renames it.
+- `DELETE /api/masters/{id}` forgets it with the places in it, and answers `204`.
 
 ## Suggest tags
 

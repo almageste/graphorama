@@ -124,6 +124,9 @@ func (c *Client) do(ctx context.Context, method, path string, in, out any) error
 		case http.StatusUnauthorized, http.StatusForbidden:
 			return fmt.Errorf("%w (%s)", app.ErrUnauthorized, e.Error)
 		case http.StatusNotFound:
+			if path == mastersPath || strings.HasPrefix(path, mastersPath+"/") || strings.HasSuffix(path, sourceSuffix) {
+				return sourceError(e.Error, ae)
+			}
 			if strings.HasPrefix(path, "/api/photos/") {
 				return fmt.Errorf("%w: %s", app.ErrPhotoNotFound, strings.TrimPrefix(path, "/api/photos/"))
 			}
@@ -133,6 +136,9 @@ func (c *Client) do(ctx context.Context, method, path string, in, out any) error
 		case http.StatusConflict:
 			if path == backupPath {
 				return app.ErrBackupRecent
+			}
+			if strings.HasPrefix(path, mastersPath+"/") {
+				return app.ErrDuplicateMaster
 			}
 			if len(e.Changes) > 0 {
 				return &app.OverwriteError{Photo: e.Photo, Revision: e.Revision, Changes: e.Changes}

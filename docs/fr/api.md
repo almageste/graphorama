@@ -5,7 +5,7 @@
 Une API JSON sur HTTP pour publier et gérer les photos d'un site depuis un programme : un module d'export, un
 script, une synchronisation avec un autre outil. La [commande `graphorama`](cli.md) n'utilise rien d'autre.
 
-Elle couvre les photos, les tags et les copies du serveur. Les commandes, les éditions limitées, les
+Elle couvre les photos, l'emplacement de leurs originaux, les tags et les copies du serveur. Les commandes, les éditions limitées, les
 livres photo, les frais de port, les artistes, l'apparence et les réglages ne sont que dans l'administration.
 
 :::caution[Attention]
@@ -221,6 +221,37 @@ Aucune confirmation n'est demandée : le dernier changement l'emporte.
 
 `DELETE /api/photos/{ref}` supprime la photo et ses fichiers, et répond `204`. C'est définitif. Une photo déjà
 commandée ne peut pas être supprimée (`409`) : masquez-la plutôt.
+
+## Où sont les originaux
+
+Les disques et les dossiers d'où viennent les photos, pour le photographe seulement : rien n'en paraît sur le
+site.
+
+`PUT /api/photos/{ref}/source` note les emplacements d'une photo, et répond `204` :
+
+```json
+{
+  "export_digest": "sha256:9f2c…", "original_digest": "sha256:41d7…",
+  "locations": [
+    {"kind": "original", "master": "0b0c6c1e-…", "path": "2026-10 Alpes/P1010234.RW2"},
+    {"kind": "export", "path": "/home/lou/exports/P1010234.jpg"}
+  ]
+}
+```
+
+`kind` vaut `original` ou `export`. `path` est relatif au dossier maître, ou absolu sans `master`. Si le fichier
+envoyé est l'original, les deux empreintes sont les mêmes. Les autres emplacements déjà connus des mêmes
+fichiers sont gardés.
+
+`GET /api/photos/{ref}/source` donne la `photo` et sa `source`, avec la date de l'envoi et, pour chaque
+emplacement, `master_name` et `checked_at`. Elle répond `404` si rien n'a été noté.
+
+Un dossier maître est un disque ou un dossier où sont gardés des originaux :
+
+- `GET /api/masters` les liste, avec le nombre de `photos` dans chacun.
+- `PUT /api/masters/{id}` avec `{"name": "Disque 2"}` en crée un, sous un identifiant que vous choisissez, ou le
+  renomme.
+- `DELETE /api/masters/{id}` l'oublie avec les emplacements qu'il contient, et répond `204`.
 
 ## Suggérer des tags
 

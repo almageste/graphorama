@@ -81,6 +81,8 @@ aws s3api put-bucket-lifecycle-configuration --bucket mon-bucket-web --lifecycle
   "ID": "unpublished-uploads", "Status": "Enabled", "Filter": {"Prefix": "uploads/"}, "Expiration": {"Days": 1}}]}'
 ```
 
+La page d'une photo envoyée par la commande `graphorama` dit aussi où est son original, sur quel disque et dans quel dossier : voir [Retrouver où sont les originaux](cli.md#retrouver-où-sont-les-originaux). Personne d'autre ne le voit.
+
 ## Livres photo
 
 *Livres* dans le menu contient vos livres photo. Vous mettez le livre en page dans votre logiciel ; sa

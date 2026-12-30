@@ -236,6 +236,52 @@ func GalleryClient(t *testing.T, newClient func(t *testing.T) app.GalleryClient)
 		}
 	})
 
+	t.Run("master folders and where a photo comes from (F-86, F-87)", func(t *testing.T) {
+		c := newClient(t)
+		ph, _, err := c.Publish(ctx, upload(t, c, "id:lac", false))
+		if err != nil {
+			t.Fatal(err)
+		}
+		if _, _, err := c.FindSource(ctx, ph.Slug); !errors.Is(err, app.ErrNoSource) {
+			t.Errorf("without a record: %v", err)
+		}
+		if _, _, err := c.FindSource(ctx, "unknown"); !errors.Is(err, app.ErrPhotoNotFound) {
+			t.Errorf("unknown photo: %v", err)
+		}
+		const disk, nas = domain.MasterFolderID("a0000000-0000-4000-8000-000000000001"), domain.MasterFolderID("a0000000-0000-4000-8000-000000000002")
+		if err := c.SaveMaster(ctx, disk, "Disk 1"); err != nil {
+			t.Fatal(err)
+		}
+		if err := c.SaveMaster(ctx, nas, "disk 1"); !errors.Is(err, app.ErrDuplicateMaster) {
+			t.Errorf("name already used: %v", err)
+		}
+		raw, jpg := "sha256:"+strings.Repeat("b", 64), "sha256:"+strings.Repeat("a", 64)
+		src := domain.PhotoSource{ExportDigest: jpg, OriginalDigest: raw, Locations: []domain.SourceLocation{
+			{Kind: domain.SourceExport, Path: "/home/lou/lac.jpg"}, {Kind: domain.SourceOriginal, Master: disk, Path: "2026/lac d'été.rw2"}}}
+		if err := c.RecordSource(ctx, ph.ID, src); err != nil {
+			t.Fatal(err)
+		}
+		found, d, err := c.FindSource(ctx, ph.Slug)
+		if err != nil || found.ID != ph.ID || d.OriginalDigest != raw || d.ExportDigest != jpg || d.PushedAt.IsZero() ||
+			len(d.Originals) != 1 || d.Originals[0].MasterName != "Disk 1" || d.Originals[0].Path != "2026/lac d'été.rw2" || d.Originals[0].CheckedAt.IsZero() ||
+			len(d.Exports) != 1 || d.Exports[0].MasterName != "" || d.Exports[0].Path != "/home/lou/lac.jpg" {
+			t.Errorf("record: %+v, %+v, %v", found, d, err)
+		}
+		if list, err := c.Masters(ctx); err != nil || len(list) != 1 || list[0].Master.ID != disk || list[0].Master.Name != "Disk 1" || list[0].Photos != 1 {
+			t.Errorf("master folders: %+v, %v", list, err)
+		}
+		src.Locations[1].Master = nas
+		if err := c.RecordSource(ctx, ph.ID, src); !errors.Is(err, app.ErrMasterNotFound) {
+			t.Errorf("unknown master folder: %v", err)
+		}
+		if err := c.DeleteMaster(ctx, disk); err != nil {
+			t.Error(err)
+		}
+		if err := c.DeleteMaster(ctx, disk); !errors.Is(err, app.ErrMasterNotFound) {
+			t.Errorf("second removal: %v", err)
+		}
+	})
+
 	t.Run("vocabulary, suggestions and online image (F-27, F-29)", func(t *testing.T) {
 		c := newClient(t)
 		ph, _, err := c.Publish(ctx, upload(t, c, "id:lac", false))

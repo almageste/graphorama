@@ -365,6 +365,36 @@ type OrderRepository interface {
 	ReleaseNotification(ctx context.Context, portfolio domain.PortfolioID, id domain.OrderID, to domain.OrderRecipient) error
 }
 
+// MasterUsage is a master folder and the number of photos it holds a file of.
+type MasterUsage struct {
+	Master domain.MasterFolder
+	Photos int
+}
+
+// SourceRepository stores the master folders and where the photos come from (F-86, F-87).
+type SourceRepository interface {
+	// SaveMaster creates or renames a master folder; ErrDuplicateMaster if another one has the name.
+	SaveMaster(ctx context.Context, m domain.MasterFolder) error
+	// ListMasters lists the master folders by name.
+	ListMasters(ctx context.Context, portfolio domain.PortfolioID) ([]MasterUsage, error)
+	// DeleteMaster also forgets the locations in it; ErrMasterNotFound if missing.
+	DeleteMaster(ctx context.Context, portfolio domain.PortfolioID, id domain.MasterFolderID) error
+	// SaveSource replaces the record of a photo; ErrPhotoNotFound, or ErrMasterNotFound for a location
+	// in an unknown master folder. The record goes away with its photo.
+	SaveSource(ctx context.Context, s domain.PhotoSource) error
+	// FindSource returns ErrNoSource if the photo has no record. Locations: last checked first.
+	FindSource(ctx context.Context, portfolio domain.PortfolioID, photo domain.PhotoID) (domain.PhotoSource, error)
+}
+
+var (
+	ErrMasterNotFound  = errors.New("master folder not found")
+	ErrDuplicateMaster = errors.New("another master folder already has this name")
+	// ErrNoSource: photo uploaded from the browser, or before the record existed.
+	ErrNoSource = errors.New("no record of where this photo comes from")
+	// ErrSourcesUnsupported: the server is older than the command.
+	ErrSourcesUnsupported = errors.New("this server does not record where the photos come from yet: update it")
+)
+
 // ArtistUsage is an artist and the number of photos that name them.
 type ArtistUsage struct {
 	Artist domain.Artist
@@ -634,6 +664,15 @@ type GalleryClient interface {
 	// SetStatus and DeletePhoto accept an identifier or a slug.
 	SetStatus(ctx context.Context, ref string, status domain.PhotoStatus) (RemotePhoto, error)
 	DeletePhoto(ctx context.Context, ref string) error
+	// Masters, SaveMaster and DeleteMaster manage the master folders (F-86); ErrSourcesUnsupported on
+	// a server that does not know them.
+	Masters(ctx context.Context) ([]MasterUsage, error)
+	SaveMaster(ctx context.Context, id domain.MasterFolderID, name string) error
+	DeleteMaster(ctx context.Context, id domain.MasterFolderID) error
+	// RecordSource notes where a photo comes from (F-87); FindSource also gives its title and slug.
+	// ErrNoSource without a record.
+	RecordSource(ctx context.Context, ref string, s domain.PhotoSource) error
+	FindSource(ctx context.Context, ref string) (RemotePhoto, SourceDetails, error)
 	// Vocabulary returns the tag labels of the portfolio (F-27).
 	Vocabulary(ctx context.Context) ([]string, error)
 	// RecordSuggestions records the suggestions of a photo; returns how many were kept.

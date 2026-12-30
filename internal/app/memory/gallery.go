@@ -30,6 +30,8 @@ type galleryData struct {
 	// editions: registers of the limited editions, oldest first.
 	editions []domain.EditionRegister
 	artists  map[domain.ArtistID]domain.Artist
+	masters  map[masterKey]domain.MasterFolder
+	sources  map[domain.PhotoID]domain.PhotoSource
 	// books: without their product, which is in products.
 	books    map[domain.BookID]domain.Book
 	shipping map[domain.ShippingGroupID]domain.ShippingGroup
@@ -44,6 +46,7 @@ type Gallery struct {
 	Orders   *OrderRepository
 	Editions *EditionRepository
 	Artists  *ArtistRepository
+	Sources  *SourceRepository
 	Books    *BookRepository
 	Shipping *ShippingGroupRepository
 }
@@ -57,10 +60,12 @@ func NewGallery() Gallery {
 		photoTags:     map[domain.PhotoID][]domain.TagID{},
 		photoProducts: map[domain.PhotoID][]domain.ProductID{},
 		artists:       map[domain.ArtistID]domain.Artist{},
+		masters:       map[masterKey]domain.MasterFolder{},
+		sources:       map[domain.PhotoID]domain.PhotoSource{},
 		books:         map[domain.BookID]domain.Book{},
 		shipping:      map[domain.ShippingGroupID]domain.ShippingGroup{},
 	}
-	return Gallery{&PhotoRepository{d}, &SeriesRepository{d}, &TagRepository{d}, &ProductRepository{d}, &OrderRepository{d}, &EditionRepository{d}, &ArtistRepository{d}, &BookRepository{d}, &ShippingGroupRepository{d}}
+	return Gallery{&PhotoRepository{d}, &SeriesRepository{d}, &TagRepository{d}, &ProductRepository{d}, &OrderRepository{d}, &EditionRepository{d}, &ArtistRepository{d}, &SourceRepository{d}, &BookRepository{d}, &ShippingGroupRepository{d}}
 }
 
 // ---- Photos -----------------------------------------------------------------------------
@@ -511,6 +516,7 @@ func (r *PhotoRepository) Delete(_ context.Context, pid domain.PortfolioID, id d
 	r.d.dropEditions(func(e domain.Edition) bool { return e.PhotoID == id })
 	delete(r.d.photoTags, id)
 	delete(r.d.photoProducts, id)
+	delete(r.d.sources, id)
 	return nil
 }
 

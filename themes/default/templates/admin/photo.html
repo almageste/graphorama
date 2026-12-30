@@ -75,6 +75,17 @@
 </form>{{end}}
 </section>
 {{end}}
+{{with .Body.Source}}
+<section class="admin-card" id="original">
+<h2 class="admin-subtitle">{{t "Where the original is"}}</h2>
+{{if .Known}}<p class="admin-help">{{if .Same}}{{t "The pushed file is the original: no other one was found next to it."}} {{end}}{{t "Visible here only, never on the site."}}</p>
+<div class="admin-table-wrap"><table class="admin-table">
+<thead><tr><th scope="col">{{t "File"}}</th><th scope="col">{{t "Master folder"}}</th><th scope="col">{{t "Path"}}</th><th scope="col">{{t "Checked on"}}</th></tr></thead>
+<tbody>{{range .Originals}}<tr><td>{{t "Original"}}</td><td>{{or .Master (t "Outside the master folders")}}</td><td><code class="admin-path">{{.Path}}</code></td><td>{{.CheckedAt}}</td></tr>{{end}}{{range .Exports}}<tr><td>{{t "Export"}}</td><td>{{or .Master (t "Outside the master folders")}}</td><td><code class="admin-path">{{.Path}}</code></td><td>{{.CheckedAt}}</td></tr>{{end}}</tbody>
+</table></div>
+{{else}}<p class="admin-help">{{t "Not recorded: this photo was uploaded from the browser, or before the places were recorded. Push it again from the command line to record them."}}</p>{{end}}
+</section>
+{{end}}
 {{with .Body.Suggestions}}
 <section class="admin-card admin-sugg" id="suggestions">
 <h2 class="admin-subtitle">{{t "Tags suggested by AI, pending"}}</h2>

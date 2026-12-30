@@ -174,6 +174,13 @@ func TestArtistsContract(t *testing.T) {
 	})
 }
 
+func TestSourcesContract(t *testing.T) {
+	contracttest.Sources(t, func(*testing.T) (contracttest.GalleryRepos, app.SourceRepository) {
+		g := memory.NewGallery()
+		return contracttest.GalleryRepos{Portfolios: &memory.PortfolioRepository{}, Photos: g.Photos, Series: g.Series, Tags: g.Tags, Products: g.Products, Artists: g.Artists}, g.Sources
+	})
+}
+
 func TestShippingContract(t *testing.T) {
 	contracttest.ShippingGroups(t, func(*testing.T) (contracttest.GalleryRepos, app.BookRepository, app.ShippingGroupRepository) {
 		g := memory.NewGallery()
