@@ -228,6 +228,9 @@ func (s *server) sitemap(w http.ResponseWriter, r *http.Request, p domain.Portfo
 	if strings.TrimSpace(p.Settings.ContactMD) != "" {
 		set.URLs = append(set.URLs, sitemapURL{Loc: base + "/contact"})
 	}
+	if len(p.Settings.Friends) > 0 {
+		set.URLs = append(set.URLs, sitemapURL{Loc: base + "/friends"})
+	}
 	for _, ss := range sm.Series {
 		set.URLs = append(set.URLs, sitemapURL{Loc: base + seriesURL(ss.Series.Slug)})
 	}

@@ -22,4 +22,6 @@ type (
 	ArtistID string
 	// BookID identifies a photo book (F-44).
 	BookID string
+	// FriendID identifies a friendly site in the list of a portfolio (F-92).
+	FriendID string
 )

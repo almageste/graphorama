@@ -536,6 +536,12 @@ ul.book-pages { display: grid; grid-template-columns: repeat(auto-fill, minmax(m
 .text-page { padding-top: clamp(2rem, 5vw, 4rem); }
 .text-page__head { max-width: 50rem; }
 .prose--page { margin-top: 2.5rem; font-size: 1.0625rem; line-height: 1.7; animation-delay: .12s; }
+/* Friendly sites (F-92) */
+.friends { list-style: none; margin: 0; padding: 0; display: grid; grid-template-columns: repeat(auto-fill, minmax(min(100%, 20rem), 1fr)); gap: 2.5rem 3rem; }
+.friends__item { display: flex; flex-direction: column; gap: .5rem; min-width: 0; padding-top: 1.25rem; border-top: 1px solid var(--color-rule); overflow-wrap: anywhere; }
+.friends__name { margin: 0; font-family: var(--font-headings); font-size: 1.625rem; font-weight: 400; line-height: 1.2; }
+.friends__note { margin: 0; line-height: 1.6; color: var(--color-text-soft); }
+.friends__host { margin: 0; font-size: .875rem; color: var(--color-muted); }
 .message { padding-block: clamp(3rem, 8vw, 6rem); display: flex; flex-direction: column; gap: 1.5rem; align-items: flex-start; }
 /* "Thank you" page after the payment (F-40). */
 .thanks { padding-block: clamp(3rem, 8vw, 4.5rem) clamp(3rem, 8vw, 6rem); display: flex; flex-direction: column; align-items: center; text-align: center; }

@@ -119,6 +119,7 @@ func PortfolioRepository(t *testing.T, newRepo func(t *testing.T) app.PortfolioR
 			t.Errorf("default settings: %+v", got.Settings)
 		}
 		want := domain.PortfolioSettings{Locale: domain.LocaleEnglish, Tagline: "Photos", AboutMD: "# Moi", ContactMD: "Écrivez-moi", GalleryLayout: domain.LayoutMasonry, PhotoLayout: domain.PhotoFullscreen,
+			Friends:     []domain.Friend{{ID: "f1", Name: "Lou", URL: "https://lou.example", Note: "Sea"}, {ID: "f2", Name: "Zoe", URL: "https://zoe.example"}},
 			NotifyEmail: "alex@example.com", Watermark: domain.Watermark{Text: "© Alex", Position: domain.WatermarkCenter, Opacity: 0.3},
 			Theme: "sepia", Tokens: map[string]string{"--color-accent": "#1f5f8b", "--font-headings": "georgia"}, CustomCSS: ".a {\n  color: red;\n}"}
 		if err := repo.SaveSettings(ctx, p.ID, want); err != nil {

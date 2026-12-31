@@ -312,7 +312,7 @@ func loadTheme(name string, fsys fs.FS, basePath string, base map[domain.Locale]
 	for locale, tr := range translators {
 		pages := map[string]*template.Template{}
 		t.pages[locale] = pages
-		for _, page := range []string{"home", "series", "photo", "browse", "text", "message", "thanks", "cart", "tracking", "books", "book"} {
+		for _, page := range []string{"home", "series", "photo", "browse", "text", "message", "thanks", "cart", "tracking", "books", "book", "friends"} {
 			tpl, err := template.New("").Funcs(templateFuncs(basePath, tr)).ParseFS(fsys, "templates/layout.html", "templates/partials.html", "templates/"+page+".html")
 			if err != nil {
 				return nil, fmt.Errorf("theme %s: template %s: %w", name, page, err)

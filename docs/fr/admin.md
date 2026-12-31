@@ -175,6 +175,13 @@ Si le serveur sait [envoyer des e-mails](sales.md), chaque connexion en envoie u
 avec la date et l'adresse IP. L'emploi d'un code de secours en envoie un différent. Si cette connexion ne
 vient pas de vous, changez votre mot de passe dans *Mon compte* : cela ferme les autres sessions.
 
+## Sites amis
+
+*Sites amis*, dans le menu, tient une liste de sites et de galeries que vous aimez : un nom, une
+adresse et, si vous voulez, une phrase. Les flèches règlent l'ordre. La liste a sa propre page,
+`/friends`, dont le lien apparaît en bas de chaque page du site. Tant qu'elle est vide, ni la page ni
+le lien ne sont affichés.
+
 ## Réglages, apparence et jetons
 
 - **Réglages** : langue, noms de domaine (le premier est l'adresse principale ;

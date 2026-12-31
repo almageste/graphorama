@@ -1,0 +1,14 @@
+{{define "content"}}
+<section class="wrap page-head">
+<h1 class="display rise">{{t "Friendly sites"}}</h1>
+</section>
+<section class="wrap section--tight">
+<ul class="friends" role="list">
+{{range .Body.Friends}}<li class="friends__item rise">
+<h2 class="friends__name"><a class="link" href="{{.URL}}">{{.Name}}</a></h2>
+{{with .Note}}<p class="friends__note">{{.}}</p>{{end}}
+<p class="friends__host">{{.Host}}</p>
+</li>
+{{end}}</ul>
+</section>
+{{end}}

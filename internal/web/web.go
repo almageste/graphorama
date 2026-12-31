@@ -213,6 +213,7 @@ func NewHandler(opts Options) (http.Handler, error) {
 	mux.HandleFunc("GET /tags/{slug}", s.withPortfolio(s.browse))
 	mux.HandleFunc("GET /about", s.withPortfolio(s.textPage("about", msg("About"), func(st domain.PortfolioSettings) string { return st.AboutMD })))
 	mux.HandleFunc("GET /contact", s.withPortfolio(s.textPage("contact", msg("Contact"), func(st domain.PortfolioSettings) string { return st.ContactMD })))
+	mux.HandleFunc("GET /friends", s.withPortfolio(s.friends))
 	mux.HandleFunc("GET /feed.xml", s.withPortfolio(s.feed))
 	mux.HandleFunc("GET /sitemap.xml", s.withPortfolio(s.sitemap))
 	mux.HandleFunc("GET /robots.txt", s.withPortfolio(s.robots))
@@ -402,7 +403,7 @@ type pageData struct {
 	// OG and Canonical serve share previews and search engines (F-07).
 	OG        *OpenGraph
 	Canonical string
-	// Nav is the active menu entry: series, books, explore, about or contact.
+	// Nav is the active menu entry: series, books, explore, about, contact or friends.
 	Nav string
 	// Fonts are the font files of the theme to load early.
 	Fonts []string
@@ -423,7 +424,7 @@ func samplePageBodies() map[string]any {
 	return map[string]any{
 		"books": BooksView{Books: []PhotoCard{{}}}, "book": BookView{Pictures: []ImageView{{}}, Price: "x"},
 		"home": HomeView{}, "series": SeriesView{}, "photo": PhotoView{},
-		"browse": BrowseView{}, "text": TextPageView{}, "message": nil, "tracking": TrackingView{Steps: []TrackingStep{{}}, Items: []ThanksItem{{}}, Shipments: []ShipmentView{{}}},
+		"browse": BrowseView{}, "text": TextPageView{}, "friends": FriendsView{Friends: []FriendView{{Note: "x"}}}, "message": nil, "tracking": TrackingView{Steps: []TrackingStep{{}}, Items: []ThanksItem{{}}, Shipments: []ShipmentView{{}}},
 		"thanks": ThanksView{Confirmed: true, Items: []ThanksItem{{}}}, "cart": CartView{Items: []CartItemView{{Image: &ImageView{}}}},
 	}
 }
@@ -460,6 +461,7 @@ func (s *server) portfolioView(p *domain.Portfolio) *PortfolioView {
 		Name:   p.Name, Owner: owner, Kind: kind, Tagline: p.Settings.Tagline, Intro: p.Settings.Intro, Year: time.Now().Year(),
 		HasAbout:      strings.TrimSpace(p.Settings.AboutMD) != "",
 		HasContact:    strings.TrimSpace(p.Settings.ContactMD) != "",
+		HasFriends:    len(p.Settings.Friends) > 0,
 		GalleryLayout: string(p.Settings.GalleryLayout), PhotoLayout: string(p.Settings.PhotoLayout),
 	}
 	if l := p.Settings.Logo; p.Settings.Header == domain.HeaderLogo && l.ID != "" {

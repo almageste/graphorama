@@ -33,6 +33,8 @@ type PortfolioView struct {
 	HasBooks   bool
 	HasAbout   bool
 	HasContact bool
+	// HasFriends: the list of friendly sites is not empty (F-92).
+	HasFriends bool
 	Tagline    string
 	// Intro is the presentation of the home page; empty: a sentence made from the series.
 	Intro string

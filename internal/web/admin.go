@@ -57,6 +57,8 @@ type Admin struct {
 	Appearance *app.EditAppearance
 	// Payment: payment account of the portfolio (F-47); nil: section missing.
 	Payment *AdminPayment
+	// Friends: friendly sites (F-92); nil: section missing.
+	Friends *app.Friends
 	// Printing: account of the print provider (F-43); nil: section missing.
 	Printing *AdminPrinting
 	// Tokens: API tokens of the CLI (S-04); nil: section missing.
@@ -90,6 +92,8 @@ func adminPages(tr *translator) map[string]any {
 		"edition":        AdminEditionView{Copies: []CopyRow{{Held: true, CertificateURL: "x", CanRelease: true, OrderURL: "x"}, {Held: true, Signed: "x"}, {Test: true, StatusAt: "x"}}, HasTest: true},
 		"artists":        AdminArtistsView{Artists: []AdminArtistRow{{Default: true, HasAddress: true}, {}}},
 		"artist":         ArtistFormView{},
+		"friends":        AdminFriendsView{Friends: []AdminFriendRow{{}}},
+		"friend":         FriendFormView{},
 		"books":          AdminBooksView{Books: []AdminBookRow{{Thumb: "x", Published: true, ForSale: true}, {}}, Form: BookFormView{Providers: []Option{{}}, Shipping: sampleProductForm(tr).Shipping}},
 		"book": AdminBookView{Config: "{}", Form: BookFormView{Providers: []Option{{Selected: true}, {}}}, CanAddPicture: true, Pictures: []AdminBookPicture{{Cover: true}, {}},
 			File: &AdminBookFile{Pages: 2}},
@@ -169,6 +173,7 @@ func (s *server) menu(tr *translator, nav string, pending, toProcess int) []Menu
 	if n := len(items); n > 0 && items[n-1].Key == "orders" {
 		items[n-1].Badge = toProcess
 	}
+	add("friends", tr.T("Friendly sites"), "/admin/friends", s.opts.Admin.Friends != nil)
 	add("settings", tr.T("Settings"), "/admin/settings", s.opts.Admin.Settings != nil)
 	add("appearance", tr.T("Appearance"), "/admin/appearance", s.opts.Admin.Appearance != nil)
 	add("payment", tr.T("Payment"), "/admin/payment", s.opts.Admin.Payment != nil)
@@ -252,6 +257,7 @@ func (s *server) registerAdmin(mux *http.ServeMux) {
 	s.registerAdminEditions(admin)
 	s.registerAdminOrders(admin)
 	s.registerAdminSettings(admin)
+	s.registerAdminFriends(admin)
 	s.registerAdminAppearance(admin)
 	s.registerAdminPayment(admin)
 	s.registerAdminPrinting(admin)

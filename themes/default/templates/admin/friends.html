@@ -1,0 +1,34 @@
+{{define "content"}}
+<div class="admin-head">
+<h1 class="admin-title">{{t "Friendly sites"}}</h1>
+<p class="admin-head__aside">{{t "The sites and galleries you like. The page is linked at the bottom of every page of your site, as soon as the list has one."}}{{if .Body.Friends}} <a class="link" href="{{base}}/friends" target="_blank" rel="noopener">{{t "See the page"}} ↗</a>{{end}}</p>
+</div>
+{{if .Body.Friends}}
+<div class="admin-table-wrap">
+<table class="admin-table">
+<thead><tr><th scope="col">{{t "Name"}}</th><th scope="col">{{t "Address"}}</th><th scope="col">{{t "Sort order"}}</th></tr></thead>
+<tbody>{{range .Body.Friends}}
+<tr>
+<td><a class="admin-table__title" href="{{base}}/admin/friends/{{.ID}}">{{.Name}}</a></td>
+<td><a class="admin-link" href="{{.URL}}" target="_blank" rel="noopener">{{.Host}} ↗</a></td>
+<td><form class="admin-inline" method="post" action="{{base}}/admin/friends/{{.ID}}/move">
+<input type="hidden" name="csrf" value="{{$.CSRF}}">
+<button class="btn btn--small btn--secondary" name="direction" value="up" aria-label="{{t "Move “%s” up" .Name}}"{{if .First}} disabled{{end}}>↑</button>
+<button class="btn btn--small btn--secondary" name="direction" value="down" aria-label="{{t "Move “%s” down" .Name}}"{{if .Last}} disabled{{end}}>↓</button>
+</form></td>
+</tr>{{end}}
+</tbody>
+</table>
+</div>
+{{else}}
+<p class="admin-help">{{t "No friendly site yet: the page and its link are not shown."}}</p>
+{{end}}
+<section class="admin-card">
+<h2 class="admin-subtitle">{{t "New site"}}</h2>
+<form class="admin-form admin-form--wide" method="post" action="{{base}}/admin/friends">
+<input type="hidden" name="csrf" value="{{.CSRF}}">
+{{template "friend-fields" .Body.Form}}
+<div class="admin-actions"><button class="btn" type="submit">{{t "Add the site"}}</button></div>
+</form>
+</section>
+{{end}}

@@ -61,7 +61,8 @@
 <div class="wrap site-footer__inner">
 <div class="site-footer__notes">
 {{if .Portfolio}}<span>© {{.Portfolio.Year}} {{if .Portfolio.Owner}}{{.Portfolio.Owner}}{{else}}{{.Portfolio.Name}}{{end}}. {{t "All rights reserved."}}</span>
-<a class="link" href="{{base}}/feed.xml">{{t "RSS feed"}}</a>{{end}}
+<a class="link" href="{{base}}/feed.xml">{{t "RSS feed"}}</a>
+{{if .Portfolio.HasFriends}}<a class="link{{if eq .Nav "friends"}} is-active{{end}}" href="{{base}}/friends"{{if eq .Nav "friends"}} aria-current="page"{{end}}>{{t "Friendly sites"}}</a>{{end}}{{end}}
 <span>{{t "No trackers, no advertising cookies."}}</span>
 </div>
 <a class="powered" href="https://github.com/almageste/graphorama">{{t "Powered by"}} <span class="powered__mark"><img src="{{.Static}}/graphorama-symbol-small.svg" alt="" width="18" height="18">graphorama</span></a>

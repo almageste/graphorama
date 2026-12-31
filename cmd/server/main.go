@@ -367,6 +367,7 @@ func run(ctx context.Context, logger *slog.Logger, lookup config.Lookup) error {
 			PrintFiles: privateFiles, Clock: clock, Printing: webOpts.PrintOrder},
 		Suggestions: &app.ReviewSuggestions{Gallery: gallery, Suggestions: suggestions, IDs: ids, Clock: clock},
 		Settings:    &app.ManageSettings{Portfolios: portfolios},
+		Friends:     &app.Friends{Portfolios: portfolios, IDs: ids},
 		Printing: &web.AdminPrinting{
 			Manage:  app.ManagePrintAccount{Printing: printing, Clock: clock},
 			Confirm: app.ConfirmPassword{Hasher: hasher, Throttle: login.Throttle, Clock: clock},

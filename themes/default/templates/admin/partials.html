@@ -126,3 +126,12 @@
 <p class="admin-help">{{t "With Gelato, the lab reference sets the size and the binding, softcover or hardcover. Each order is printed from the PDF."}}</p>
 {{with .Shipping}}{{template "product-shipping" .}}{{end}}
 {{end}}
+
+{{define "friend-fields"}}
+<label for="name">{{t "Name"}}</label>
+<input id="name" name="name" required maxlength="120" value="{{.Name}}">
+<label for="url">{{t "Address"}}</label>
+<input id="url" name="url" required maxlength="500" inputmode="url" autocapitalize="off" autocomplete="off" spellcheck="false" placeholder="https://photos.example.com" value="{{.URL}}">
+<label for="note">{{t "Description"}} <span class="admin-muted">{{t "(optional)"}}</span></label>
+<input id="note" name="note" maxlength="300" value="{{.Note}}">
+{{end}}

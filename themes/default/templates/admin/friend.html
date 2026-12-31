@@ -1,0 +1,16 @@
+{{define "content"}}
+<p class="admin-crumbs"><a class="admin-link" href="{{base}}/admin/friends">{{t "Friendly sites"}}</a> / {{.Heading}}</p>
+<h1 class="admin-title">{{.Heading}}</h1>
+<form class="admin-form admin-form--wide" method="post" action="{{base}}/admin/friends/{{.Body.ID}}">
+<input type="hidden" name="csrf" value="{{.CSRF}}">
+{{template "friend-fields" .Body}}
+<div class="admin-actions"><button class="btn" type="submit">{{t "Save"}}</button></div>
+</form>
+<section class="admin-card admin-card--danger">
+<h2 class="admin-subtitle">{{t "Delete"}}</h2>
+<form method="post" action="{{base}}/admin/friends/{{.Body.ID}}/delete">
+<input type="hidden" name="csrf" value="{{.CSRF}}">
+<button class="btn btn--small btn--secondary btn--danger-text" type="submit">{{t "Delete “%s”" .Heading}}</button>
+</form>
+</section>
+{{end}}

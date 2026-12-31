@@ -165,6 +165,12 @@ If the server can [send emails](sales.md), each sign-in sends one to the address
 date and the IP address. The use of a rescue code sends a different one. If you did not sign in, change your
 password in *My account*: this closes the other sessions.
 
+## Friendly sites
+
+*Friendly sites* in the menu keeps a list of sites and galleries you like: a name, an address and, if
+you wish, a sentence. The arrows set the order. The list has its own page, `/friends`, linked at the
+bottom of every page of the site. While it is empty, neither the page nor the link is shown.
+
 ## Settings, appearance and tokens
 
 - **Settings**: language, host names (the first one is the main

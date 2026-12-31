@@ -87,6 +87,7 @@ func newAdminFixture(t *testing.T, mutate ...func(*Options)) *adminFixture {
 	opts.Admin.Suggestions = &app.ReviewSuggestions{Gallery: g, Suggestions: f.suggestions, IDs: ids, Clock: f.clock}
 	f.portfolios, f.tokens = repo, memory.NewAPITokenRepository()
 	opts.Admin.Settings = &app.ManageSettings{Portfolios: repo}
+	opts.Admin.Friends = &app.Friends{Portfolios: repo, IDs: ids}
 	logos := &memory.LogoRepository{Portfolios: repo}
 	opts.Logos = logos
 	f.appearance = &app.EditAppearance{Portfolios: repo, Versions: &memory.AppearanceRepository{Portfolios: repo}, Logos: logos, IDs: ids, Clock: f.clock}

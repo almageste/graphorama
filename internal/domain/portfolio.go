@@ -67,6 +67,8 @@ type PortfolioSettings struct {
 	Tokens map[string]string `json:"tokens,omitempty"`
 	// CustomCSS is the custom CSS, already sanitized (S-10), served after the theme.
 	CustomCSS string `json:"custom_css,omitempty"`
+	// Friends are the friendly sites, in the order of their page (F-92).
+	Friends []Friend `json:"friends,omitempty"`
 	// NotifyEmail receives the new order notifications (F-34).
 	NotifyEmail string `json:"notify_email,omitempty"`
 	// Locale is the language of the interface: gallery, administration and emails (F-55).
