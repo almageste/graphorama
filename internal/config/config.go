@@ -50,6 +50,8 @@ type Config struct {
 	// DemoDir is a demo folder (manifest.json + JPEG) used instead of the landscapes drawn by the
 	// program when DemoContent is true.
 	DemoDir string
+	// DemoNotice shows on every public page that the site is a demonstration (F-91).
+	DemoNotice bool
 
 	// BehindProxy (BEHIND_PROXY): the server is behind the host's proxy, which adds the client
 	// address to X-Forwarded-For (sign-in attempt limit, S-03).
@@ -207,6 +209,13 @@ func Load(lookup Lookup) (Config, error) {
 		c.DemoContent = b
 	}
 	c.DemoDir = get("DEMO_DIR")
+	if v := get("DEMO_NOTICE"); v != "" {
+		b, err := strconv.ParseBool(v)
+		if err != nil {
+			fail("DEMO_NOTICE must be true or false (got %q)", v)
+		}
+		c.DemoNotice = b
+	}
 
 	if v := get("BEHIND_PROXY"); v != "" {
 		b, err := strconv.ParseBool(v)

@@ -187,6 +187,7 @@ func run(ctx context.Context, logger *slog.Logger, lookup config.Lookup) error {
 		HTTPS:         strings.HasPrefix(cfg.PublicBaseURL, "https://"),
 		PublicBaseURL: cfg.PublicBaseURL,
 		BasePath:      cfg.BasePath,
+		DemoNotice:    cfg.DemoNotice,
 	}
 
 	// Storage: local disk (the minimum) or S3. The PrivateFileStore port will serve orders (J4).

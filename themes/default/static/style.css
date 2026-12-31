@@ -74,6 +74,15 @@ ul[role="list"] { list-style: none; margin: 0; padding: 0; }
 /* Preview in the appearance editor: pages come back often, without their entrance. */
 .is-preview *, .is-preview *::before, .is-preview *::after { animation: none !important; }
 
+/* ---- Band of the demonstration site (F-91) ---------------------------------------------- */
+
+.demo-notice { background: var(--color-text); color: var(--color-background); font-size: .875rem; }
+.demo-notice__inner { display: flex; flex-wrap: wrap; align-items: center; justify-content: space-between; gap: .25rem 2rem; padding-block: .625rem; }
+.demo-notice p { margin: 0; }
+.demo-notice__label { display: inline-block; margin-right: .5rem; padding: .125rem .5rem; border: 1px solid currentColor; font-size: .75rem; font-weight: 600; letter-spacing: .08em; text-transform: uppercase; }
+.demo-notice__links { display: flex; flex-wrap: wrap; gap: 0 1.5rem; }
+.demo-notice__links a { padding-block: .25rem; color: inherit; text-decoration: underline; text-underline-offset: .2em; }
+
 /* ---- Header and menu -------------------------------------------------------------------- */
 
 .site-header {
