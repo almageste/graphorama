@@ -54,13 +54,22 @@ graphorama master add "NAS" /mnt/nas
 graphorama sync -n
 ```
 
-Without a warning, record it:
+The end of the message counts the photos online on each disk:
+
+```
+Photos online on each disk:
+  Disk 1: 120 photo(s), all with another copy
+  Disk 2: 80 photo(s), all with another copy
+  NAS: 200 photo(s), all with another copy
+```
+
+Without a warning, and with `all with another copy` for both disks, record it:
 
 ```sh
 graphorama sync
 ```
 
-Once `where` gives the NAS, forget the former disks:
+Then forget the former disks:
 
 ```sh
 graphorama master remove "Disk 1"
@@ -83,7 +92,7 @@ cp /media/lou/Disk1/A/0001.jpg /mnt/nas/A/0001-harbor.jpg
 graphorama sync
 ```
 
-`sync` also lists the photos that are missing on the NAS. Keep the former disks as long as there is a warning.
+`sync` also lists the photos that are missing on the NAS. Keep a former disk as long as there is a warning, or as long as it has photos `without another copy`.
 
 Only the photos online are checked. To compare every file, use the tool that copies them.
 
@@ -139,6 +148,7 @@ The orders, the accounts and the settings are not on your disks: they come back 
 | `not plugged in` | The disk is unplugged. This is not an error: its places are kept |
 | `conflict` | Another file took the place of this photo in the copy: see [If there is a conflict](#if-there-is-a-conflict) |
 | `not found there` | The photo is missing in the copy: copy it, then run `sync` again |
+| `without another copy` | The image or its original is on this disk only: keep the disk |
 | `found nowhere` | The file is on no disk plugged in. Plug the others in and run `sync` again |
 | `To send again` | You changed a photo or its description. Send it with `graphorama push --changed` |
 

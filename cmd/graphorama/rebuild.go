@@ -1,6 +1,7 @@
 package main
 
 import (
+	"cmp"
 	"context"
 	"encoding/json"
 	"errors"
@@ -26,6 +27,9 @@ type siteRecord struct {
 	Site    string                           `json:"site"`
 	SavedAt time.Time                        `json:"saved_at"`
 	Masters map[domain.MasterFolderID]string `json:"masters"`
+	// Order lists the master folders, the first declared first: sync only takes a disk for the copy of
+	// one declared before it.
+	Order []domain.MasterFolderID `json:"order,omitempty"`
 	// Photos: those online, the most recent first, then those that are no longer.
 	Photos []recordedPhoto `json:"photos"`
 	// Forgotten are the photos that push --missing must no longer offer: another disk, not plugged in
@@ -203,6 +207,11 @@ func mergeRecords(site string, records []siteRecord) siteRecord {
 				merged.Masters[id] = name
 			}
 		}
+		for _, id := range r.Order {
+			if !slices.Contains(merged.Order, id) {
+				merged.Order = append(merged.Order, id)
+			}
+		}
 		for _, f := range r.Forgotten {
 			if !slices.ContainsFunc(merged.Forgotten, func(o forgottenPhoto) bool { return o.is(f.photoIdentity) && o.At.Equal(f.At) }) {
 				merged.Forgotten = append(merged.Forgotten, f)
@@ -254,6 +263,19 @@ func (e env) keepRecord(ctx context.Context, client app.GalleryClient, site stri
 		now := e.clock.Now().UTC()
 		r := siteRecord{Site: site, SavedAt: now, Masters: old.Masters}
 		maps.Copy(r.Masters, d.known)
+		masters, err := client.Masters(ctx)
+		if err != nil {
+			return err
+		}
+		slices.SortStableFunc(masters, func(a, b app.MasterUsage) int { return a.Master.CreatedAt.Compare(b.Master.CreatedAt) })
+		for _, m := range masters {
+			r.Order = append(r.Order, m.Master.ID)
+		}
+		for _, id := range old.Order {
+			if !slices.Contains(r.Order, id) {
+				r.Order = append(r.Order, id)
+			}
+		}
 		ids := map[string]bool{}
 		for _, p := range online {
 			ids[p.Photo.ID] = true
@@ -515,7 +537,7 @@ func (r pushRun) missing(ctx context.Context, from string, yes bool) error {
 	if len(jobs) == 0 {
 		return errors.New("no photo is ready to be published")
 	}
-	if err := r.declare(ctx, gone, known, declared, d); err != nil {
+	if err := r.declare(ctx, gone, rec.Order, known, declared, d); err != nil {
 		return err
 	}
 	// The photos are known not to be online, and their tags come from the record.
@@ -534,8 +556,8 @@ func (r pushRun) missing(ctx context.Context, from string, yes bool) error {
 }
 
 // declare makes the disks known to a new server, even those that are not plugged in: the photos keep
-// their places there.
-func (r pushRun) declare(ctx context.Context, gone []recordedPhoto, known, declared map[domain.MasterFolderID]string, d *disks) error {
+// their places there. They are declared in the same order as before, then by name.
+func (r pushRun) declare(ctx context.Context, gone []recordedPhoto, order []domain.MasterFolderID, known, declared map[domain.MasterFolderID]string, d *disks) error {
 	var ids []domain.MasterFolderID
 	for id := range d.roots {
 		ids = append(ids, id)
@@ -547,7 +569,15 @@ func (r pushRun) declare(ctx context.Context, gone []recordedPhoto, known, decla
 			}
 		}
 	}
-	slices.SortFunc(ids, func(a, b domain.MasterFolderID) int { return strings.Compare(known[a], known[b]) })
+	rank := func(id domain.MasterFolderID) int {
+		if i := slices.Index(order, id); i >= 0 {
+			return i
+		}
+		return len(order)
+	}
+	slices.SortFunc(ids, func(a, b domain.MasterFolderID) int {
+		return cmp.Or(cmp.Compare(rank(a), rank(b)), strings.Compare(known[a], known[b]))
+	})
 	for _, id := range ids {
 		if declared[id] != "" {
 			continue

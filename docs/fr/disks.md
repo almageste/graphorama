@@ -54,13 +54,22 @@ graphorama master add "NAS" /mnt/nas
 graphorama sync -n
 ```
 
-Sans avertissement, enregistrez :
+La fin du message compte les photos en ligne sur chaque disque :
+
+```
+Photos online on each disk:
+  Disque 1: 120 photo(s), all with another copy
+  Disque 2: 80 photo(s), all with another copy
+  NAS: 200 photo(s), all with another copy
+```
+
+Sans avertissement, et avec `all with another copy` (toutes ont une autre copie) pour les deux disques, enregistrez :
 
 ```sh
 graphorama sync
 ```
 
-Quand `where` donne bien le NAS, oubliez les anciens disques :
+Oubliez ensuite les anciens disques :
 
 ```sh
 graphorama master remove "Disque 1"
@@ -83,7 +92,7 @@ cp /media/lou/Disque1/A/0001.jpg /mnt/nas/A/0001-sete.jpg
 graphorama sync
 ```
 
-`sync` liste aussi les photos qui manquent sur le NAS. Gardez les anciens disques tant qu'il reste un avertissement.
+`sync` liste aussi les photos qui manquent sur le NAS. Gardez un ancien disque tant qu'il reste un avertissement, ou tant qu'il a des photos `without another copy` (sans autre copie).
 
 Seules les photos en ligne sont vérifiées. Pour comparer tous les fichiers, utilisez votre outil de copie.
 
@@ -139,6 +148,7 @@ Les commandes, les comptes et les réglages ne sont pas sur vos disques : ils re
 | `not plugged in` | Le disque est débranché. Ce n'est pas une erreur : ses emplacements sont gardés |
 | `conflict` | Un autre fichier a pris la place de cette photo dans la copie : voir [S'il y a un conflit](#sil-y-a-un-conflit) |
 | `not found there` | La photo manque dans la copie : copiez-la, puis relancez `sync` |
+| `without another copy` | L'image ou son original n'est que sur ce disque : gardez-le |
 | `found nowhere` | Le fichier n'est sur aucun disque branché. Branchez les autres et relancez `sync` |
 | `To send again` | Vous avez modifié une photo ou sa description. Envoyez-la avec `graphorama push --changed` |
 

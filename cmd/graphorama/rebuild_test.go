@@ -470,3 +470,31 @@ func TestPushChangedAfterAConflict(t *testing.T) {
 	wantAll(t, p.run("", "push", "--changed"), "Nothing to send")
 	wantAll(t, p.run("", "list"), "Scan A", "Scan B", "5 photo(s)")
 }
+
+// After a rebuild, the copy of a disk is still known as such, whatever their names (F-89, F-90).
+func TestPushMissingKeepsTheOrderOfTheDisks(t *testing.T) {
+	first, root := twoDisks(t)
+	first.run("", "master", "add", "Zenith", filepath.Join(root, "disk1")) // another name for Disk 1
+	nas := filepath.Join(root, "nas")
+	copyAll(t, filepath.Join(root, "disk1", "A"), filepath.Join(nas, "A"))
+	if err := os.Remove(filepath.Join(nas, "A", "both.jpg")); err != nil {
+		t.Fatal(err)
+	}
+	first.run("", "master", "add", "NAS", nas)
+	const lost = "were not found there:\n  “both” (both)\n"
+	wantAll(t, first.run("", "sync"), lost)
+
+	second := photographer{t, startGallery(t), first.config}
+	second.run("", "push", "--missing", "--yes", "--from", first.server.url)
+	wantAll(t, second.run("", "sync"), lost)
+}
+
+// The same small description file added next to several photos, one after the other (F-90).
+func TestPushChangedWithTheSameDescription(t *testing.T) {
+	p, root := twoDisks(t)
+	for _, name := range []string{"disk1/A/0001", "disk1/A/out/P1010001", "disk2/B/out/P1010001"} {
+		time.Sleep(20 * time.Millisecond) // the clock of the files is less precise
+		save(t, filepath.Join(root, name+".yaml"), []byte("series: [Trips]\n"))
+		without(t, p.run("", "push", "--changed"), "Nothing to send", "that of another photo")
+	}
+}
