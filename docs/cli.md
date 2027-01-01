@@ -199,6 +199,7 @@ graphorama master remove "Disk 2"              # forgets it; its files are left 
 
 - **The disk is now at another path**: run `master add` again with the new path.
 - **The new folder is a copy** (a second disk, a NAS): `master add` finds the identifier copied with the photos and asks whether the folder moved or is a copy. A copy becomes a master folder of its own. Without a terminal, answer with `--moved` or `--copy`.
+- **“…” is in its place**: a whole disk was copied onto a folder already declared, and replaced its identifier. Run `master add` again with the name and the path of that folder.
 - **To rename a master folder**: `master add` with the new name and the same folder.
 
 A file pushed from anywhere else is recorded with its full path. Photos published before this record existed have none: push them again to create it.
