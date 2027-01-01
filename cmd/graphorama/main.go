@@ -308,7 +308,7 @@ func pushOne(ctx context.Context, uc app.PushPhoto, p app.RemotePortfolio, path 
 		src.Spec.Hidden = true
 	}
 	if record {
-		if err := findPlaces(&src, path, masters); err != nil {
+		if err := findPlaces(&src, path, masters, e.masterPaths()); err != nil {
 			return err
 		}
 	}

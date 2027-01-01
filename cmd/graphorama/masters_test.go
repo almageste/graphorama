@@ -210,3 +210,35 @@ func TestWhereWithJPEGOnly(t *testing.T) {
 		t.Error("unknown photo found")
 	}
 }
+
+// Disks copied to a NAS with their identifiers, one folder each: the photos are on the NAS, whether
+// the former disks are still there or not (F-86).
+func TestDisksCopiedIntoAMasterFolder(t *testing.T) {
+	p := photographer{t, startGallery(t), t.TempDir()}
+	root, err := realPath(t.TempDir())
+	if err != nil {
+		t.Fatal(err)
+	}
+	disk, nas := filepath.Join(root, "disk"), filepath.Join(root, "nas")
+	save(t, filepath.Join(disk, "P1.RW2"), []byte("raw"))
+	save(t, filepath.Join(disk, "lake.jpg"), plainJPEG(t, 900, 600, 10))
+	p.run("", "master", "add", "Disk", disk)
+	if err := os.CopyFS(filepath.Join(nas, "disk"), os.DirFS(disk)); err != nil {
+		t.Fatal(err)
+	}
+	p.run("", "master", "add", "NAS", nas)
+	copied := filepath.Join(nas, "disk", "lake.jpg")
+	p.run("", "push", copied)
+	wantAll(t, p.run("", "where", "lake"), "NAS: disk/lake.jpg", "here: "+copied)
+	if err := os.Rename(disk, disk+" unplugged"); err != nil {
+		t.Fatal(err)
+	}
+	sea := save(t, filepath.Join(nas, "disk", "sea.jpg"), plainJPEG(t, 900, 600, 90))
+	p.run("", "push", sea)
+	wantAll(t, p.run("", "where", "sea"), "NAS: disk/sea.jpg")
+
+	// Declared itself: a master folder of its own.
+	p.run("", "master", "add", "Disk", filepath.Join(nas, "disk"), "--moved")
+	p.run("", "push", save(t, filepath.Join(nas, "disk", "hill.jpg"), plainJPEG(t, 900, 600, 150)))
+	wantAll(t, p.run("", "where", "hill"), "Disk: hill.jpg")
+}
