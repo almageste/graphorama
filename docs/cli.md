@@ -132,7 +132,7 @@ hidden: false
 original: ../P1010234.RW2     # optional, see "Archive the originals"
 ```
 
-An unknown key is an error, so that a typo does not go unnoticed. Without a description file, the title comes from the file name. Tags and series that do not exist yet are created.
+An unknown key is an error, so that a typo does not go unnoticed. Without a description file, the title comes from the file name. Tags and series that do not exist yet are created. A series renamed in the admin is found by its new title or by its address.
 
 ## Tags suggested by AI
 

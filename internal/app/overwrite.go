@@ -124,19 +124,20 @@ func (g Gallery) fieldChanges(ctx context.Context, pid domain.PortfolioID, p dom
 		if err != nil {
 			return nil, err
 		}
-		var cur, curSlugs, next []string
+		var cur, curSlugs, next, nextSlugs []string
 		for _, s := range all {
 			if slices.Contains(p.SeriesIDs(), s.ID) {
 				cur, curSlugs = append(cur, s.Title), append(curSlugs, s.Slug)
 			}
 		}
 		for _, label := range trimmed(*f.Series) {
-			if i := slices.IndexFunc(all, func(s domain.Series) bool { return s.Slug == domain.Slugify(label) }); i >= 0 {
-				label = all[i].Title
+			slug := domain.Slugify(label)
+			if i := seriesByLabel(all, label); i >= 0 {
+				label, slug = all[i].Title, all[i].Slug
 			}
-			next = append(next, label)
+			next, nextSlugs = append(next, label), append(nextSlugs, slug)
 		}
-		if !sameSet(curSlugs, slugsOf(*f.Series)) {
+		if !sameSet(curSlugs, nextSlugs) {
 			add(FieldSeries, joinList(cur), joinList(next))
 		}
 	}
