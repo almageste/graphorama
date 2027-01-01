@@ -208,6 +208,7 @@ func (c *Client) Portfolio(ctx context.Context) (app.RemotePortfolio, error) {
 		Watermark domain.Watermark `json:"watermark"`
 		Locale    domain.Locale    `json:"locale"`
 		Products  []string         `json:"products"`
+		Clean     bool             `json:"keeps_clean"`
 	}
 	if err := c.do(ctx, http.MethodGet, "/api/portfolio", nil, &out); err != nil {
 		return app.RemotePortfolio{}, err
@@ -216,7 +217,7 @@ func (c *Client) Portfolio(ctx context.Context) (app.RemotePortfolio, error) {
 	if err != nil {
 		return app.RemotePortfolio{}, err
 	}
-	return app.RemotePortfolio{Slug: out.Slug, Name: out.Name, URL: out.URL, WebWidths: out.WebWidths, Watermark: wm, Locale: out.Locale, Products: out.Products}, nil
+	return app.RemotePortfolio{Slug: out.Slug, Name: out.Name, URL: out.URL, WebWidths: out.WebWidths, Watermark: wm, Locale: out.Locale, Products: out.Products, KeepsClean: out.Clean}, nil
 }
 
 func (c *Client) Presign(ctx context.Context, req app.UploadRequest) (app.UploadPlan, error) {
@@ -225,8 +226,14 @@ func (c *Client) Presign(ctx context.Context, req app.UploadRequest) (app.Upload
 		Web          map[string]app.SignedUpload `json:"web"`
 		PrintKey     string                      `json:"print_key"`
 		Print        *app.SignedUpload           `json:"print"`
+		CleanKey     string                      `json:"clean_key"`
+		Clean        *app.SignedUpload           `json:"clean"`
 	}
 	in := map[string]any{"widths": req.Widths, "print": req.Print, "replace": req.Replace}
+	// An older server refuses the fields it does not know.
+	if req.Clean {
+		in["clean"] = true
+	}
 	if im := req.Image; im != nil {
 		in["image"] = map[string]any{"source_hash": im.SourceHash, "source_digest": im.Digest,
 			"taken_at": im.TakenAt, "width": im.Width, "height": im.Height}
@@ -235,10 +242,13 @@ func (c *Client) Presign(ctx context.Context, req app.UploadRequest) (app.Upload
 		return app.UploadPlan{}, err
 	}
 	// A server that stores the files itself signs paths, valid on whichever of its domain names.
-	if out.Print != nil {
-		out.Print.URL = app.AbsoluteURL(c.base.String(), out.Print.URL)
+	for _, u := range []*app.SignedUpload{out.Print, out.Clean} {
+		if u != nil {
+			u.URL = app.AbsoluteURL(c.base.String(), u.URL)
+		}
 	}
-	plan := app.UploadPlan{WebKeyPrefix: out.WebKeyPrefix, Web: map[int]app.SignedUpload{}, PrintKey: out.PrintKey, Print: out.Print}
+	plan := app.UploadPlan{WebKeyPrefix: out.WebKeyPrefix, Web: map[int]app.SignedUpload{}, PrintKey: out.PrintKey, Print: out.Print,
+		CleanKey: out.CleanKey, Clean: out.Clean}
 	for k, v := range out.Web {
 		w, err := strconv.Atoi(k)
 		if err != nil {
@@ -379,6 +389,9 @@ func publishBody(in app.PhotoInput) map[string]any {
 	}
 	if in.KeepTexts {
 		body["keep_texts"] = true
+	}
+	if in.CleanKey != "" {
+		body["clean_key"] = in.CleanKey
 	}
 	return body
 }

@@ -182,7 +182,7 @@ vient pas de vous, changez votre mot de passe dans *Mon compte* : cela ferme les
 - **Réglages** : langue, noms de domaine (le premier est l'adresse principale ;
   celui par lequel vous êtes connecté ne peut pas être retiré, et sur un serveur qui
   accueille [plusieurs sites](portfolios.md), seul l'administrateur de l'instance peut en ajouter un), pages À propos et Contact en
-  Markdown, filigrane des prochaines photos publiées, adresse pour les avis de commande. Si le serveur
+  Markdown, [filigrane](#filigrane) des prochaines photos publiées, adresse pour les avis de commande. Si le serveur
   est copié ailleurs, la date de la dernière copie et un bouton pour en faire une tout de suite.
 - **Apparence** : éditeur visuel avec aperçu en direct : styles prêts à l'emploi, couleurs, polices, logo,
   nom, textes de l'accueil,
@@ -197,6 +197,28 @@ vient pas de vous, changez votre mot de passe dans *Mon compte* : cela ferme les
   appartient au compte qui le crée et cesse de marcher avec son accès. Un jeton créé sur le serveur
   avec `token create`, ou avant cette version, n'appartient à aucun compte : seul `token revoke`
   l'arrête.
+
+### Filigrane
+
+*Réglages > Filigrane* règle le texte, la place, l'opacité et la taille. 100 % est la taille normale, de 50 %
+à 500 % ; un texte trop large pour la photo est réduit jusqu'à ce qu'il tienne.
+
+Un filigrane dans un coin laisse la photo dégagée, mais se retire facilement en recadrant. **Répété sur toute
+l'image**, il s'écrit partout en lignes inclinées : il en reste une partie quel que soit le recadrage. Une
+opacité d'environ 25 % le garde discret.
+
+Le réglage vaut pour les prochaines photos, envoyées depuis le navigateur ou avec la commande `graphorama`.
+Mettez d'abord la commande à jour, car la version 1.3.0 et les précédentes ne connaissent pas la taille et
+refusent le filigrane répété.
+
+Pour les **photos déjà en ligne**, enregistrez le réglage, puis appuyez sur *Appliquer le filigrane à ces
+photos* en bas de la page. Le serveur refait les trois tailles web, une photo après l'autre, sans en retirer
+aucune du site. Les titres, les tags, la visibilité et les tirages ne changent pas.
+
+Il part d'une copie de chaque photo en 2 000 px, sans filigrane ni métadonnées, envoyée en même temps que la
+photo et gardée dans le stockage privé : aucune page ni aucun lien n'y donne accès. Les photos envoyées avant la
+version 1.3.1, ou avec un logo (`--logo`), n'en ont pas. Renvoyez-les une fois avec [`push --replace`](cli.md).
+Les images des [livres](#livres-photo) ne sont pas concernées : ajoutez-les à nouveau pour changer leur filigrane.
 
 ### Langue
 

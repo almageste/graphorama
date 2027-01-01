@@ -88,7 +88,8 @@ func (r *PhotoRepository) Save(_ context.Context, p domain.Photo) error {
 	// Like the unique indexes of PostgreSQL (migration 0005): one file, one photo (S-01).
 	for _, other := range r.d.photos {
 		if other.ID != p.ID && other.PortfolioID == p.PortfolioID &&
-			(other.WebKeyPrefix == p.WebKeyPrefix || (p.PrintKey != "" && other.PrintKey == p.PrintKey)) {
+			(other.WebKeyPrefix == p.WebKeyPrefix || (p.PrintKey != "" && other.PrintKey == p.PrintKey) ||
+				(p.CleanKey != "" && other.CleanKey == p.CleanKey)) {
 			return fmt.Errorf("photo %s: %w", p.Slug, app.ErrFileKeyInUse)
 		}
 	}
@@ -108,6 +109,18 @@ func (r *PhotoRepository) Save(_ context.Context, p domain.Photo) error {
 	p.Series = slices.Clone(p.Series)
 	r.d.photos[p.ID] = p
 	return nil
+}
+
+func (r *PhotoRepository) ReplaceWebFiles(_ context.Context, pid domain.PortfolioID, id domain.PhotoID, expected, prefix string) (bool, error) {
+	r.d.mu.Lock()
+	defer r.d.mu.Unlock()
+	p, ok := r.d.photos[id]
+	if !ok || p.PortfolioID != pid || p.WebKeyPrefix != expected {
+		return false, nil
+	}
+	p.WebKeyPrefix = prefix
+	r.d.photos[id] = p
+	return true, nil
 }
 
 // read returns a copy of the photo, its series in the order of the series (like PostgreSQL).

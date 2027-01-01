@@ -234,8 +234,11 @@ func (uc DeletePhoto) Execute(ctx context.Context, pid domain.PortfolioID, id do
 			errs = append(errs, err)
 		}
 	}
-	if p.PrintKey != "" {
-		if err := uc.PrintFiles.Delete(ctx, p.PrintKey); err != nil {
+	for _, key := range []string{p.PrintKey, p.CleanKey} {
+		if key == "" {
+			continue
+		}
+		if err := uc.PrintFiles.Delete(ctx, key); err != nil {
 			errs = append(errs, err)
 		}
 	}

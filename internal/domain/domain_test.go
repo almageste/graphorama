@@ -2,6 +2,7 @@ package domain
 
 import (
 	"errors"
+	"math"
 	"slices"
 	"testing"
 	"time"
@@ -62,10 +63,10 @@ func TestNewPortfolio(t *testing.T) {
 
 func TestWatermarkResolve(t *testing.T) {
 	w, err := Watermark{}.Resolve("Photos d'Alex")
-	if err != nil || w.Text != "© Photos d'Alex" || w.Position != WatermarkBottomRight || w.Opacity != DefaultWatermarkOpacity {
+	if err != nil || w.Text != "© Photos d'Alex" || w.Position != WatermarkBottomRight || w.Opacity != DefaultWatermarkOpacity || w.Size != 1 {
 		t.Errorf("default values: %+v, %v", w, err)
 	}
-	for _, bad := range []Watermark{{Position: "middle"}, {Opacity: 1.5}, {Opacity: -0.2}} {
+	for _, bad := range []Watermark{{Position: "middle"}, {Opacity: 1.5}, {Opacity: -0.2}, {Size: 0.4}, {Size: 5.1}, {Size: -1}, {Size: math.NaN()}} {
 		if _, err := bad.Resolve("x"); !errors.Is(err, ErrInvalidWatermark) {
 			t.Errorf("%+v accepted: %v", bad, err)
 		}

@@ -43,7 +43,7 @@ message qui dit quoi corriger.
 ## Ce qui se passe quand une photo est publiée
 
 1. Le navigateur, ou la commande `graphorama`, prépare les fichiers sur l'ordinateur du photographe : trois
-   tailles web avec le filigrane, sans métadonnées, et un fichier d'impression si la photo est en vente.
+   tailles web avec le filigrane, sans métadonnées, une copie privée sans filigrane (pour en changer plus tard) et un fichier d'impression si la photo est en vente.
 2. Il demande au serveur des adresses d'envoi. Elles sont signées, valables 15 minutes, et n'écrivent que
    dans une zone d'attente.
 3. Il envoie les fichiers directement au stockage.

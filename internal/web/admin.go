@@ -55,6 +55,8 @@ type Admin struct {
 	Settings *app.ManageSettings
 	// Backups: copies of the server outside it, in the settings (F-69); nil: missing.
 	Backups *app.Backups
+	// Redo: makes the web files again with the current watermark, in the settings (F-93); nil: missing.
+	Redo *app.RedoWebFiles
 	// Appearance: appearance editor (F-65 to F-67); nil: section missing.
 	Appearance *app.EditAppearance
 	// Payment: payment account of the portfolio (F-47); nil: section missing.

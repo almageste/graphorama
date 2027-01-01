@@ -39,6 +39,9 @@ func (f fakeImages) Process(src []byte, o app.ProcessOptions) (app.Renditions, e
 	if o.Print {
 		r.Print = []byte("print")
 	}
+	if o.Clean {
+		r.Clean = fakeWebFile(2000)
+	}
 	if o.AIWidth > 0 {
 		r.AICopy = []byte("ai-copy")
 	}
@@ -98,7 +101,7 @@ func TestPushPublishesAndIsIdempotent(t *testing.T) {
 		t.Fatal(err)
 	}
 	if !res.Created || res.Photo.Title != "lac d automne" || res.Photo.Status != domain.PhotoPublished || res.Photo.ForSale ||
-		!strings.HasPrefix(res.Photo.SourceHash, "sha256:") || res.Files != 3 || !res.Metadata.HasGPS {
+		!strings.HasPrefix(res.Photo.SourceHash, "sha256:") || res.Files != 4 || !res.Metadata.HasGPS {
 		t.Errorf("first push: %+v", res)
 	}
 	// The watermark of the portfolio and the EXIF orientation are passed to the processing; no
@@ -117,11 +120,45 @@ func TestPushPublishesAndIsIdempotent(t *testing.T) {
 	if err != nil {
 		t.Fatal(err)
 	}
-	if again.Created || again.Photo.ID != res.Photo.ID || !again.Photo.ForSale || again.Files != 4 || !f.opts.Print {
+	if again.Created || again.Photo.ID != res.Photo.ID || !again.Photo.ForSale || again.Files != 5 || !f.opts.Print {
 		t.Errorf("second push: %+v", again)
 	}
 	if list, _ := f.client.ListPhotos(ctx); len(list) != 1 {
 		t.Errorf("duplicate: %d photos", len(list))
+	}
+}
+
+// F-93: the server receives a private copy without a watermark, except with a logo, which it could not
+// put back, and for a server that does not know this copy.
+func TestPushSendsCleanCopy(t *testing.T) {
+	ctx := context.Background()
+	f := newPush(t)
+	cleanKey := func() string {
+		t.Helper()
+		all, err := f.client.Gallery.Photos.ListAll(ctx, "p1")
+		if err != nil || len(all) != 1 {
+			t.Fatal(all, err)
+		}
+		return all[0].CleanKey
+	}
+	src := app.PushSource{Name: "a.jpg", Data: []byte("jpeg")}
+	if _, err := f.uc.Execute(ctx, f.p, src, app.PushOptions{}); err != nil {
+		t.Fatal(err)
+	}
+	first := cleanKey()
+	if ok, _ := f.client.Print.Exists(ctx, first); !ok || !strings.HasPrefix(first, "p1/") {
+		t.Errorf("copy without a watermark: %q", first)
+	}
+	if _, err := f.uc.Execute(ctx, f.p, src, app.PushOptions{WatermarkPNG: []byte("png")}); err != nil {
+		t.Fatal(err)
+	}
+	if ok, _ := f.client.Print.Exists(ctx, first); ok || cleanKey() != "" {
+		t.Error("with a logo, the former copy without a watermark must go")
+	}
+	old := f.p
+	old.KeepsClean = false
+	if _, err := f.uc.Execute(ctx, old, src, app.PushOptions{Replace: true}); err != nil || f.opts.Clean || cleanKey() != "" {
+		t.Errorf("older server: %v", err)
 	}
 }
 

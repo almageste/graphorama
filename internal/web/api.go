@@ -251,7 +251,7 @@ func (s *server) apiPortfolio(w http.ResponseWriter, r *http.Request, p domain.P
 	writeJSON(w, http.StatusOK, map[string]any{
 		"products": labels,
 		"slug":     p.Slug, "name": p.Name, "url": s.baseURL(p), "web_widths": domain.WebWidths, "locale": p.Settings.Locale,
-		"watermark": map[string]any{"text": wm.Text, "position": wm.Position, "opacity": wm.Opacity},
+		"watermark": map[string]any{"text": wm.Text, "position": wm.Position, "opacity": wm.Opacity, "size": wm.Size}, "keeps_clean": true,
 	})
 }
 
@@ -259,6 +259,7 @@ func (s *server) apiPresign(w http.ResponseWriter, r *http.Request, p domain.Por
 	var in struct {
 		Widths []int `json:"widths"`
 		Print  bool  `json:"print"`
+		Clean  bool  `json:"clean"`
 		// Image (optional): checked before the upload against the photo with the same identity
 		// (F-24).
 		Image *struct {
@@ -273,7 +274,7 @@ func (s *server) apiPresign(w http.ResponseWriter, r *http.Request, p domain.Por
 	if !decodeJSON(w, r, &in) {
 		return
 	}
-	req := app.UploadRequest{Widths: in.Widths, Print: in.Print, Replace: in.Replace}
+	req := app.UploadRequest{Widths: in.Widths, Print: in.Print, Clean: in.Clean, Replace: in.Replace}
 	if in.Image != nil {
 		req.Image = &app.ImageIdentity{SourceHash: in.Image.SourceHash, Digest: in.Image.SourceDigest,
 			TakenAt: in.Image.TakenAt, Width: in.Image.Width, Height: in.Image.Height}
@@ -289,6 +290,7 @@ func (s *server) apiPresign(w http.ResponseWriter, r *http.Request, p domain.Por
 	}
 	writeJSON(w, http.StatusOK, map[string]any{
 		"web_key_prefix": plan.WebKeyPrefix, "web": web, "print_key": plan.PrintKey, "print": plan.Print,
+		"clean_key": plan.CleanKey, "clean": plan.Clean,
 		"expires_in": int(app.UploadTTL.Seconds()),
 	})
 }
@@ -304,6 +306,7 @@ type apiPhotoInput struct {
 	Height       int          `json:"height"`
 	WebKeyPrefix string       `json:"web_key_prefix"`
 	PrintKey     string       `json:"print_key"`
+	CleanKey     string       `json:"clean_key"`
 	Tags         []string     `json:"tags"`
 	Series       []string     `json:"series"`
 	Products     []string     `json:"products"`
@@ -320,7 +323,7 @@ func (in apiPhotoInput) app() app.PhotoInput {
 	return app.PhotoInput{
 		SourceHash: in.SourceHash, Slug: in.Slug, Title: in.Title, CaptionMD: in.CaptionMD, TakenAt: in.TakenAt,
 		Technical: domain.TechnicalData(in.Technical), Width: in.Width, Height: in.Height,
-		WebKeyPrefix: in.WebKeyPrefix, PrintKey: in.PrintKey, Tags: in.Tags, Series: in.Series, Products: in.Products,
+		WebKeyPrefix: in.WebKeyPrefix, PrintKey: in.PrintKey, CleanKey: in.CleanKey, Tags: in.Tags, Series: in.Series, Products: in.Products,
 		Featured: in.Featured, Status: domain.PhotoStatus(in.Status), SourceDigest: in.SourceDigest, Replace: in.Replace,
 		Overwrite: in.Overwrite, PhotoID: domain.PhotoID(in.PhotoID), KeepTexts: in.KeepTexts,
 	}

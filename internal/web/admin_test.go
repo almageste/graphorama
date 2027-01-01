@@ -95,6 +95,7 @@ func newAdminFixture(t *testing.T, mutate ...func(*Options)) *adminFixture {
 	opts.Admin.Tokens = &app.APITokens{Tokens: f.tokens, IDs: ids, Clock: f.clock}
 	f.backups = &memory.BackupRunner{Clock: f.clock}
 	opts.Admin.Backups = &app.Backups{Runner: f.backups, Clock: f.clock}
+	opts.Admin.Redo = &app.RedoWebFiles{Photos: g.Photos, WebFiles: f.webFiles, PrintFiles: f.printFiles, Images: redoImages{}, IDs: ids, Clock: f.clock}
 	for _, m := range mutate {
 		m(&opts)
 	}

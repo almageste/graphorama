@@ -39,8 +39,11 @@ type Photo struct {
 	Height       int
 	WebKeyPrefix string
 	PrintKey     string // empty if the photo is not for sale
-	Status       PhotoStatus
-	Featured     bool
+	// CleanKey is the private copy without a watermark, at the largest web size (F-93): the web files
+	// can be made again from it. Empty for a photo sent without one.
+	CleanKey string
+	Status   PhotoStatus
+	Featured bool
 	// ArtistID is the author (F-76); empty: the default artist of the portfolio, see AuthorOf.
 	ArtistID ArtistID
 	// Series lists the series of the photo: a photo can belong to several series, with its own rank

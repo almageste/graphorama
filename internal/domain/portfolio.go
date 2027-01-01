@@ -77,10 +77,13 @@ type PortfolioSettings struct {
 type Watermark struct {
 	// Text is the text of the watermark; empty: “©” followed by the name of the portfolio.
 	Text string `json:"text,omitempty"`
-	// Position: bottom-right (default), bottom-left, top-right, top-left, center.
+	// Position: bottom-right (default), bottom-left, top-right, top-left, center, repeated (all over
+	// the image, so that no crop removes it).
 	Position WatermarkPosition `json:"position,omitempty"`
 	// Opacity, between 0.05 and 1; 0: default value (0.5).
 	Opacity float64 `json:"opacity,omitempty"`
+	// Size multiplies the normal size of the watermark, between 0.5 and 5; 0: default value (1).
+	Size float64 `json:"size,omitempty"`
 }
 
 type WatermarkPosition string
@@ -91,10 +94,18 @@ const (
 	WatermarkTopRight    WatermarkPosition = "top-right"
 	WatermarkTopLeft     WatermarkPosition = "top-left"
 	WatermarkCenter      WatermarkPosition = "center"
+	WatermarkRepeated    WatermarkPosition = "repeated"
 )
 
 // DefaultWatermarkOpacity is the opacity of a watermark with no setting.
 const DefaultWatermarkOpacity = 0.5
+
+// Bounds of the size of a watermark, as a multiple of the normal size.
+const (
+	MinWatermarkSize     = 0.5
+	MaxWatermarkSize     = 5
+	DefaultWatermarkSize = 1
+)
 
 var ErrInvalidWatermark = errors.New("invalid watermark")
 
@@ -107,7 +118,7 @@ func (w Watermark) Resolve(name string) (Watermark, error) {
 	switch w.Position {
 	case "":
 		w.Position = WatermarkBottomRight
-	case WatermarkBottomRight, WatermarkBottomLeft, WatermarkTopRight, WatermarkTopLeft, WatermarkCenter:
+	case WatermarkBottomRight, WatermarkBottomLeft, WatermarkTopRight, WatermarkTopLeft, WatermarkCenter, WatermarkRepeated:
 	default:
 		return w, fmt.Errorf("position %q: %w", w.Position, ErrInvalidWatermark)
 	}
@@ -116,6 +127,12 @@ func (w Watermark) Resolve(name string) (Watermark, error) {
 		w.Opacity = DefaultWatermarkOpacity
 	case w.Opacity < 0.05 || w.Opacity > 1:
 		return w, fmt.Errorf("opacity %v: %w", w.Opacity, ErrInvalidWatermark)
+	}
+	switch {
+	case w.Size == 0:
+		w.Size = DefaultWatermarkSize
+	case !(w.Size >= MinWatermarkSize && w.Size <= MaxWatermarkSize):
+		return w, fmt.Errorf("size %v: %w", w.Size, ErrInvalidWatermark)
 	}
 	return w, nil
 }

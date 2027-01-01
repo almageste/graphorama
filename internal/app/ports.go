@@ -229,6 +229,9 @@ type PhotoRepository interface {
 	FindBySourceHash(ctx context.Context, portfolio domain.PortfolioID, hash string) (domain.Photo, error)
 	// ListAll returns every photo, whatever its status, most recent first.
 	ListAll(ctx context.Context, portfolio domain.PortfolioID) ([]domain.Photo, error)
+	// ReplaceWebFiles gives the photo another web prefix if it still has the one expected, and changes
+	// nothing else; false if the photo was deleted or its files replaced meanwhile (F-93).
+	ReplaceWebFiles(ctx context.Context, portfolio domain.PortfolioID, id domain.PhotoID, expected, prefix string) (bool, error)
 	// Delete deletes the photo, its tags, series, products and suggestions; ErrPhotoNotFound if
 	// missing.
 	Delete(ctx context.Context, portfolio domain.PortfolioID, id domain.PhotoID) error
@@ -600,6 +603,8 @@ type ProcessOptions struct {
 	Print bool
 	// AIWidth requests a copy without watermark or metadata for the AI (F-27, S-09); 0: none.
 	AIWidth int
+	// Clean requests the private copy at the largest of Widths, without watermark or metadata (F-93).
+	Clean bool
 }
 
 // Renditions are the files produced, all sRGB JPEGs without any metadata (S-02).
@@ -609,6 +614,7 @@ type Renditions struct {
 	Web           map[int][]byte
 	Print         []byte
 	AICopy        []byte
+	Clean         []byte
 }
 
 // ImageProcessor produces the web files, the print file and the copy for the AI (F-22).
@@ -637,6 +643,8 @@ type RemotePortfolio struct {
 	Locale domain.Locale
 	// Products are the names of the formats of the catalog.
 	Products []string
+	// KeepsClean: the server keeps a private copy without a watermark (F-93). Version 1.3.0 does not.
+	KeepsClean bool
 }
 
 // RemotePhoto is a photo as the admin API describes it.

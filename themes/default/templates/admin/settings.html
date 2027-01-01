@@ -29,8 +29,11 @@
 <select id="watermark_position" name="watermark_position">{{range .Body.Positions}}<option value="{{.Value}}"{{if .Selected}} selected{{end}}>{{.Label}}</option>{{end}}</select></div>
 <div><label for="watermark_opacity">{{t "Opacity"}} <span class="admin-muted">{{t "(%)"}}</span></label>
 <input id="watermark_opacity" name="watermark_opacity" type="number" min="5" max="100" step="5" required value="{{.Body.Opacity}}"></div>
+<div><label for="watermark_size">{{t "Watermark size"}} <span class="admin-muted">{{t "(%)"}}</span></label>
+<input id="watermark_size" name="watermark_size" type="number" min="50" max="500" step="5" required value="{{.Body.WatermarkSize}}"></div>
 </div>
-<p class="admin-help">{{t "Applied to the photos you publish from now on; photos already online keep their watermark. To stamp a logo instead, publish with the graphorama command and its --logo option."}}</p>
+<p class="admin-help">{{t "100% is the normal size. A watermark in a corner is easy to crop out; repeated over the whole image, a part of it always remains, and an opacity around 25% keeps it discreet."}}</p>
+<p class="admin-help">{{t "Applied to the photos you publish from now on. For the photos already online, save, then use the button at the bottom of this page. To stamp a logo instead, publish with the graphorama command and its --logo option."}}</p>
 </fieldset>
 <fieldset class="admin-fieldset">
 <legend>{{t "Notifications"}}</legend>
@@ -40,6 +43,19 @@
 </fieldset>
 <div class="admin-actions"><button class="btn" type="submit">{{t "Save"}}</button></div>
 </form>
+{{with .Body.Redo}}
+<form class="admin-form admin-form--wide" id="redo" method="post" action="{{base}}/admin/redo">
+<input type="hidden" name="csrf" value="{{$.CSRF}}">
+<fieldset class="admin-fieldset">
+<legend>{{t "Watermark of the photos already online"}}</legend>
+{{with .Ready}}<p>{{.}}</p>{{end}}
+{{with .Without}}<p>{{.}}</p>{{end}}
+{{with .State}}<p{{if $.Body.Redo.Failed}} class="admin-error"{{end}} role="status">{{.}}</p>{{end}}
+<p class="admin-help">{{t "The server makes the web files again from the private copy of each photo. Titles, tags, visibility and prints do not change, and the photos stay online meanwhile."}}</p>
+<div class="admin-actions"><button class="btn btn--secondary" type="submit"{{if not .CanStart}} disabled{{end}}>{{t "Apply the watermark to these photos"}}</button></div>
+</fieldset>
+</form>
+{{end}}
 {{with .Body.Backup}}
 <form class="admin-form admin-form--wide" id="backup" method="post" action="{{base}}/admin/backup">
 <input type="hidden" name="csrf" value="{{$.CSRF}}">

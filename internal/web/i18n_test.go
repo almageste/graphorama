@@ -241,7 +241,7 @@ func TestLocaleSwitchesGalleryAndAdmin(t *testing.T) {
 	if body := b.do("GET", "/admin/settings", nil).Body.String(); !strings.Contains(body, `<html lang="fr">`) || !strings.Contains(body, "Réglages") {
 		t.Fatalf("French by default:\n%s", body)
 	}
-	form := url.Values{"csrf": {csrf}, "name": {"Alex Photography"}, "hostnames": {"alpha.test"}, "watermark_opacity": {"50"}, "about_md": {"Hello"}, "locale": {"en"}}
+	form := url.Values{"csrf": {csrf}, "name": {"Alex Photography"}, "hostnames": {"alpha.test"}, "watermark_opacity": {"50"}, "watermark_size": {"100"}, "about_md": {"Hello"}, "locale": {"en"}}
 	if w := b.do("POST", "/admin/settings", form); w.Code != 303 {
 		t.Fatalf("saving the language: %d %s", w.Code, w.Body)
 	}

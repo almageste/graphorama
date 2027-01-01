@@ -22,6 +22,7 @@ import (
 	"github.com/almageste/graphorama/internal/adapters/argon2id"
 	"github.com/almageste/graphorama/internal/adapters/backupdir"
 	"github.com/almageste/graphorama/internal/adapters/gelato"
+	"github.com/almageste/graphorama/internal/adapters/imaging"
 	"github.com/almageste/graphorama/internal/adapters/localfs"
 	"github.com/almageste/graphorama/internal/adapters/logmail"
 	"github.com/almageste/graphorama/internal/adapters/markdown"
@@ -36,6 +37,7 @@ import (
 	"github.com/almageste/graphorama/internal/app"
 	"github.com/almageste/graphorama/internal/config"
 	"github.com/almageste/graphorama/internal/demo"
+	"github.com/almageste/graphorama/internal/domain"
 	"github.com/almageste/graphorama/internal/web"
 	"github.com/almageste/graphorama/themes"
 )
@@ -383,6 +385,12 @@ func run(ctx context.Context, logger *slog.Logger, lookup config.Lookup) error {
 		Tokens: &app.APITokens{Tokens: tokens, IDs: ids, Clock: clock},
 	}
 
+	// Web files made again from the private copies, for example with another watermark (F-93).
+	webOpts.Admin.Redo = &app.RedoWebFiles{Photos: gallery.Photos, WebFiles: publicFiles, PrintFiles: privateFiles, Images: imaging.Processor{},
+		IDs: ids, Clock: clock, Lifetime: ctx, Report: func(photo domain.PhotoID, err error) {
+			logger.Error("web files not made again", "photo", photo, "err", err)
+		}}
+
 	// Copies outside the server (F-69): made by the machine, only requested and shown here.
 	backup := "none"
 	if cfg.BackupDir != "" {
@@ -474,7 +482,7 @@ func run(ctx context.Context, logger *slog.Logger, lookup config.Lookup) error {
 	select {
 	case <-done:
 	case <-shutdownCtx.Done():
-		logger.Warn("stopped before all emails were sent: they will be retried at the next notification")
+		logger.Warn("stopped before the end of the background tasks: the emails not sent will be retried at the next notification")
 	}
 	if err := <-errc; !errors.Is(err, http.ErrServerClosed) {
 		return err

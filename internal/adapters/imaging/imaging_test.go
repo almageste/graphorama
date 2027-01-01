@@ -103,12 +103,12 @@ func TestOutputsHaveNoMetadata(t *testing.T) {
 	if md, _ := (exif.Reader{}).Read(src); !md.HasGPS || md.Orientation != 6 {
 		t.Fatalf("the test source should have GPS and an orientation: %+v", md)
 	}
-	r := process(t, src, app.ProcessOptions{Widths: domain.WebWidths, Watermark: watermark, Print: true, AIWidth: 1200})
-	files := map[string][]byte{"print": r.Print, "AI copy": r.AICopy}
+	r := process(t, src, app.ProcessOptions{Widths: domain.WebWidths, Watermark: watermark, Print: true, AIWidth: 1200, Clean: true})
+	files := map[string][]byte{"print": r.Print, "AI copy": r.AICopy, "clean copy": r.Clean}
 	for w, b := range r.Web {
 		files["web "+string(rune('0'+w/1000))+"xxx"] = b
 	}
-	if len(files) != 5 {
+	if len(files) != 6 {
 		t.Fatalf("%d files produced", len(files))
 	}
 	for name, b := range files {
@@ -172,6 +172,56 @@ func diff(a, b image.Image, r image.Rectangle) float64 {
 	return 100 * float64(changed) / float64(r.Dx()*r.Dy())
 }
 
+// F-34: size of the watermark, and repetition over the whole image so that no crop removes it.
+func TestWatermarkSizeAndRepetition(t *testing.T) {
+	src := encodeJPEG(t, scene(2400, 1600))
+	logo := image.NewNRGBA(image.Rect(0, 0, 40, 20))
+	for i := range logo.Pix {
+		logo.Pix[i] = 255
+	}
+	var mark bytes.Buffer
+	if err := png.Encode(&mark, logo); err != nil {
+		t.Fatal(err)
+	}
+	render := func(w domain.Watermark, png []byte) image.Image {
+		r := process(t, src, app.ProcessOptions{Widths: []int{1200}, Watermark: w, WatermarkPNG: png})
+		img, err := jpeg.Decode(bytes.NewReader(r.Web[1200]))
+		if err != nil {
+			t.Fatal(err)
+		}
+		return img
+	}
+	plain := render(domain.Watermark{}, nil)
+	for name, png := range map[string][]byte{"text": nil, "logo": mark.Bytes()} {
+		at := func(pos domain.WatermarkPosition, size float64) image.Image {
+			return render(domain.Watermark{Text: "© Alex", Position: pos, Opacity: 0.6, Size: size}, png)
+		}
+		if d := diff(at(domain.WatermarkBottomRight, 0), at(domain.WatermarkBottomRight, 1), plain.Bounds()); d > 0 {
+			t.Errorf("%s: size 1 is not the normal size (%.2f %%)", name, d)
+		}
+		small, large := diff(plain, at(domain.WatermarkCenter, 1), plain.Bounds()), diff(plain, at(domain.WatermarkCenter, 3), plain.Bounds())
+		if large < 4*small {
+			t.Errorf("%s: size 3 changes %.2f %% of the pixels, size 1 %.2f %%", name, large, small)
+		}
+		// Any crop of a third of the width and of the height keeps a part of the watermark.
+		repeated := at(domain.WatermarkRepeated, 1)
+		for y := 0; y+266 <= 800; y += 89 {
+			for x := 0; x+400 <= 1200; x += 100 {
+				if d := diff(plain, repeated, image.Rect(x, y, x+400, y+266)); d < 0.5 {
+					t.Errorf("%s: crop at %d,%d without a watermark (%.2f %%)", name, x, y, d)
+				}
+			}
+		}
+	}
+	// A long text at the largest size is reduced: both edges stay untouched.
+	long := render(domain.Watermark{Text: "© Alex Martin · Photographs of the mountains", Position: domain.WatermarkCenter, Opacity: 0.6, Size: 5}, nil)
+	for _, edge := range []image.Rectangle{image.Rect(0, 0, 8, 800), image.Rect(1192, 0, 1200, 800)} {
+		if d := diff(plain, long, edge); d > 0 {
+			t.Errorf("long text cut at %v (%.2f %%)", edge, d)
+		}
+	}
+}
+
 func TestWatermarkIsVisible(t *testing.T) {
 	src := encodeJPEG(t, scene(2400, 1600))
 	plain := process(t, src, app.ProcessOptions{Widths: []int{1200}})
@@ -191,6 +241,17 @@ func TestWatermarkIsVisible(t *testing.T) {
 	ai, _ := jpeg.Decode(bytes.NewReader(both.AICopy))
 	if d := diff(a, ai, corner); d > 0 {
 		t.Errorf("the AI copy carries the watermark (%.1f %%)", d)
+	}
+	// Nor does the private copy, at the largest web size: the same watermark put on it later gives the
+	// same image as at the first upload, give or take the compression (F-93).
+	clean := process(t, src, app.ProcessOptions{Widths: []int{480, 1200}, Watermark: watermark, Clean: true}).Clean
+	kept, _ := jpeg.Decode(bytes.NewReader(clean))
+	if d := diff(a, kept, corner); d > 0 || kept.Bounds().Dx() != 1200 {
+		t.Errorf("clean copy of %d px, %.1f %% of the corner changed", kept.Bounds().Dx(), d)
+	}
+	again, _ := jpeg.Decode(bytes.NewReader(process(t, clean, app.ProcessOptions{Widths: []int{480, 1200}, Watermark: watermark}).Web[1200]))
+	if d := diff(b, again, again.Bounds()); d > 0.5 {
+		t.Errorf("made again from the clean copy: %.1f %% of the pixels differ", d)
 	}
 	pr, _ := jpeg.Decode(bytes.NewReader(both.Print))
 	if pr.Bounds().Dx() != 2400 {

@@ -54,10 +54,14 @@ photo. Below 480 pixels, send a single file, under the width 480. Each one must 
 
 - in sRGB, and **without any metadata**: no EXIF, no XMP, no color profile;
 - of the same proportions as the photo, and 12 MB at most;
-- watermarked by you, if you want it to be: `GET /api/portfolio` gives the text, the position and the
-  opacity set for the site.
+- watermarked by you, if you want it to be: `GET /api/portfolio` gives the text, the position, the
+  opacity and the size set for the site (`size` is a multiple of the normal size, from 0.5 to 5). The position
+  `repeated` covers the whole image.
 
 To sell prints of the photo, add a JPEG in full definition, without a watermark. It stays private.
+
+To let the site change the watermark later, also add a copy without a watermark, as wide as the largest web
+file, without metadata and 32 MB at most. It stays private too.
 
 ### 2. Send them
 
@@ -92,7 +96,9 @@ the site; with S3 storage, it is a full address. It is valid for `expires_in` se
 curl -X PUT -H "Content-Type: image/jpeg" --data-binary @480.jpg "$GRAPHORAMA/uploads/web/…"
 ```
 
-With `"print": true`, the answer also holds `print_key` and `print`, for the print file.
+With `"print": true`, the answer also holds `print_key` and `print`, for the print file. With `"clean": true`, it holds
+`clean_key` and `clean`, for the copy without a watermark (servers that announce `"keeps_clean": true` in
+`GET /api/portfolio`).
 
 Two optional fields check, before anything is sent, that you are not about to replace another photo:
 `image` (`source_hash`, `source_digest`, `taken_at`, `width`, `height`) and `replace`. They have the same
@@ -126,6 +132,7 @@ The photo is online as soon as the answer arrives: `201` if it is new, `200` if 
 | `width`, `height` | required | Size of the original in pixels, once upright |
 | `web_key_prefix` | required | Given in step 2 |
 | `print_key` | | Given in step 2, for a photo on sale |
+| `clean_key` | | Given in step 2, for the copy without a watermark. Without it, the photo loses the one it had |
 | `products` | | Print sizes on offer, by their name in the catalog. Requires a print file. A numbered art print only shows on the site once its [edition](sales.md#limited-editions) is created in the administration |
 | `slug` | | End of the address. By default, made from the title and then kept |
 | `caption_md` | | Caption, in Markdown |
@@ -186,7 +193,7 @@ publishing would change nothing. To update the photo, publish with its `id` in `
 {
   "slug": "portfolio", "name": "Lou Martin · Photographs", "url": "https://photos.example.com",
   "locale": "en", "web_widths": [480, 1200, 2000],
-  "watermark": {"text": "© Lou Martin · Photographs", "position": "bottom-right", "opacity": 0.5},
+  "watermark": {"text": "© Lou Martin · Photographs", "position": "bottom-right", "opacity": 0.5, "size": 1}, "keeps_clean": true,
   "products": ["30 × 45 cm", "A4"]
 }
 ```
