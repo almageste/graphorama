@@ -12,6 +12,7 @@ Une page pour chaque tâche. Si la galerie n'est pas encore installée, commence
 | Se connecter, publier des photos, les classer en séries et par tags | [Administration web](admin.md) |
 | Changer les couleurs, les polices, le logo et les textes | [Thèmes et apparence](themes.md) |
 | Publier un dossier entier depuis votre ordinateur | [La commande `graphorama`](cli.md) |
+| Changer de disque, passer à un NAS, retrouver un original, reconstruire la galerie | [Ranger et déplacer ses photos](disks.md) |
 | Vendre des tirages par carte, et les faire imprimer | [Vendre des tirages en ligne](sales.md) |
 | Vendre des tirages numérotés, tenir leur registre, imprimer un certificat | [Éditions limitées](sales.md#éditions-limitées) |
 | Montrer et vendre vos livres photo | [Livres photo](admin.md#livres-photo) |

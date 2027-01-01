@@ -12,6 +12,7 @@ To see what it does first, watch the [video tour](tour.md).
 | Sign in, publish photos, sort them into series and tags | [Web administration](admin.md) |
 | Change the colors, the fonts, the logo and the texts | [Themes and appearance](themes.md) |
 | Publish a whole folder from your computer | [The `graphorama` command](cli.md) |
+| Change disks, move to a NAS, find an original, rebuild the gallery | [Sort and move your photos](disks.md) |
 | Sell prints by card, and have them printed | [Sell prints online](sales.md) |
 | Sell numbered prints, keep their register, print a certificate | [Limited editions](sales.md#limited-editions) |
 | Show and sell your photo books | [Photo books](admin.md#photo-books) |
