@@ -169,7 +169,7 @@ func masterState(id domain.MasterFolderID, known, paths map[domain.MasterFolderI
 	dir := paths[id]
 	if m, err := readMarker(dir); dir != "" && err == nil && len(overwritten(dir, m.ID, known, paths)) > 0 {
 		return fmt.Sprintf("not plugged in: “%s” is in its place", known[m.ID]),
-			fmt.Sprintf("If “%s” was copied to %s, give “%s” its identifier back: graphorama master add \"%s\" \"%s\"", known[m.ID], dir, known[id], known[id], dir)
+			fmt.Sprintf("If “%s” was copied to %s, give “%s” its identifier back: graphorama master add \"%s\" \"%s\" --copy", known[m.ID], dir, known[id], known[id], dir)
 	}
 	return "not plugged in", ""
 }
@@ -236,22 +236,26 @@ func runMasterAdd(ctx context.Context, args []string, e env) error {
 		}
 	}
 	switch {
-	case restored: // a disk was copied over it
+	case restored && (*copied || (!*moved && pluggedIn(paths[found.ID], found.ID))): // a disk was copied over it
 	case errors.Is(err, fs.ErrNotExist):
 		id = domain.MasterFolderID(system.UUIDGenerator{}.NewID())
 	case err != nil:
 		return err
-	case known[id] != "" && paths[id] != dir:
+	case known[found.ID] != "" && paths[found.ID] != dir:
 		// The identifier came with the files: is it the same folder, or a copy of it?
 		isCopy := *copied
 		if !*moved && !*copied {
-			if pluggedIn(paths[id], id) {
-				fmt.Fprintf(e.stdout, "Copy of “%s”, which is still in %s\n", known[id], paths[id])
+			if pluggedIn(paths[found.ID], found.ID) {
+				fmt.Fprintf(e.stdout, "Copy of “%s”, which is still in %s\n", known[found.ID], paths[found.ID])
 				isCopy = true
-			} else if isCopy, err = e.askCopy(known[id]); err != nil {
+			} else if isCopy, err = e.askCopy(known[found.ID]); err != nil {
 				return err
 			}
 		}
+		if restored = restored && isCopy; restored {
+			break
+		}
+		id = found.ID
 		if isCopy {
 			id = domain.MasterFolderID(system.UUIDGenerator{}.NewID())
 		}
