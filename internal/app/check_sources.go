@@ -163,6 +163,16 @@ func (uc *CheckSources) DiskContents(checks []SourceCheck) map[domain.MasterFold
 // diskPair is a disk and a more recent one.
 type diskPair struct{ from, to domain.MasterFolderID }
 
+// copyState tells whether a disk is the copy of another one. With exactly half of its photos, it is
+// only perhaps one: another file at the very place of a photo is reported, a missing photo is not.
+type copyState int
+
+const (
+	notCopy copyState = iota
+	perhapsCopy
+	isCopyOf
+)
+
 // pairKind is a pair of disks for one kind of file: the originals and the exports can be on
 // different disks.
 type pairKind struct {
@@ -208,16 +218,24 @@ func (uc *CheckSources) compareCopies(ctx context.Context, checks []SourceCheck)
 	}
 	// “A/lake.jpg” found at “disk1/A/lake.jpg” means that the disk was copied in “disk1/”.
 	folders := map[domain.MasterFolderID][]string{}
-	isCopy := func(p diskPair) bool {
-		exports, originals := pairKind{p, domain.SourceExport}, pairKind{p, domain.SourceOriginal}
-		return 2*copied[exports] > total[exports] || 2*copied[originals] > total[originals]
+	isCopy := func(p diskPair) copyState {
+		state := notCopy
+		for _, kind := range []domain.SourceKind{domain.SourceExport, domain.SourceOriginal} {
+			switch n := 2*copied[pairKind{p, kind}] - total[pairKind{p, kind}]; {
+			case n > 0:
+				return isCopyOf
+			case n == 0 && copied[pairKind{p, kind}] > 0:
+				state = perhapsCopy
+			}
+		}
+		return state
 	}
 	for _, c := range checks {
 		for _, kind := range []domain.SourceKind{domain.SourceExport, domain.SourceOriginal} {
 			for _, known := range c.recorded(kind) {
 				for _, l := range c.recorded(kind) {
 					folder, ok := strings.CutSuffix(l.Path, known.Path)
-					if ok && isCopy(diskPair{known.Master, l.Master}) && (folder == "" || strings.HasSuffix(folder, "/")) && !slices.Contains(folders[l.Master], folder) {
+					if ok && isCopy(diskPair{known.Master, l.Master}) != notCopy && (folder == "" || strings.HasSuffix(folder, "/")) && !slices.Contains(folders[l.Master], folder) {
 						folders[l.Master] = append(folders[l.Master], folder)
 					}
 				}
@@ -226,7 +244,7 @@ func (uc *CheckSources) compareCopies(ctx context.Context, checks []SourceCheck)
 	}
 	for i := range checks {
 		for _, to := range plugged {
-			if err := uc.compareCopy(ctx, &checks[i], to, folders[to], func(from domain.MasterFolderID) bool { return isCopy(diskPair{from, to}) }); err != nil {
+			if err := uc.compareCopy(ctx, &checks[i], to, folders[to], func(from domain.MasterFolderID) copyState { return isCopy(diskPair{from, to}) }); err != nil {
 				return err
 			}
 		}
@@ -235,13 +253,13 @@ func (uc *CheckSources) compareCopies(ctx context.Context, checks []SourceCheck)
 }
 
 // compareCopy looks for a photo of other disks on the one where they were copied.
-func (uc *CheckSources) compareCopy(ctx context.Context, c *SourceCheck, to domain.MasterFolderID, folders []string, isCopy func(from domain.MasterFolderID) bool) error {
+func (uc *CheckSources) compareCopy(ctx context.Context, c *SourceCheck, to domain.MasterFolderID, folders []string, isCopy func(from domain.MasterFolderID) copyState) error {
 	lost := false
 	for _, kind := range []domain.SourceKind{domain.SourceExport, domain.SourceOriginal} {
 		list := c.recorded(kind)
 		if (kind == domain.SourceOriginal && c.Record != nil && c.Record.OriginalIsExport()) ||
 			slices.ContainsFunc(list, func(l domain.SourceLocation) bool { return l.Master == to }) ||
-			!slices.ContainsFunc(list, func(l domain.SourceLocation) bool { return isCopy(l.Master) }) {
+			!slices.ContainsFunc(list, func(l domain.SourceLocation) bool { return isCopy(l.Master) != notCopy }) {
 			continue
 		}
 		// Renamed in the copy? Its name was already looked for.
@@ -266,7 +284,7 @@ func (uc *CheckSources) compareCopy(ctx context.Context, c *SourceCheck, to doma
 		}
 		if conflict != nil {
 			c.Conflicts = append(c.Conflicts, *conflict)
-		} else {
+		} else if slices.ContainsFunc(list, func(l domain.SourceLocation) bool { return isCopy(l.Master) == isCopyOf }) {
 			lost = true
 		}
 	}
@@ -277,9 +295,9 @@ func (uc *CheckSources) compareCopy(ctx context.Context, c *SourceCheck, to doma
 }
 
 // conflict finds the other file that is where the copy of a photo should be.
-func (uc *CheckSources) conflict(ctx context.Context, list []domain.SourceLocation, to domain.MasterFolderID, folders []string, isCopy func(from domain.MasterFolderID) bool) (*SourceConflict, error) {
+func (uc *CheckSources) conflict(ctx context.Context, list []domain.SourceLocation, to domain.MasterFolderID, folders []string, isCopy func(from domain.MasterFolderID) copyState) (*SourceConflict, error) {
 	for _, known := range list {
-		if !isCopy(known.Master) {
+		if isCopy(known.Master) == notCopy {
 			continue
 		}
 		for _, folder := range folders {

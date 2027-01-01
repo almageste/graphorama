@@ -336,6 +336,25 @@ func TestSyncTwoDisksWithACommonPhoto(t *testing.T) {
 	without(t, p.run("", "sync"), "⚠", "conflict")
 }
 
+// With two photos online, one of which was replaced, half of the disk is still on the NAS (F-89).
+func TestSyncConflictOnHalfOfADisk(t *testing.T) {
+	p := photographer{t, startGallery(t), t.TempDir()}
+	root, err := realPath(t.TempDir())
+	if err != nil {
+		t.Fatal(err)
+	}
+	disk, nas := filepath.Join(root, "disk"), filepath.Join(root, "nas")
+	save(t, filepath.Join(disk, "A", "0001.jpg"), plainJPEG(t, 900, 600, 20))
+	save(t, filepath.Join(disk, "A", "0002.jpg"), plainJPEG(t, 900, 600, 60))
+	p.run("", "master", "add", "Disk", disk)
+	p.run("", "push", filepath.Join(disk, "A"))
+	copyAll(t, filepath.Join(disk, "A", "0002.jpg"), filepath.Join(nas, "A", "0002.jpg"))
+	p.run("", "master", "add", "NAS", nas)
+	without(t, p.run("", "sync"), "⚠") // an ordinary disk with a photo in common, for all we know
+	save(t, filepath.Join(nas, "A", "0001.jpg"), plainJPEG(t, 900, 600, 200))
+	wantAll(t, p.run("", "sync"), "conflict: NAS: A/0001.jpg is not the same file as Disk: A/0001.jpg")
+}
+
 // A copy that was not finished, or whose files were all replaced, holds too few photos to be taken for
 // a copy: the count of each disk tells it (F-89).
 func TestSyncCountsThePhotosOfEachDisk(t *testing.T) {
