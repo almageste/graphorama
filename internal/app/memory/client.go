@@ -59,7 +59,7 @@ func (c *GalleryClient) Portfolio(ctx context.Context) (app.RemotePortfolio, err
 		labels = append(labels, p.Label)
 	}
 	return app.RemotePortfolio{Products: labels, Slug: c.Portfolio_.Slug, Name: c.Portfolio_.Name, URL: c.BaseURL,
-		WebWidths: domain.WebWidths, Watermark: wm, Locale: c.Portfolio_.Settings.Locale}, nil
+		WebWidths: domain.WebWidths, Watermark: wm, Locale: c.Portfolio_.Settings.Locale, KeepsClean: true}, nil
 }
 
 func (c *GalleryClient) Presign(ctx context.Context, req app.UploadRequest) (app.UploadPlan, error) {

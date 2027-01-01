@@ -87,7 +87,7 @@ func GalleryClient(t *testing.T, newClient func(t *testing.T) app.GalleryClient)
 	// upload sends every planned size and returns the publication input.
 	upload := func(t *testing.T, c app.GalleryClient, hash string, print bool) app.PhotoInput {
 		t.Helper()
-		plan, err := c.Presign(ctx, app.UploadRequest{Widths: domain.WebWidths, Print: print})
+		plan, err := c.Presign(ctx, app.UploadRequest{Widths: domain.WebWidths, Print: print, Clean: true})
 		if err != nil {
 			t.Fatal(err)
 		}
@@ -98,6 +98,13 @@ func GalleryClient(t *testing.T, newClient func(t *testing.T) app.GalleryClient)
 		}
 		in := app.PhotoInput{SourceHash: hash, Title: "Lac d'automne", Width: 2000, Height: 1333,
 			WebKeyPrefix: plan.WebKeyPrefix, Tags: []string{"Lac", "Automne"}, Series: []string{"Alpes"}}
+		if plan.Clean == nil {
+			t.Fatal("no URL for the copy without a watermark")
+		}
+		if err := c.Upload(ctx, *plan.Clean, webFiles[2000]); err != nil {
+			t.Fatal(err)
+		}
+		in.CleanKey = plan.CleanKey
 		if print {
 			if plan.Print == nil {
 				t.Fatal("no URL for the print file")
@@ -121,7 +128,7 @@ func GalleryClient(t *testing.T, newClient func(t *testing.T) app.GalleryClient)
 		if p.Locale == "" {
 			t.Error("portfolio without a language")
 		}
-		if p.Watermark.Text == "" || p.Watermark.Position == "" || p.Watermark.Opacity == 0 || p.Watermark.Size == 0 {
+		if p.Watermark.Text == "" || p.Watermark.Position == "" || p.Watermark.Opacity == 0 || p.Watermark.Size == 0 || !p.KeepsClean {
 			t.Errorf("watermark not resolved: %+v", p.Watermark)
 		}
 	})
@@ -180,7 +187,7 @@ func GalleryClient(t *testing.T, newClient func(t *testing.T) app.GalleryClient)
 		}
 		// The files of the first push are no longer waiting: each push sends its own (S-01).
 		sent := upload(t, c, "sha256:cc", false)
-		in.WebKeyPrefix = sent.WebKeyPrefix
+		in.WebKeyPrefix, in.CleanKey = sent.WebKeyPrefix, sent.CleanKey
 		_, _, err = c.Publish(ctx, in)
 		oe, ok := errors.AsType[*app.OverwriteError](err)
 		if !ok || !errors.Is(err, app.ErrWouldOverwrite) || len(oe.Changes) != 1 || oe.Changes[0] != want || oe.Photo != "Lac d'automne" {

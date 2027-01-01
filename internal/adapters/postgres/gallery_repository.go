@@ -27,7 +27,7 @@ var _ app.PhotoRepository = PhotoRepository{}
 
 const photoColumns = `p.id, p.portfolio_id, p.source_hash, p.source_digest, p.slug, p.title, p.caption_md, p.taken_at, p.taken_at_offset,
 	p.camera, p.lens, p.focal_mm, p.aperture, p.shutter, p.iso, p.width, p.height,
-	p.web_key_prefix, p.print_key, p.status, p.featured, p.position, p.created_at, p.updated_at, p.revision, p.push_revision, coalesce(p.artist_id::text, ''),
+	p.web_key_prefix, p.print_key, p.clean_key, p.status, p.featured, p.position, p.created_at, p.updated_at, p.revision, p.push_revision, coalesce(p.artist_id::text, ''),
 	ARRAY(SELECT ps.series_id::text FROM photo_series ps JOIN series s ON s.id = ps.series_id
 		WHERE ps.portfolio_id = p.portfolio_id AND ps.photo_id = p.id ORDER BY s.position, s.title, s.id),
 	ARRAY(SELECT ps.position FROM photo_series ps JOIN series s ON s.id = ps.series_id
@@ -35,19 +35,19 @@ const photoColumns = `p.id, p.portfolio_id, p.source_hash, p.source_digest, p.sl
 
 func scanPhoto(row pgx.Row) (domain.Photo, error) {
 	var p domain.Photo
-	var caption, camera, lens, shutter, printKey, digest *string
+	var caption, camera, lens, shutter, printKey, cleanKey, digest *string
 	var focal, aperture *float32
 	var iso, takenOffset *int
 	var seriesIDs []string
 	var seriesPositions []int32
 	err := row.Scan(&p.ID, &p.PortfolioID, &p.SourceHash, &digest, &p.Slug, &p.Title, &caption, &p.TakenAt, &takenOffset,
 		&camera, &lens, &focal, &aperture, &shutter, &iso, &p.Width, &p.Height,
-		&p.WebKeyPrefix, &printKey, &p.Status, &p.Featured, &p.Position, &p.CreatedAt, &p.UpdatedAt, &p.Revision, &p.PushRevision, &p.ArtistID,
+		&p.WebKeyPrefix, &printKey, &cleanKey, &p.Status, &p.Featured, &p.Position, &p.CreatedAt, &p.UpdatedAt, &p.Revision, &p.PushRevision, &p.ArtistID,
 		&seriesIDs, &seriesPositions)
 	if err != nil {
 		return domain.Photo{}, err
 	}
-	p.CaptionMD, p.PrintKey, p.SourceDigest = deref(caption), deref(printKey), deref(digest)
+	p.CaptionMD, p.PrintKey, p.CleanKey, p.SourceDigest = deref(caption), deref(printKey), deref(cleanKey), deref(digest)
 	p.Technical = domain.TechnicalData{Camera: deref(camera), Lens: deref(lens), Shutter: deref(shutter)}
 	p.Technical.FocalMM, p.Technical.Aperture = fromReal(focal), fromReal(aperture)
 	if iso != nil {
@@ -119,6 +119,12 @@ func nullIfZero[T comparable](v T) *T {
 	return &v
 }
 
+func (r PhotoRepository) ReplaceWebFiles(ctx context.Context, pid domain.PortfolioID, id domain.PhotoID, expected, prefix string) (bool, error) {
+	tag, err := r.Pool.Exec(ctx, `UPDATE photos SET web_key_prefix = $4 WHERE portfolio_id = $1 AND id = $2 AND web_key_prefix = $3`,
+		pid, id, expected, prefix)
+	return tag.RowsAffected() == 1, err
+}
+
 // Save stores the photo and replaces its series, in a single transaction (F-10).
 func (r PhotoRepository) Save(ctx context.Context, p domain.Photo) error {
 	if p.ArtistID != "" && !isUUID(string(p.ArtistID)) {
@@ -129,23 +135,23 @@ func (r PhotoRepository) Save(ctx context.Context, p domain.Photo) error {
 		tag, err := tx.Exec(ctx, `
 			INSERT INTO photos (id, portfolio_id, source_hash, slug, title, caption_md, taken_at,
 				camera, lens, focal_mm, aperture, shutter, iso, width, height,
-				web_key_prefix, print_key, status, featured, position, created_at, updated_at, taken_at_offset, source_digest, revision, push_revision, artist_id)
-			VALUES ($1, $2, $3, $4, $5, $6, $7, $8, $9, $10, $11, $12, $13, $14, $15, $16, $17, $18, $19, $20, $21, $22, $23, $24, $25, $26, $27)
+				web_key_prefix, print_key, status, featured, position, created_at, updated_at, taken_at_offset, source_digest, revision, push_revision, artist_id, clean_key)
+			VALUES ($1, $2, $3, $4, $5, $6, $7, $8, $9, $10, $11, $12, $13, $14, $15, $16, $17, $18, $19, $20, $21, $22, $23, $24, $25, $26, $27, $28)
 			ON CONFLICT (id) DO UPDATE SET
 				source_hash = EXCLUDED.source_hash, slug = EXCLUDED.slug, title = EXCLUDED.title,
 				caption_md = EXCLUDED.caption_md, taken_at = EXCLUDED.taken_at, taken_at_offset = EXCLUDED.taken_at_offset, source_digest = EXCLUDED.source_digest, camera = EXCLUDED.camera,
 				lens = EXCLUDED.lens, focal_mm = EXCLUDED.focal_mm, aperture = EXCLUDED.aperture,
 				shutter = EXCLUDED.shutter, iso = EXCLUDED.iso, width = EXCLUDED.width, height = EXCLUDED.height,
-				web_key_prefix = EXCLUDED.web_key_prefix, print_key = EXCLUDED.print_key, status = EXCLUDED.status,
+				web_key_prefix = EXCLUDED.web_key_prefix, print_key = EXCLUDED.print_key, clean_key = EXCLUDED.clean_key, status = EXCLUDED.status,
 				featured = EXCLUDED.featured, position = EXCLUDED.position, updated_at = EXCLUDED.updated_at,
 				revision = EXCLUDED.revision, push_revision = EXCLUDED.push_revision, artist_id = EXCLUDED.artist_id
 			WHERE photos.portfolio_id = EXCLUDED.portfolio_id`,
 			p.ID, p.PortfolioID, p.SourceHash, p.Slug, p.Title, nullIfZero(p.CaptionMD), p.TakenAt,
 			nullIfZero(t.Camera), nullIfZero(t.Lens), nullIfZero(t.FocalMM), nullIfZero(t.Aperture), nullIfZero(t.Shutter), nullIfZero(t.ISO),
-			p.Width, p.Height, p.WebKeyPrefix, nullIfZero(p.PrintKey), p.Status, p.Featured, p.Position, p.CreatedAt, p.UpdatedAt, takenOffset(p.TakenAt), nullIfZero(p.SourceDigest), p.Revision, p.PushRevision, nullIfZero(string(p.ArtistID)))
+			p.Width, p.Height, p.WebKeyPrefix, nullIfZero(p.PrintKey), p.Status, p.Featured, p.Position, p.CreatedAt, p.UpdatedAt, takenOffset(p.TakenAt), nullIfZero(p.SourceDigest), p.Revision, p.PushRevision, nullIfZero(string(p.ArtistID)), nullIfZero(p.CleanKey))
 		constraint, unique := uniqueConstraint(err)
 		switch {
-		case unique && (constraint == "photos_web_key_prefix_key" || constraint == "photos_print_key_key"):
+		case unique && (constraint == "photos_web_key_prefix_key" || constraint == "photos_print_key_key" || constraint == "photos_clean_key_key"):
 			return fmt.Errorf("photo %s: %w", p.Slug, app.ErrFileKeyInUse)
 		case unique:
 			return fmt.Errorf("photo %s: %w", p.Slug, app.ErrDuplicateSlug)

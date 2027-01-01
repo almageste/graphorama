@@ -3,6 +3,8 @@
 import { stripJPEG } from './photo-file.js';
 
 export const WEB_QUALITY = 0.8;
+/** Private copy without a watermark, from which the server makes the web files again (F-93). */
+export const CLEAN_QUALITY = 0.94;
 
 /** The browser cannot hold an image of this size. */
 export class TooLarge extends Error {}

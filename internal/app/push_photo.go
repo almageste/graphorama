@@ -266,7 +266,9 @@ func (uc PushPhoto) Execute(ctx context.Context, portfolio RemotePortfolio, src 
 		widths = domain.WebWidths
 	}
 	popts := ProcessOptions{Widths: widths, Orientation: meta.Orientation, Watermark: portfolio.Watermark,
-		WatermarkPNG: opts.WatermarkPNG, Print: forSale}
+		WatermarkPNG: opts.WatermarkPNG, Print: forSale,
+		// The server only knows the text of the watermark: it could not put the logo back (F-93).
+		Clean: portfolio.KeepsClean && len(opts.WatermarkPNG) == 0}
 	if ai {
 		popts.AIWidth = AIImageWidth
 	}
@@ -361,7 +363,7 @@ func (uc PushPhoto) Execute(ctx context.Context, portfolio RemotePortfolio, src 
 			in.Overwrite = true
 		}
 	}
-	plan, err := uc.Client.Presign(ctx, UploadRequest{Widths: widths, Print: forSale, Replace: in.Replace,
+	plan, err := uc.Client.Presign(ctx, UploadRequest{Widths: widths, Print: forSale, Clean: popts.Clean, Replace: in.Replace,
 		Image: &ImageIdentity{SourceHash: identity, Digest: digest, TakenAt: meta.TakenAt, Width: r.Width, Height: r.Height}})
 	if err != nil {
 		return res, fmt.Errorf("preparing the upload: %w", err)
@@ -384,6 +386,12 @@ func (uc PushPhoto) Execute(ctx context.Context, portfolio RemotePortfolio, src 
 		}
 		jobs = append(jobs, job{*plan.Print, r.Print})
 	}
+	if popts.Clean {
+		if plan.Clean == nil {
+			return res, fmt.Errorf("no URL for the copy without a watermark: %w", ErrInvalidUpload)
+		}
+		jobs = append(jobs, job{*plan.Clean, r.Clean})
+	}
 	// The files are sent in parallel: sending is limited by the network, not by the processor.
 	errs := make([]error, len(jobs))
 	var wg sync.WaitGroup
@@ -397,7 +405,7 @@ func (uc PushPhoto) Execute(ctx context.Context, portfolio RemotePortfolio, src 
 		return res, fmt.Errorf("sending the files: %w", err)
 	}
 
-	in.WebKeyPrefix, in.PrintKey = plan.WebKeyPrefix, plan.PrintKey
+	in.WebKeyPrefix, in.PrintKey, in.CleanKey = plan.WebKeyPrefix, plan.PrintKey, plan.CleanKey
 	res.Photo, res.Created, err = uc.Client.Publish(ctx, in)
 	if err != nil {
 		return res, fmt.Errorf("publication: %w", err)

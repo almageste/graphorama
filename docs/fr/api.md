@@ -63,6 +63,9 @@ En dessous de 480 pixels, envoyez un seul fichier, à la largeur 480. Chacun doi
 
 Pour vendre des tirages de la photo, ajoutez un JPEG en pleine définition, sans filigrane. Il reste privé.
 
+Pour que le site puisse changer le filigrane plus tard, ajoutez aussi une copie sans filigrane, aussi large que
+le plus grand fichier web, sans métadonnées et de 32 Mo au plus. Elle reste privée elle aussi.
+
 ### 2. Les envoyer
 
 `POST /api/uploads/presign`
@@ -97,6 +100,8 @@ curl -X PUT -H "Content-Type: image/jpeg" --data-binary @480.jpg "$GRAPHORAMA/up
 ```
 
 Avec `"print": true`, la réponse contient aussi `print_key` et `print`, pour le fichier d'impression.
+Avec `"clean": true`, elle contient `clean_key` et `clean`, pour la copie sans filigrane (serveurs qui annoncent
+`"keeps_clean": true` dans `GET /api/portfolio`).
 
 Deux champs facultatifs vérifient, avant tout envoi, que vous n'allez pas remplacer une autre photo : `image`
 (`source_hash`, `source_digest`, `taken_at`, `width`, `height`) et `replace`. Ils ont le même sens que plus
@@ -130,6 +135,7 @@ La photo est en ligne dès la réponse : `201` si elle est nouvelle, `200` si el
 | `width`, `height` | obligatoires | Taille de l'original en pixels, une fois redressé |
 | `web_key_prefix` | obligatoire | Donné à l'étape 2 |
 | `print_key` | | Donné à l'étape 2, pour une photo en vente |
+| `clean_key` | | Donné à l'étape 2, pour la copie sans filigrane. Sans lui, la photo perd celle qu'elle avait |
 | `products` | | Formats proposés, par leur nom dans le catalogue. Demande un fichier d'impression. Un tirage d'art numéroté n'apparaît sur le site qu'une fois son [édition](sales.md#éditions-limitées) créée dans l'administration |
 | `slug` | | Fin de l'adresse. Par défaut, tirée du titre puis conservée |
 | `caption_md` | | Légende, en Markdown |
@@ -191,7 +197,7 @@ que publier ne changerait rien. Pour mettre la photo à jour, publiez avec son `
 {
   "slug": "portfolio", "name": "Lou Martin · Photographies", "url": "https://photos.example.com",
   "locale": "fr", "web_widths": [480, 1200, 2000],
-  "watermark": {"text": "© Lou Martin · Photographies", "position": "bottom-right", "opacity": 0.5, "size": 1},
+  "watermark": {"text": "© Lou Martin · Photographies", "position": "bottom-right", "opacity": 0.5, "size": 1}, "keeps_clean": true,
   "products": ["30 × 45 cm", "A4"]
 }
 ```

@@ -103,12 +103,12 @@ func TestOutputsHaveNoMetadata(t *testing.T) {
 	if md, _ := (exif.Reader{}).Read(src); !md.HasGPS || md.Orientation != 6 {
 		t.Fatalf("the test source should have GPS and an orientation: %+v", md)
 	}
-	r := process(t, src, app.ProcessOptions{Widths: domain.WebWidths, Watermark: watermark, Print: true, AIWidth: 1200})
-	files := map[string][]byte{"print": r.Print, "AI copy": r.AICopy}
+	r := process(t, src, app.ProcessOptions{Widths: domain.WebWidths, Watermark: watermark, Print: true, AIWidth: 1200, Clean: true})
+	files := map[string][]byte{"print": r.Print, "AI copy": r.AICopy, "clean copy": r.Clean}
 	for w, b := range r.Web {
 		files["web "+string(rune('0'+w/1000))+"xxx"] = b
 	}
-	if len(files) != 5 {
+	if len(files) != 6 {
 		t.Fatalf("%d files produced", len(files))
 	}
 	for name, b := range files {
@@ -241,6 +241,17 @@ func TestWatermarkIsVisible(t *testing.T) {
 	ai, _ := jpeg.Decode(bytes.NewReader(both.AICopy))
 	if d := diff(a, ai, corner); d > 0 {
 		t.Errorf("the AI copy carries the watermark (%.1f %%)", d)
+	}
+	// Nor does the private copy, at the largest web size: the same watermark put on it later gives the
+	// same image as at the first upload, give or take the compression (F-93).
+	clean := process(t, src, app.ProcessOptions{Widths: []int{480, 1200}, Watermark: watermark, Clean: true}).Clean
+	kept, _ := jpeg.Decode(bytes.NewReader(clean))
+	if d := diff(a, kept, corner); d > 0 || kept.Bounds().Dx() != 1200 {
+		t.Errorf("clean copy of %d px, %.1f %% of the corner changed", kept.Bounds().Dx(), d)
+	}
+	again, _ := jpeg.Decode(bytes.NewReader(process(t, clean, app.ProcessOptions{Widths: []int{480, 1200}, Watermark: watermark}).Web[1200]))
+	if d := diff(b, again, again.Bounds()); d > 0.5 {
+		t.Errorf("made again from the clean copy: %.1f %% of the pixels differ", d)
 	}
 	pr, _ := jpeg.Decode(bytes.NewReader(both.Print))
 	if pr.Bounds().Dx() != 2400 {

@@ -227,7 +227,7 @@ func TestPushListHideDelete(t *testing.T) {
 		t.Fatalf("%v\n%s", err, out)
 	}
 	for _, want := range []string{"Portfolio “Photos d'Alex”", "EXIF: Panasonic", "GPS found in the source",
-		"1600 × 1000, 4 files", "Archive: 2 original(s) sent", "✓ Lac d'automne (created)", "/photos/lac-d-automne"} {
+		"1600 × 1000, 5 files", "Archive: 2 original(s) sent", "✓ Lac d'automne (created)", "/photos/lac-d-automne"} {
 		if !strings.Contains(out, want) {
 			t.Errorf("output without %q:\n%s", want, out)
 		}

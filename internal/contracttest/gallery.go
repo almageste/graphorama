@@ -307,9 +307,29 @@ func Gallery(t *testing.T, newRepos func(t *testing.T) GalleryRepos) {
 		photo(t, f, f.b, "lac")
 	})
 
+	t.Run("replaces the web files of a photo only if they are still the expected ones (F-93)", func(t *testing.T) {
+		f := setup(t)
+		lac := photo(t, f, f.a, "lac", func(p *domain.Photo) { p.CleanKey = string(f.a) + "/c/clean.jpg" })
+		for _, c := range []struct {
+			pid              domain.PortfolioID
+			expected, prefix string
+			want             bool
+		}{{f.b, lac.WebKeyPrefix, "x/1", false}, {f.a, "another", "x/2", false}, {f.a, lac.WebKeyPrefix, "x/3", true}, {f.a, lac.WebKeyPrefix, "x/4", false}} {
+			if ok, err := f.Photos.ReplaceWebFiles(ctx, c.pid, lac.ID, c.expected, c.prefix); err != nil || ok != c.want {
+				t.Errorf("%+v: %v %v", c, ok, err)
+			}
+		}
+		got, err := f.Photos.FindByID(ctx, f.a, lac.ID)
+		if err != nil || got.WebKeyPrefix != "x/3" || got.CleanKey != lac.CleanKey || got.Title != lac.Title || got.Revision != lac.Revision {
+			t.Errorf("%+v %v", got, err)
+		}
+	})
+
 	t.Run("refuses two photos sharing a file (S-01)", func(t *testing.T) {
 		f := setup(t)
-		lac := photo(t, f, f.a, "lac", func(p *domain.Photo) { p.PrintKey = string(f.a) + "/tirage-lac/print.jpg" })
+		lac := photo(t, f, f.a, "lac", func(p *domain.Photo) {
+			p.PrintKey, p.CleanKey = string(f.a)+"/tirage-lac/print.jpg", string(f.a)+"/lac/clean.jpg"
+		})
 		other := func(slug string, mutate func(*domain.Photo)) domain.Photo {
 			p := domain.Photo{ID: domain.PhotoID(id(f)), PortfolioID: f.a, SourceHash: "sha-" + slug, Slug: slug, Title: slug,
 				Width: 1, Height: 1, WebKeyPrefix: string(f.a) + "/" + slug, Status: domain.PhotoPublished, CreatedAt: base, UpdatedAt: base}
@@ -321,6 +341,9 @@ func Gallery(t *testing.T, newRepos func(t *testing.T) GalleryRepos) {
 		}
 		if err := f.Photos.Save(ctx, other("tirage", func(p *domain.Photo) { p.PrintKey = lac.PrintKey })); !errors.Is(err, app.ErrFileKeyInUse) {
 			t.Errorf("shared print file: %v", err)
+		}
+		if err := f.Photos.Save(ctx, other("clean", func(p *domain.Photo) { p.CleanKey = lac.CleanKey })); !errors.Is(err, app.ErrFileKeyInUse) {
+			t.Errorf("shared copy without a watermark: %v", err)
 		}
 		// Without a print file, no conflict; and a photo keeps its own keys.
 		photo(t, f, f.a, "sans-tirage")

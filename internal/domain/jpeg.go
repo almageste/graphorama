@@ -4,11 +4,15 @@ import (
 	"encoding/binary"
 	"errors"
 	"fmt"
+	"slices"
 )
 
 // MaxWebFileBytes bounds a web file, which is read whole before it is published. The largest size,
 // compressed, weighs a few megabytes at most: a heavier file is an original.
 const MaxWebFileBytes = 12 << 20
+
+// MaxCleanFileBytes bounds the private copy without a watermark (F-93), compressed less than a web file.
+const MaxCleanFileBytes = 32 << 20
 
 // WebHeightTolerance is the allowed difference in height, in pixels, between a web file and the
 // height computed by HeightFor: each size is reduced from the previous one, so rounding may differ
@@ -112,18 +116,34 @@ var ErrInvalidWebFile = errors.New("web file refused")
 // CheckWebFile checks a photo's web file of width w: a complete JPEG without metadata, no wider than the requested size nor the original, and no taller than its proportions (S-01, S-02).
 // It is the last line of defence if a client sends the original.
 func (p Photo) CheckWebFile(w int, file []byte) error {
-	if len(file) > MaxWebFileBytes {
-		return fmt.Errorf("%w: more than %d MB", ErrInvalidWebFile, MaxWebFileBytes>>20)
+	_, err := p.checkFile(w, file, MaxWebFileBytes)
+	return err
+}
+
+// CheckCleanFile checks the private copy without a watermark (F-93): like a web file of the largest
+// size, whose width it must have, since the web files are made from it.
+func (p Photo) CheckCleanFile(file []byte) error {
+	w := slices.Max(WebWidths)
+	h, err := p.checkFile(w, file, MaxCleanFileBytes)
+	if err == nil && h.Width != p.DisplayWidth(w) {
+		return fmt.Errorf("%w: copy without a watermark %d px wide instead of %d", ErrInvalidWebFile, h.Width, p.DisplayWidth(w))
+	}
+	return err
+}
+
+func (p Photo) checkFile(w int, file []byte, maxBytes int) (JPEGInfo, error) {
+	if len(file) > maxBytes {
+		return JPEGInfo{}, fmt.Errorf("%w: more than %d MB", ErrInvalidWebFile, maxBytes>>20)
 	}
 	h, err := ParseJPEG(file)
 	switch {
 	case err != nil:
-		return fmt.Errorf("%w: %v", ErrInvalidWebFile, err)
+		return h, fmt.Errorf("%w: %v", ErrInvalidWebFile, err)
 	case len(h.Metadata) > 0:
-		return fmt.Errorf("%w: metadata present (%v)", ErrInvalidWebFile, h.Metadata)
+		return h, fmt.Errorf("%w: metadata present (%v)", ErrInvalidWebFile, h.Metadata)
 	case h.Width > p.DisplayWidth(w) || h.Height > p.HeightFor(w)+WebHeightTolerance:
-		return fmt.Errorf("%w: %d × %d px for size %d (at most %d × %d)", ErrInvalidWebFile,
+		return h, fmt.Errorf("%w: %d × %d px for size %d (at most %d × %d)", ErrInvalidWebFile,
 			h.Width, h.Height, w, p.DisplayWidth(w), p.HeightFor(w))
 	}
-	return nil
+	return h, nil
 }

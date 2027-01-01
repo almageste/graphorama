@@ -56,7 +56,7 @@ Pour chaque fichier (JPEG, TIFF 8 ou 16 bits, PNG, **en sRGB**), la commande :
 
 1. lit les données de prise de vue (boîtier, objectif, focale, ouverture, vitesse, ISO, date) ;
 2. redresse l'image selon son orientation et produit trois tailles web (480, 1 200 et 2 000 px) avec le filigrane du portfolio ;
-3. produit le fichier d'impression pleine définition, sans filigrane, si la photo est en vente ;
+3. produit le fichier d'impression pleine définition, sans filigrane, si la photo est en vente, et une copie privée en 2 000 px sans filigrane, pour [changer de filigrane](admin.md#filigrane) plus tard (sauf avec `--logo`) ;
 4. retire **toutes** les métadonnées des fichiers produits : EXIF, coordonnées GPS, XMP ;
 5. envoie les fichiers directement au stockage, puis crée ou met à jour la photo.
 
@@ -93,7 +93,7 @@ Une deuxième version est une photo à part entière, par exemple un noir et bla
 
 Pour une photo publiée avant l'[enregistrement des emplacements](#retrouver-où-sont-les-originaux), le numéro de fichier n'est pas connu. La commande prévient alors qu'il peut s'agir d'une autre vue de la même rafale, et pose la question à chaque fois, même après `ra` ou `na`. Il en va de même pour les noms qui contiennent plusieurs nombres, comme `IMG_1234-2048.jpg`.
 
-Sans terminal, un nouvel export n'est pas envoyé : relancez avec `--replace` ou `--new`. `--replace` renvoie aussi une photo inchangée, après un changement de filigrane par exemple. Quand rien ne dit de quelle photo il s'agit, même `--replace` pose la question.
+Sans terminal, un nouvel export n'est pas envoyé : relancez avec `--replace` ou `--new`. `--replace` renvoie aussi une photo inchangée, après un changement de logo par exemple. Quand rien ne dit de quelle photo il s'agit, même `--replace` pose la question.
 
 ### Modifications faites dans l'admin
 

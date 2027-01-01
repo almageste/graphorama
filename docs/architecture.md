@@ -42,7 +42,7 @@ that says what to fix.
 ## What happens when a photo is published
 
 1. The browser, or the `graphorama` command, prepares the files on the photographer's computer: three web
-   sizes with the watermark, without metadata, and a print file if the photo is for sale.
+   sizes with the watermark, without metadata, a private copy without a watermark (to change it later), and a print file if the photo is for sale.
 2. It asks the server for upload addresses. They are signed, valid for 15 minutes, and only write to a
    waiting area.
 3. It sends the files straight to the storage.

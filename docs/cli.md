@@ -56,7 +56,7 @@ For each file (JPEG, 8 or 16-bit TIFF, PNG, **in sRGB**), the command:
 
 1. reads the shooting data (camera, lens, focal length, aperture, shutter speed, ISO, date);
 2. rotates the image according to its orientation and produces three web sizes (480, 1,200 and 2,000 px) with the watermark of the portfolio;
-3. produces the full-definition print file, without a watermark, if the photo is for sale;
+3. produces the full-definition print file, without a watermark, if the photo is for sale, and a private copy at 2,000 px without a watermark, to [change the watermark](admin.md#watermark) later (not with `--logo`);
 4. removes **all** metadata from the files it produces: EXIF, GPS coordinates, XMP;
 5. sends the files straight to the storage, then creates or updates the photo.
 
@@ -91,7 +91,7 @@ A second version is a photo of its own, for a black and white next to the color 
 
 For a photo published before the [places were recorded](#find-where-the-originals-are), the file number is not known. The command then says that it could be another shot of the same burst, and asks each time, even after `ra` or `na`. The same goes for names that hold several numbers, such as `IMG_1234-2048.jpg`.
 
-Without a terminal, a new export is not sent: run again with `--replace` or `--new`. `--replace` also sends an unchanged photo again, after a change of watermark for example. When nothing tells which photo it is, even `--replace` asks.
+Without a terminal, a new export is not sent: run again with `--replace` or `--new`. `--replace` also sends an unchanged photo again, for example after a change of logo. When nothing tells which photo it is, even `--replace` asks.
 
 ### Changes made in the admin
 

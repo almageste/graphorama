@@ -28,6 +28,9 @@ type PhotoInput struct {
 	// WebKeyPrefix and PrintKey come from PresignUpload; the files must have been sent.
 	WebKeyPrefix string
 	PrintKey     string
+	// CleanKey, optional, is the private copy without a watermark (F-93). Without it, the photo loses
+	// the one it had, which shows another version of the image.
+	CleanKey string
 	// Tags and Series are labels; those that do not exist yet are created.
 	Tags   []string
 	Series []string
@@ -92,8 +95,11 @@ func (uc PublishPhoto) Execute(ctx context.Context, pid domain.PortfolioID, in P
 	if err := checkOwnKey(pid, in.WebKeyPrefix, true); err != nil {
 		return PublishResult{}, err
 	}
-	if in.PrintKey != "" {
-		if err := checkOwnKey(pid, in.PrintKey, false); err != nil {
+	for _, key := range []string{in.PrintKey, in.CleanKey} {
+		if key == "" {
+			continue
+		}
+		if err := checkOwnKey(pid, key, false); err != nil {
 			return PublishResult{}, err
 		}
 	}
@@ -129,7 +135,7 @@ func (uc PublishPhoto) Execute(ctx context.Context, pid domain.PortfolioID, in P
 		p.SourceHash = keptIdentity(old.SourceHash, in.SourceHash)
 	}
 	p.Title, p.CaptionMD, p.TakenAt, p.Technical = in.Title, in.CaptionMD, in.TakenAt, in.Technical
-	p.Width, p.Height, p.WebKeyPrefix, p.PrintKey = in.Width, in.Height, in.WebKeyPrefix, in.PrintKey
+	p.Width, p.Height, p.WebKeyPrefix, p.PrintKey, p.CleanKey = in.Width, in.Height, in.WebKeyPrefix, in.PrintKey, in.CleanKey
 	p.UpdatedAt = now
 	if in.SourceDigest != "" {
 		p.SourceDigest = in.SourceDigest
@@ -147,6 +153,9 @@ func (uc PublishPhoto) Execute(ctx context.Context, pid domain.PortfolioID, in P
 		return PublishResult{}, err
 	}
 	web, err := uc.checkWebFiles(ctx, p)
+	if err == nil {
+		err = uc.checkCleanFile(ctx, p)
+	}
 	if err != nil {
 		if errors.Is(err, domain.ErrInvalidWebFile) {
 			// Refused for good: nothing of it stays readable, print file included.
@@ -186,7 +195,7 @@ func (uc PublishPhoto) Execute(ctx context.Context, pid domain.PortfolioID, in P
 		return PublishResult{}, err
 	}
 	if err := uc.Photos.Save(ctx, p); err != nil {
-		uc.removeReplaced(ctx, p, domain.Photo{WebKeyPrefix: in.WebKeyPrefix, PrintKey: in.PrintKey})
+		uc.removeReplaced(ctx, p, domain.Photo{WebKeyPrefix: in.WebKeyPrefix, PrintKey: in.PrintKey, CleanKey: in.CleanKey})
 		return PublishResult{}, err
 	}
 	if err := uc.Photos.SetTags(ctx, pid, p.ID, tags); err != nil {
@@ -263,7 +272,7 @@ func isUpload(pid domain.PortfolioID, key string) bool {
 // photo can no longer be replaced by whoever still holds one. The web files written are the very bytes
 // that were checked. Each publication has its own prefix (versioned names, P-02).
 func (uc PublishPhoto) keepUpload(ctx context.Context, p domain.Photo, web map[int][]byte) (domain.Photo, error) {
-	kept, sent := p, domain.Photo{WebKeyPrefix: p.WebKeyPrefix, PrintKey: p.PrintKey}
+	kept, sent := p, domain.Photo{WebKeyPrefix: p.WebKeyPrefix, PrintKey: p.PrintKey, CleanKey: p.CleanKey}
 	undo := func(err error) (domain.Photo, error) {
 		uc.removeReplaced(ctx, kept, sent)
 		return domain.Photo{}, err
@@ -277,9 +286,16 @@ func (uc PublishPhoto) keepUpload(ctx context.Context, p domain.Photo, web map[i
 			}
 		}
 	}
-	if isUpload(p.PortfolioID, p.PrintKey) {
-		kept.PrintKey = string(p.PortfolioID) + "/" + uc.IDs.NewID() + "/print.jpg"
-		if err := uc.PrintFiles.Copy(ctx, p.PrintKey, kept.PrintKey); err != nil {
+	for _, private := range []struct {
+		key  *string
+		name string
+	}{{&kept.PrintKey, printFileName}, {&kept.CleanKey, cleanFileName}} {
+		from := *private.key
+		if !isUpload(p.PortfolioID, from) {
+			continue
+		}
+		*private.key = string(p.PortfolioID) + "/" + uc.IDs.NewID() + private.name
+		if err := uc.PrintFiles.Copy(ctx, from, *private.key); err != nil {
 			return undo(err)
 		}
 	}
@@ -294,6 +310,9 @@ func (uc PublishPhoto) removeUpload(ctx context.Context, pid domain.PortfolioID,
 	}
 	if isUpload(pid, in.PrintKey) {
 		sent.PrintKey = in.PrintKey
+	}
+	if isUpload(pid, in.CleanKey) {
+		sent.CleanKey = in.CleanKey
 	}
 	uc.removeReplaced(ctx, sent, domain.Photo{})
 }
@@ -324,6 +343,24 @@ func (uc PublishPhoto) checkWebFiles(ctx context.Context, p domain.Photo) (map[i
 		files[w] = file
 	}
 	return files, nil
+}
+
+// checkCleanFile checks the copy without a watermark of a photo that has one (F-93).
+func (uc PublishPhoto) checkCleanFile(ctx context.Context, p domain.Photo) error {
+	if p.CleanKey == "" {
+		return nil
+	}
+	file, err := uc.PrintFiles.GetFirstBytes(ctx, p.CleanKey, domain.MaxCleanFileBytes+1)
+	if errors.Is(err, ErrFileNotFound) {
+		return fmt.Errorf("%s: %w", p.CleanKey, ErrMissingFile)
+	}
+	if err != nil {
+		return err
+	}
+	if err := p.CheckCleanFile(file); err != nil {
+		return fmt.Errorf("%s: %w", p.CleanKey, err)
+	}
+	return nil
 }
 
 func mustExist(ctx context.Context, files FileStore, key string) error {
@@ -516,5 +553,8 @@ func (uc PublishPhoto) removeReplaced(ctx context.Context, old, p domain.Photo) 
 	}
 	if old.PrintKey != "" && old.PrintKey != p.PrintKey {
 		_ = uc.PrintFiles.Delete(ctx, old.PrintKey)
+	}
+	if old.CleanKey != "" && old.CleanKey != p.CleanKey {
+		_ = uc.PrintFiles.Delete(ctx, old.CleanKey)
 	}
 }

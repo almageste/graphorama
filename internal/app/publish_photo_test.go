@@ -73,6 +73,52 @@ func TestPublishPhotoChecksWebFiles(t *testing.T) {
 	}
 }
 
+// F-93: the private copy is checked like a web file, and must be as wide as the largest one.
+func TestPublishPhotoChecksCleanCopy(t *testing.T) {
+	ctx := context.Background()
+	for name, c := range map[string]struct {
+		file []byte
+		want error
+	}{
+		"as wide as the largest size": {memory.JPEG(2000, 1333), nil},
+		"narrower":                    {memory.JPEG(1200, 800), domain.ErrInvalidWebFile},
+		"original":                    {memory.JPEG(3000, 2000), domain.ErrInvalidWebFile},
+		"missing":                     {nil, app.ErrMissingFile},
+	} {
+		uc, _, web := newPublisher()
+		private := uc.PrintFiles.(*memory.PrivateFileStore)
+		putWebFiles(t, web, "uploads/p1/u1", 3000, 2000)
+		if c.file != nil {
+			_ = private.Put(ctx, "uploads/p1/u2/clean.jpg", c.file, app.PutOptions{})
+		}
+		res, err := uc.Execute(ctx, "p1", app.PhotoInput{SourceHash: "a", Title: "Lac", Width: 3000, Height: 2000,
+			WebKeyPrefix: "uploads/p1/u1", CleanKey: "uploads/p1/u2/clean.jpg"})
+		if !errors.Is(err, c.want) {
+			t.Errorf("%s: %v, want %v", name, err, c.want)
+		}
+		if ok, _ := private.Exists(ctx, "uploads/p1/u2/clean.jpg"); ok {
+			t.Errorf("%s: the file sent is still under its upload key", name)
+		}
+		if err != nil {
+			continue
+		}
+		if ok, _ := private.Exists(ctx, res.Photo.CleanKey); !ok || !strings.HasPrefix(res.Photo.CleanKey, "p1/") {
+			t.Errorf("%s: kept under %q", name, res.Photo.CleanKey)
+		}
+		if err := (app.DeletePhoto{Photos: uc.Photos, WebFiles: web, PrintFiles: private}).Execute(ctx, "p1", res.Photo.ID); err != nil {
+			t.Fatal(err)
+		}
+		if ok, _ := private.Exists(ctx, res.Photo.CleanKey); ok {
+			t.Errorf("%s: copy left after the deletion of the photo", name)
+		}
+	}
+	uc, _, web := newPublisher()
+	putWebFiles(t, web, "p1/u1", 900, 600)
+	if _, err := uc.Execute(ctx, "p1", app.PhotoInput{SourceHash: "a", Title: "Lac", Width: 900, Height: 600, WebKeyPrefix: "p1/u1", CleanKey: "p2/x/clean.jpg"}); !errors.Is(err, app.ErrInvalidUpload) {
+		t.Errorf("copy of another portfolio: %v", err)
+	}
+}
+
 // An upload URL works for 15 minutes: it must not reach the files of a published photo, and a refused
 // file must not stay readable (S-01, S-02).
 func TestPublishPhotoLeavesUploadKeys(t *testing.T) {

@@ -24,6 +24,8 @@ type UploadRequest struct {
 	Widths []int
 	// Print requests a URL for the print file (photo for sale).
 	Print bool
+	// Clean requests a URL for the private copy without a watermark (F-93).
+	Clean bool
 	// Image, if given, is compared with the photo of the same identity before anything is sent: an
 	// identifier reused for another photo is refused (ErrImageChanged), unless Replace is set.
 	Image   *ImageIdentity
@@ -36,6 +38,8 @@ type UploadPlan struct {
 	Web          map[int]SignedUpload
 	PrintKey     string
 	Print        *SignedUpload
+	CleanKey     string
+	Clean        *SignedUpload
 }
 
 var ErrInvalidUpload = fmt.Errorf("invalid upload")
@@ -85,15 +89,31 @@ func (uc PresignUpload) Execute(ctx context.Context, pid domain.PortfolioID, req
 		}
 		plan.Web[w] = u
 	}
+	var err error
 	if req.Print {
-		plan.PrintKey = uploadPrefixOf(pid) + uc.IDs.NewID() + "/print.jpg"
-		u, err := uc.Print.SignedPutURL(ctx, plan.PrintKey, PutOptions{ContentType: "image/jpeg"}, UploadTTL)
-		if err != nil {
+		if plan.PrintKey, plan.Print, err = uc.private(ctx, pid, printFileName); err != nil {
 			return UploadPlan{}, err
 		}
-		plan.Print = &u
+	}
+	if req.Clean {
+		if plan.CleanKey, plan.Clean, err = uc.private(ctx, pid, cleanFileName); err != nil {
+			return UploadPlan{}, err
+		}
 	}
 	return plan, nil
+}
+
+// Names of the private files of a photo.
+const (
+	printFileName = "/print.jpg"
+	cleanFileName = "/clean.jpg"
+)
+
+// private prepares the upload of a file to the private storage.
+func (uc PresignUpload) private(ctx context.Context, pid domain.PortfolioID, name string) (string, *SignedUpload, error) {
+	key := uploadPrefixOf(pid) + uc.IDs.NewID() + name
+	u, err := uc.Print.SignedPutURL(ctx, key, PutOptions{ContentType: "image/jpeg"}, UploadTTL)
+	return key, &u, err
 }
 
 // AbsoluteURL completes the URL of a file, which a store served by the site gives as a path, with the

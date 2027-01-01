@@ -207,10 +207,18 @@ Un filigrane dans un coin laisse la photo dégagée, mais se retire facilement e
 l'image**, il s'écrit partout en lignes inclinées : il en reste une partie quel que soit le recadrage. Une
 opacité d'environ 25 % le garde discret.
 
-Le réglage vaut pour les prochaines photos, envoyées depuis le navigateur ou avec la commande `graphorama`. Les
-photos déjà en ligne gardent leur filigrane : renvoyez-les avec [`push --replace`](cli.md) pour le changer.
+Le réglage vaut pour les prochaines photos, envoyées depuis le navigateur ou avec la commande `graphorama`.
 Mettez d'abord la commande à jour, car la version 1.3 et les précédentes ne connaissent pas la taille et
 refusent le filigrane répété.
+
+Pour les **photos déjà en ligne**, enregistrez le réglage, puis appuyez sur *Appliquer le filigrane à ces
+photos* en bas de la page. Le serveur refait les trois tailles web, une photo après l'autre, sans en retirer
+aucune du site. Les titres, les tags, la visibilité et les tirages ne changent pas.
+
+Il part d'une copie de chaque photo en 2 000 px, sans filigrane ni métadonnées, envoyée en même temps que la
+photo et gardée dans le stockage privé : aucune page ni aucun lien n'y donne accès. Les photos envoyées avant la
+version 1.4, ou avec un logo (`--logo`), n'en ont pas. Renvoyez-les une fois avec [`push --replace`](cli.md).
+Les images des [livres](#livres-photo) ne sont pas concernées : ajoutez-les à nouveau pour changer leur filigrane.
 
 ### Langue
 

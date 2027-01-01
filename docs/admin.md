@@ -196,9 +196,17 @@ A watermark in a corner leaves the photo clear, but is easy to crop out. **Repea
 writes it in slanted lines everywhere: a part of it remains whatever the crop. An opacity around 25% keeps it
 discreet.
 
-The setting applies to the next photos, sent from the browser or with the `graphorama` command. Photos already
-online keep their watermark: send them again with [`push --replace`](cli.md) to change it. Update the command
-first, because version 1.3 and earlier do not know the size and refuse the repeated watermark.
+The setting applies to the next photos, sent from the browser or with the `graphorama` command. Update the
+command first, because version 1.3 and earlier do not know the size and refuse the repeated watermark.
+
+For the **photos already online**, save the setting, then press *Apply the watermark to these photos* at the
+bottom of the page. The server makes the three web sizes again, one photo after the other, without taking any
+photo offline. Titles, tags, visibility and prints do not change.
+
+It works from a copy of each photo at 2,000 px, without a watermark nor metadata, sent along with the photo and
+kept in the private storage: no page and no link gives access to it. Photos sent before version 1.4, or with a
+logo (`--logo`), have none. Send them again once with [`push --replace`](cli.md). The pictures of
+[books](#photo-books) are not concerned: add them again to change their watermark.
 
 ### Language
 

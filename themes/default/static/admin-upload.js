@@ -2,7 +2,7 @@
 // reduced sizes, watermark, removal of metadata, and a print file if the photo is for sale. The
 // files then go straight to the storage through signed addresses; the server processes no image.
 import { readMetadata, stripJPEG, isPlainJPEG } from './photo-file.js';
-import { TooLarge, open, draw, reduce, encode, loadFont, webSizes, WEB_QUALITY } from './images.js';
+import { TooLarge, open, draw, reduce, encode, loadFont, webSizes, WEB_QUALITY, CLEAN_QUALITY } from './images.js';
 import { exchanges, send } from './exchanges.js';
 
 const root = document.getElementById('upload');
@@ -142,7 +142,7 @@ async function publish(item, chosen, withTags) {
   const digest = 'sha256:' + hex(await crypto.subtle.digest('SHA-256', source));
   const image = await open(item.file);
   const { width, height } = image;
-  const plan = await call('presign', { widths: config.widths, print: forSale,
+  const plan = await call('presign', { widths: config.widths, print: forSale, clean: true,
     image: { source_hash: digest, source_digest: digest, taken_at: meta.takenAt, width, height } });
 
   setStep(item, 'sizes');
@@ -150,6 +150,7 @@ async function publish(item, chosen, withTags) {
   let copy = null;
   await webSizes(image, config, async (wanted, canvas, bytes) => {
     if (withTags && wanted === 1200) copy = await copyForAI(canvas).catch(() => null);
+    if (wanted === Math.max(...config.widths)) files.push([plan.clean, await encode(canvas, CLEAN_QUALITY)]);
     files.push([plan.web[wanted], bytes]);
   });
   if (forSale) {
@@ -161,7 +162,7 @@ async function publish(item, chosen, withTags) {
   setStep(item, 'send');
   await Promise.all(files.map(([to, bytes]) => send(to, bytes, text.failed)));
   const { photo } = await call('publish', { source_hash: digest, source_digest: digest, title: item.title.value.trim() || item.file.name,
-    taken_at: meta.takenAt, technical: meta.technical, width, height, web_key_prefix: plan.web_key_prefix, print_key: plan.print_key, ...chosen });
+    taken_at: meta.takenAt, technical: meta.technical, width, height, web_key_prefix: plan.web_key_prefix, print_key: plan.print_key, clean_key: plan.clean_key, ...chosen });
   setStep(item, '');
   item.hidden = chosen.status === 'hidden';
   setStatus(item, 'done', chosen.status === 'hidden' ? text.hidden : text.done);

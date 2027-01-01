@@ -24,6 +24,8 @@ type SettingsView struct {
 	MainURL string
 	// Backup is the section about the copies outside the server (F-69); nil: none set up.
 	Backup *BackupView
+	// Redo applies the watermark to the photos already online (F-93); nil: no photo.
+	Redo *RedoView
 }
 
 // watermarkPositionLabels and the labels of tokenValidities are message keys.
@@ -72,6 +74,9 @@ func (s *server) registerAdminSettings(admin *http.ServeMux) {
 		if s.opts.Admin.Backups != nil {
 			admin.HandleFunc("POST /admin/backup", s.withAdmin(s.adminBackupStart))
 		}
+		if s.opts.Admin.Redo != nil {
+			admin.HandleFunc("POST /admin/redo", s.withAdmin(s.adminRedoStart))
+		}
 	}
 	if s.opts.Admin.Tokens != nil {
 		admin.HandleFunc("GET /admin/tokens", s.withAdmin(s.adminTokens))
@@ -115,11 +120,13 @@ func settingsInputOf(p domain.Portfolio) app.SettingsInput {
 
 func (s *server) adminSettings(w http.ResponseWriter, r *http.Request, a adminRequest) {
 	v := s.settingsView(a.translator, r, a.Portfolio, settingsInputOf(a.Portfolio))
-	v.Backup = s.backupView(r, a)
+	v.Backup, v.Redo = s.backupView(r, a), s.redoView(r, a)
 	data := s.adminPage(a, a.T("Settings"), "settings", v)
 	switch r.URL.Query().Get("ok") {
 	case "saved":
 		data.Notice = a.T("Settings saved. The public site shows them within a minute.")
+	case "redo-running":
+		data.Notice = a.T("The web files of a site of this server are already being made again: try again in a few minutes.")
 	case "backup-recent":
 		data.Notice = a.T("The last copy is less than 10 minutes old: no need for another one yet.")
 	}
@@ -196,7 +203,7 @@ func (s *server) adminSettingsSave(w http.ResponseWriter, r *http.Request, a adm
 	v.Hostnames = r.PostFormValue("hostnames")
 	v.Opacity = strings.TrimSpace(r.PostFormValue("watermark_opacity"))
 	v.WatermarkSize = strings.TrimSpace(r.PostFormValue("watermark_size"))
-	v.Backup = s.backupView(r, a)
+	v.Backup, v.Redo = s.backupView(r, a), s.redoView(r, a)
 	data := s.adminPage(a, a.T("Settings"), "settings", v)
 	data.Error = msg
 	s.renderAdmin(w, r, http.StatusUnprocessableEntity, "settings", data)

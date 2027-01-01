@@ -26,6 +26,8 @@ const (
 	WebQuality   = 80
 	PrintQuality = 92
 	AIQuality    = 85
+	// The web files are made again from the copy without a watermark (F-93): it is hardly compressed.
+	CleanQuality = 94
 )
 
 // MaxPixels refuses an oversized source (decompression bomb): 200 megapixels.
@@ -67,9 +69,14 @@ func (Processor) Process(source []byte, opts app.ProcessOptions) (app.Renditions
 	slices.Sort(widths)
 	slices.Reverse(widths)
 	prev := img
-	for _, w := range widths {
+	for i, w := range widths {
 		resized := resize(prev, min(w, b.Dx()))
 		prev = resized
+		if opts.Clean && i == 0 {
+			if out.Clean, err = encode(resized, CleanQuality); err != nil {
+				return app.Renditions{}, err
+			}
+		}
 		web := image.NewRGBA(resized.Bounds())
 		draw.Draw(web, web.Bounds(), resized, image.Point{}, draw.Src)
 		if mark != nil {
