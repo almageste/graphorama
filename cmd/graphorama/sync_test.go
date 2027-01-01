@@ -435,6 +435,29 @@ func TestSyncCountsTheLastVersionOfAPhoto(t *testing.T) {
 	wantAll(t, p.run("", "sync"), "“both” (both): export changed", "original changed since the export", "Disk 1: 3 photo(s), 2 without another copy", "NAS: 3 photo(s), all with another copy")
 }
 
+// The same new export on two disks, not sent yet: neither a conflict, nor a file without a copy (F-89).
+func TestSyncNewExportCopiedToo(t *testing.T) {
+	for _, known := range []bool{true, false} {
+		p, root := twoDisks(t)
+		disk1, nas := filepath.Join(root, "disk1"), filepath.Join(root, "nas")
+		copyAll(t, filepath.Join(disk1, "A"), filepath.Join(nas, "A"))
+		p.run("", "master", "add", "NAS", nas)
+		if known {
+			p.run("", "sync")
+		}
+		time.Sleep(20 * time.Millisecond) // the clock of the files is less precise
+		for _, dir := range []string{disk1, nas} {
+			save(t, filepath.Join(dir, "A", "both.jpg"), shot(t, 900, 600, 55, "2025:05:01 10:00:00"))
+			save(t, filepath.Join(dir, "A", "P1010001.RW2"), []byte("raw made again"))
+		}
+		for range 2 {
+			out := p.run("", "sync")
+			wantAll(t, out, "“both” (both): export changed", "Disk 1: 3 photo(s), all with another copy", "NAS: 3 photo(s), all with another copy")
+			without(t, out, "conflict", "not found there")
+		}
+	}
+}
+
 // Two ordinary disks with the same names, and the same small description file for both photos (F-89).
 func TestSyncSameDescriptionOnTwoDisks(t *testing.T) {
 	p, root := twoDisks(t)

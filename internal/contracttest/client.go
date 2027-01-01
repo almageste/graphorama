@@ -292,12 +292,15 @@ func GalleryClient(t *testing.T, newClient func(t *testing.T) app.GalleryClient)
 		if _, d, err := c.FindSource(ctx, ph.ID); err != nil || !d.PushedAt.Equal(former) {
 			t.Errorf("date of the former push: %v, %v", d.PushedAt, err)
 		}
-		src.PushedAt = former.AddDate(1000, 0, 0)
-		if err := c.RecordSource(ctx, ph.ID, src); err != nil {
-			t.Fatal(err)
-		}
-		if _, d, err := c.FindSource(ctx, ph.ID); err != nil || d.PushedAt.Equal(src.PushedAt) {
-			t.Errorf("push to come: %v, %v", d.PushedAt, err)
+		// Nor a date that is before year 1 once in UTC: it could not be read again.
+		for _, wrong := range []time.Time{former.AddDate(1000, 0, 0), time.Date(0, 1, 1, 0, 0, 0, 0, time.FixedZone("", 5*3600))} {
+			src.PushedAt = wrong
+			if err := c.RecordSource(ctx, ph.ID, src); err != nil {
+				t.Fatal(err)
+			}
+			if _, d, err := c.FindSource(ctx, ph.ID); err != nil || d.PushedAt.Equal(wrong) {
+				t.Errorf("pushed on %v: %v, %v", wrong, d.PushedAt, err)
+			}
 		}
 		src.PushedAt = time.Time{}
 		// F-89: a check replaces the places, but not the record of another push.
