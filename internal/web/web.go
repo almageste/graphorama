@@ -107,6 +107,8 @@ type Options struct {
 	// “/”; empty: at the root. The server only answers under this path, and all links, redirects
 	// and cookies carry it.
 	BasePath string
+	// DemoNotice (DEMO_NOTICE, F-91) shows on every public page that the site is a demonstration.
+	DemoNotice bool
 	// BehindProxy: the client address is taken from X-Forwarded-For (rate limits).
 	BehindProxy bool
 	// API enables the JSON admin API (/api/…), authenticated by token (S-04); nil: no API.
@@ -410,6 +412,8 @@ type pageData struct {
 	Static string
 	// NoStore forbids caching the page (page specific to a visitor).
 	NoStore bool
+	// DemoNotice shows the band of the demonstration site (F-91), filled when rendering.
+	DemoNotice bool
 }
 
 func init() {
@@ -566,6 +570,7 @@ func (s *server) render(w http.ResponseWriter, r *http.Request, status int, page
 	}
 	data.Static = s.opts.BasePath + t.staticPath()
 	data.Fonts = t.desc.preloads(nil)
+	data.DemoNotice = s.opts.DemoNotice
 	if data.Portfolio != nil {
 		data.Fonts = data.Portfolio.Fonts
 		data.Portfolio.HasSeries = status < 500 && s.hasSeries(r.Context())
