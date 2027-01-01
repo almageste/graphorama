@@ -38,6 +38,8 @@ type SourceCheck struct {
 	OtherSpec *domain.SourceLocation
 	// OriginalChanged is an original whose content is not the one the export came from.
 	OriginalChanged *domain.SourceLocation
+
+	export foundPlaces
 }
 
 // SourceConflict is a known place of a photo, and the other file found where its copy should be.
@@ -73,6 +75,7 @@ type CheckSources struct {
 
 	indexes map[domain.MasterFolderID]*photoIndex
 	specs   map[string][]RemoteSource // the photos of each description file pushed
+	copies  map[diskPair]copyState
 }
 
 // photoIndex finds the photos of a master folder by name, then by date if needed.
@@ -110,13 +113,24 @@ func (uc *CheckSources) Execute(ctx context.Context) ([]SourceCheck, error) {
 		}
 		out = append(out, c)
 	}
-	return out, uc.compareCopies(ctx, out)
+	if err := uc.compareCopies(ctx, out); err != nil {
+		return nil, err
+	}
+	for i := range out {
+		if out[i].Photo.Source == nil || out[i].Record == nil {
+			continue
+		}
+		if err := uc.checkSpec(ctx, &out[i], out[i].export); err != nil {
+			return nil, fmt.Errorf("“%s”: %w", out[i].Photo.Photo.Title, err)
+		}
+	}
+	return out, nil
 }
 
 // DiskContent is what a master folder holds of the photos online.
 type DiskContent struct {
 	// Photos are those with at least one file there; Alone, those with a file, export or original,
-	// that is known nowhere else: they would be lost with the disk.
+	// that is known nowhere else, or whose last version is: they would be lost with the disk.
 	Photos, Alone int
 }
 
@@ -134,18 +148,24 @@ func (uc *CheckSources) DiskContents(checks []SourceCheck) map[domain.MasterFold
 		}
 		holds := map[domain.MasterFolderID]bool{} // true: alone
 		for _, kind := range []domain.SourceKind{domain.SourceExport, domain.SourceOriginal} {
+			if kind == domain.SourceOriginal && rec.OriginalIsExport() {
+				continue
+			}
+			changed := c.OriginalChanged
+			if kind == domain.SourceExport && c.NewExport {
+				changed = c.Changed
+			}
 			on := map[domain.MasterFolderID]bool{}
 			for _, l := range rec.Of(kind) {
-				there := !l.CheckedAt.IsZero() || (l.Master != "" && !slices.Contains(plugged, l.Master))
-				for _, changed := range []*domain.SourceLocation{c.Changed, c.OriginalChanged} {
-					there = there || (changed != nil && changed.SamePlace(l))
-				}
-				if there {
+				switch {
+				case changed != nil && changed.SamePlace(l):
+					holds[l.Master] = true // the other copies are those of the former version
+				case !l.CheckedAt.IsZero(), l.Master != "" && !slices.Contains(plugged, l.Master):
 					on[l.Master] = true
 				}
 			}
 			for id := range on {
-				holds[id] = holds[id] || len(on) == 1
+				holds[id] = holds[id] || (len(on) == 1 && changed == nil)
 			}
 		}
 		for id, alone := range holds {
@@ -218,7 +238,7 @@ func (uc *CheckSources) compareCopies(ctx context.Context, checks []SourceCheck)
 	}
 	// “A/lake.jpg” found at “disk1/A/lake.jpg” means that the disk was copied in “disk1/”.
 	folders := map[domain.MasterFolderID][]string{}
-	isCopy := func(p diskPair) copyState {
+	copyOf := func(p diskPair) copyState {
 		state := notCopy
 		for _, kind := range []domain.SourceKind{domain.SourceExport, domain.SourceOriginal} {
 			switch n := 2*copied[pairKind{p, kind}] - total[pairKind{p, kind}]; {
@@ -230,6 +250,11 @@ func (uc *CheckSources) compareCopies(ctx context.Context, checks []SourceCheck)
 		}
 		return state
 	}
+	uc.copies = map[diskPair]copyState{}
+	for p := range total {
+		uc.copies[p.diskPair] = copyOf(p.diskPair)
+	}
+	isCopy := func(p diskPair) copyState { return uc.copies[p] }
 	for _, c := range checks {
 		for _, kind := range []domain.SourceKind{domain.SourceExport, domain.SourceOriginal} {
 			for _, known := range c.recorded(kind) {
@@ -403,7 +428,8 @@ func (uc *CheckSources) check(ctx context.Context, p RemoteSource) (SourceCheck,
 	if export.changed != nil {
 		c.Changed, c.NewExport = export.changed, true
 	}
-	return c, uc.checkSpec(ctx, &c, export)
+	c.export = export
+	return c, nil
 }
 
 // followOriginal looks for a renamed original next to the export, which was perhaps renamed with it.
@@ -484,7 +510,7 @@ func (uc *CheckSources) mixedUp(p RemoteSource, at domain.SourceLocation, digest
 	return slices.ContainsFunc(uc.specs[digest], func(o RemoteSource) bool {
 		return o.Photo.ID != p.Photo.ID && slices.ContainsFunc(o.Source.Of(domain.SourceExport), func(l domain.SourceLocation) bool {
 			other := strings.TrimSuffix(l.Path, path.Ext(l.Path))
-			return l.Master != "" && l.Master != at.Master && (stem == other || strings.HasSuffix(stem, "/"+other))
+			return uc.copies[diskPair{l.Master, at.Master}] != notCopy && (stem == other || strings.HasSuffix(stem, "/"+other))
 		})
 	})
 }
