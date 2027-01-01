@@ -80,6 +80,7 @@ func newAdminFixture(t *testing.T, mutate ...func(*Options)) *adminFixture {
 	opts.Admin.Taxonomy = &app.Taxonomy{Gallery: g, IDs: ids, Suggestions: f.suggestions}
 	opts.Admin.Catalog = &app.Catalog{Products: f.gallery.Products, Editions: f.gallery.Editions, Clock: f.clock, IDs: ids}
 	opts.Admin.Editions = &app.Editions{Editions: f.gallery.Editions, Artists: f.gallery.Artists, Orders: f.gallery.Orders, Photos: f.gallery.Photos, IDs: ids, Clock: f.clock}
+	opts.Admin.Sources = &app.Sources{Gallery: g, Sources: f.gallery.Sources, Clock: f.clock}
 	opts.Admin.Artists = &app.Artists{Artists: f.gallery.Artists, IDs: ids}
 	opts.Admin.Shipping = &app.ShippingGroups{Groups: f.gallery.Shipping, IDs: ids}
 	opts.Admin.Books = &app.Books{Books: f.gallery.Books, WebFiles: f.webFiles, PrintFiles: f.printFiles, Inspector: memory.BookInspector{}, IDs: ids, Clock: f.clock}

@@ -40,8 +40,12 @@ type PhotoSpec struct {
 // OriginalFile is an original to archive (F-25): the CLI opens it when sending it.
 type OriginalFile struct {
 	Name string
+	// Path is where the CLI opens it.
+	Path string
 	Size int64
 	Open func() (io.ReadCloser, error)
+	// Place is where the file is on the disks of the photographer (F-87).
+	Place domain.SourceLocation
 }
 
 // PushSource is an exported file (JPEG or TIFF) and what goes with it.
@@ -50,6 +54,10 @@ type PushSource struct {
 	Data      []byte
 	Spec      PhotoSpec
 	Originals []OriginalFile
+	// Place is where the pushed file is (F-87); without a path, nothing is recorded.
+	Place domain.SourceLocation
+	// Original is the file the export comes from, RAW or image; nil: the pushed file itself.
+	Original *OriginalFile
 }
 
 // PushOptions tunes the push.
@@ -106,7 +114,9 @@ type PushResult struct {
 	Accepted []string
 	// ReviewErr: the review did not complete (no terminal, invalid answers). The suggestions then
 	// stay pending, as without --review, and the photo is published.
-	ReviewErr                                    error
+	ReviewErr error
+	// SourceErr: where the photo comes from could not be recorded (F-87), but it is published.
+	SourceErr                                    error
 	Processing, Suggesting, Uploading, Archiving time.Duration
 	Total                                        time.Duration
 }
@@ -311,6 +321,9 @@ func (uc PushPhoto) Execute(ctx context.Context, portfolio RemotePortfolio, src 
 	}
 	res.Replaced = res.Photo.ImageReplaced
 	res.Uploading = uc.Clock.Now().Sub(upStart)
+	if src.Place.Path != "" {
+		res.SourceErr = uc.record(ctx, res.Photo.ID, digest, src)
+	}
 
 	if ai {
 		waitAI()
@@ -334,6 +347,22 @@ func (uc PushPhoto) Execute(ctx context.Context, portfolio RemotePortfolio, src 
 	}
 	res.Total = uc.Clock.Now().Sub(start)
 	return res, nil
+}
+
+// record notes where the export and its original are (F-87).
+func (uc PushPhoto) record(ctx context.Context, photo, digest string, src PushSource) error {
+	s := domain.PhotoSource{ExportDigest: digest, OriginalDigest: digest}
+	export, original := src.Place, src.Place
+	if o := src.Original; o != nil {
+		sum, err := fileSHA256(*o)
+		if err != nil {
+			return fmt.Errorf("original %s: %w", o.Name, err)
+		}
+		s.OriginalDigest, original = "sha256:"+sum, o.Place
+	}
+	export.Kind, original.Kind = domain.SourceExport, domain.SourceOriginal
+	s.Locations = []domain.SourceLocation{export, original}
+	return uc.Client.RecordSource(ctx, photo, s)
 }
 
 // archive sends the originals missing from the archive or changed since. A file already archived

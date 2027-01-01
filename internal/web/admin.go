@@ -43,6 +43,8 @@ type Admin struct {
 	Editions *app.Editions
 	// Artists: authors of the photos (F-76); nil: section missing.
 	Artists *app.Artists
+	// Sources: where the originals of the photos are (F-87); nil: not shown.
+	Sources *app.Sources
 	// Books: photo books (F-44); nil: section missing.
 	Books *app.Books
 	// Shipping: shipping costs (F-80); nil: section missing.

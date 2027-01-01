@@ -4,6 +4,8 @@
 //	graphorama list
 //	graphorama hide <id|slug>   graphorama show <id|slug>
 //	graphorama delete [--yes] <id|slug>
+//	graphorama where <id|slug>
+//	graphorama master add <name> <folder> | list | remove <name>
 //	graphorama backup [--status]
 //
 // Configuration: GRAPHORAMA_URL and GRAPHORAMA_TOKEN, in the environment or in the file
@@ -54,6 +56,12 @@ Commands:
   hide <id|slug>                          hide a photo
   show <id|slug>                          publish a hidden photo again
   delete [--yes] <id|slug>                delete a photo and its files
+  where <id|slug>                         tell where the original of a photo is
+  master add <name> <folder>              declare a folder where you keep your originals
+      --moved          known master folder, at a new path (do not ask)
+      --copy           copy of a known master folder (do not ask)
+  master list                             list the master folders
+  master remove [--yes] <name>            forget a master folder; its files are left alone
   backup [--status]                       copy the whole server outside it now, and wait
                                           for the end; --status only shows the last copy
 
@@ -72,7 +80,7 @@ func main() {
 	defer stop()
 	lookup, err := lookupWithConfigFile(os.Stderr)
 	if err == nil {
-		err = run(ctx, os.Args[1:], env{lookup: lookup, stdin: bufio.NewReader(os.Stdin), stdout: os.Stdout, stderr: os.Stderr, clock: system.Clock{}})
+		err = run(ctx, os.Args[1:], env{lookup: lookup, stdin: bufio.NewReader(os.Stdin), stdout: os.Stdout, stderr: os.Stderr, clock: system.Clock{}, configDir: configDir()})
 	}
 	if err != nil {
 		if !errors.Is(err, flag.ErrHelp) {
@@ -85,12 +93,21 @@ func main() {
 	}
 }
 
-func lookupWithConfigFile(stderr io.Writer) (config.Lookup, error) {
+// configDir is the folder of the configuration of the command; empty if the system has none.
+func configDir() string {
 	dir, err := os.UserConfigDir()
 	if err != nil {
+		return ""
+	}
+	return filepath.Join(dir, "graphorama")
+}
+
+func lookupWithConfigFile(stderr io.Writer) (config.Lookup, error) {
+	dir := configDir()
+	if dir == "" {
 		return os.LookupEnv, nil
 	}
-	path := filepath.Join(dir, "graphorama", "env")
+	path := filepath.Join(dir, "env")
 	warnIfShared(stderr, path)
 	return config.WithDotEnv(os.LookupEnv, path)
 }
@@ -118,6 +135,8 @@ type env struct {
 	stdin          *bufio.Reader
 	stdout, stderr io.Writer
 	clock          app.Clock
+	// configDir remembers the paths of the master folders; empty: nothing is remembered.
+	configDir string
 }
 
 func (e env) in() *bufio.Reader {
@@ -152,6 +171,10 @@ func run(ctx context.Context, args []string, e env) error {
 		return runStatus(ctx, cmd, rest, e)
 	case "delete":
 		return runDelete(ctx, rest, e)
+	case "where":
+		return runWhere(ctx, rest, e)
+	case "master":
+		return runMaster(ctx, rest, e)
 	case "backup":
 		return runBackup(ctx, rest, e)
 	}
@@ -257,12 +280,13 @@ func runPush(ctx context.Context, args []string, e env) error {
 		opts.Review = e.review
 	}
 
+	masters, record := e.knownMasters(ctx, client)
 	var failed int
 	for _, path := range files {
 		if err := ctx.Err(); err != nil {
 			return err
 		}
-		if err := pushOne(ctx, uc, portfolio, path, *hidden, opts, e); err != nil {
+		if err := pushOne(ctx, uc, portfolio, path, *hidden, opts, masters, record, e); err != nil {
 			failed++
 			fmt.Fprintf(e.stdout, "  ✗ %v\n", err)
 		}
@@ -273,7 +297,8 @@ func runPush(ctx context.Context, args []string, e env) error {
 	return nil
 }
 
-func pushOne(ctx context.Context, uc app.PushPhoto, p app.RemotePortfolio, path string, hidden bool, opts app.PushOptions, e env) error {
+func pushOne(ctx context.Context, uc app.PushPhoto, p app.RemotePortfolio, path string, hidden bool, opts app.PushOptions,
+	masters map[domain.MasterFolderID]string, record bool, e env) error {
 	fmt.Fprintf(e.stdout, "\n%s\n", path)
 	src, err := loadSource(path)
 	if err != nil {
@@ -281,6 +306,11 @@ func pushOne(ctx context.Context, uc app.PushPhoto, p app.RemotePortfolio, path 
 	}
 	if hidden {
 		src.Spec.Hidden = true
+	}
+	if record {
+		if err := findPlaces(&src, path, masters, e.masterPaths()); err != nil {
+			return err
+		}
 	}
 	if src.Spec.Title == "" {
 		fmt.Fprintln(e.stdout, "  no description file: title taken from the file name")
@@ -305,6 +335,9 @@ func pushOne(ctx context.Context, uc app.PushPhoto, p app.RemotePortfolio, path 
 	}
 	fmt.Fprintf(e.stdout, "  Processing: %d × %d, %d files without metadata in %s\n", res.Width, res.Height, res.Files, seconds(res.Processing))
 	fmt.Fprintf(e.stdout, "  Upload: %s in %s\n", megabytes(res.Bytes), seconds(res.Uploading))
+	if record {
+		describeOriginal(e, src, masters, res.SourceErr)
+	}
 	if opts.Archive {
 		switch {
 		case errors.Is(res.ArchiveErr, app.ErrNoOriginals):
@@ -343,6 +376,32 @@ func pushOne(ctx context.Context, uc app.PushPhoto, p app.RemotePortfolio, path 
 	}
 	fmt.Fprintf(e.stdout, "  ✓ %s (%s%s) in %s: %s\n", res.Photo.Title, verb, state, seconds(res.Total), res.Photo.URL)
 	return nil
+}
+
+// knownMasters lists the master folders of the portfolio, by identifier. Recording where the photos
+// come from never prevents a push: false if the server does not do it.
+func (e env) knownMasters(ctx context.Context, client app.GalleryClient) (map[domain.MasterFolderID]string, bool) {
+	list, err := client.Masters(ctx)
+	if err != nil {
+		fmt.Fprintf(e.stdout, "⚠ The places of the files will not be recorded: %v\n", err)
+		return nil, false
+	}
+	known := map[domain.MasterFolderID]string{}
+	for _, m := range list {
+		known[m.Master.ID] = m.Master.Name
+	}
+	return known, true
+}
+
+func describeOriginal(e env, src app.PushSource, masters map[domain.MasterFolderID]string, err error) {
+	switch {
+	case err != nil:
+		fmt.Fprintf(e.stdout, "  ⚠ Place of the original not recorded: %v (the photo is published)\n", err)
+	case src.Original == nil:
+		fmt.Fprintf(e.stdout, "  Original: the pushed file itself, %s\n", describePlace(src.Place, masters[src.Place.Master]))
+	default:
+		fmt.Fprintf(e.stdout, "  Original: %s\n", describePlace(src.Original.Place, masters[src.Original.Place.Master]))
+	}
 }
 
 // confirmOverwrite shows what the push would replace and asks for confirmation (F-31). Without a

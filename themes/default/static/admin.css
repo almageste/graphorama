@@ -315,6 +315,8 @@ code { font-family: ui-monospace, "SF Mono", Menlo, monospace; font-size: .875em
 .admin-copy summary { cursor: pointer; }
 .admin-copy .admin-form { display: flex; flex-direction: column; align-items: flex-start; gap: .5rem; margin-top: .5rem; min-width: 15rem; }
 .admin-copy .btn { margin: 0; text-align: left; white-space: normal; }
+#original { margin-top: 1.5rem; }
+.admin-path { display: inline-block; min-width: 15rem; overflow-wrap: anywhere; }
 #editions .admin-table-wrap { margin-bottom: 1.25rem; }
 .admin-editions__reminder { border-left: 3px solid var(--color-rule); padding-left: .875rem; }
 .admin-form + .admin-table-wrap { margin-top: 2rem; }

@@ -156,6 +156,54 @@ GRAPHORAMA_ARCHIVE_ENDPOINT=https://s3.fr-par.scw.cloud
 GRAPHORAMA_ARCHIVE_STORAGE_CLASS=GLACIER          # default
 ```
 
+## Find where the originals are
+
+At each `push`, the gallery records where the export and its original are. Months later, even with the disk unplugged:
+
+```sh
+graphorama where autumn-lake   # by slug or identifier
+```
+
+```
+“Autumn lake” (autumn-lake), pushed on 4 October 2026 at 18:12
+Original
+  Disk 2: 2026-10 Alps/P1010234.RW2
+    here: /media/lou/T5/2026-10 Alps/P1010234.RW2
+    checked on 2026-10-04
+Export
+  Disk 2: 2026-10 Alps/darktable_exported/P1010234.jpg
+    here: /media/lou/T5/2026-10 Alps/darktable_exported/P1010234.jpg
+    checked on 2026-10-04
+```
+
+The same places are in the admin, on the page of the photo. They are never on the site.
+
+The original is, in this order:
+
+1. the file named by `original:` in the description file;
+2. a RAW of the same name, in the folder of the export or in its parent folder;
+3. an image of the same name in the parent folder, taken with the same camera at the same second: for those who shoot in JPEG;
+4. otherwise the pushed file itself. The command says so: if the original is elsewhere, name it with `original:` and push again.
+
+### Master folders
+
+Declare the folders where you keep your photos, one per disk for example. A place is then the name of the folder and a path inside it, instead of a path that changes with each computer:
+
+```sh
+graphorama master add "Disk 2" /media/lou/T5   # as many as you need
+graphorama master list                         # photos in each one, plugged in or not
+graphorama master remove "Disk 2"              # forgets it; its files are left alone
+```
+
+`master add` creates a small hidden folder, `.graphorama`, with an identifier: a disk is recognized under another name or on another computer. Nothing else is written there, and your photos are never moved, changed or deleted.
+
+- **The disk is now at another path**: run `master add` again with the new path.
+- **The new folder is a copy** (a second disk, a NAS): `master add` finds the identifier copied with the photos and asks whether the folder moved or is a copy. A copy becomes a master folder of its own. Without a terminal, answer with `--moved` or `--copy`.
+- **“…” is in its place**: a whole disk was copied onto a folder already declared, and replaced its identifier. Run `master add` again with the name and the path of that folder, and `--copy`.
+- **To rename a master folder**: `master add` with the new name and the same folder.
+
+A file pushed from anywhere else is recorded with its full path. Photos published before this record existed have none: push them again to create it.
+
 ## Manage the photos online
 
 ```sh

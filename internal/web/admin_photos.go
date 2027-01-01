@@ -84,6 +84,43 @@ type AdminPhotoEditView struct {
 	// changed elsewhere that saving would replace: the page then asks for confirmation.
 	Revision  int
 	Overwrite []ChangeView
+	// Source: where the original is (F-87); nil: not recorded by this server.
+	Source *PhotoSourceView
+}
+
+// PhotoSourceView tells where the files of a photo are, on the disks of the photographer. It is only
+// for the admin.
+type PhotoSourceView struct {
+	// Known: false for a photo uploaded from the browser, or before the record existed.
+	Known    bool
+	PushedAt string
+	// Same: the pushed file is the original, Exports is empty.
+	Same               bool
+	Originals, Exports []PlaceView
+}
+
+// PlaceView is a place of a file; Master is empty outside the master folders.
+type PlaceView struct{ Master, Path, CheckedAt string }
+
+func (s *server) photoSource(r *http.Request, a adminRequest, id domain.PhotoID) (*PhotoSourceView, error) {
+	d, err := s.opts.Admin.Sources.Find(r.Context(), a.Portfolio.ID, id)
+	if errors.Is(err, app.ErrNoSource) {
+		return &PhotoSourceView{}, nil
+	}
+	if err != nil {
+		return nil, err
+	}
+	places := func(list []app.NamedLocation) (out []PlaceView) {
+		for _, l := range list {
+			out = append(out, PlaceView{Master: l.MasterName, Path: l.Path, CheckedAt: a.Date(l.CheckedAt)})
+		}
+		return out
+	}
+	v := &PhotoSourceView{Known: true, PushedAt: a.Date(d.PushedAt), Same: d.OriginalIsExport(), Originals: places(d.Originals)}
+	if !v.Same {
+		v.Exports = places(d.Exports)
+	}
+	return v, nil
 }
 
 // ChangeView is a value that saving would replace.
@@ -253,6 +290,11 @@ func (s *server) photoEditView(r *http.Request, a adminRequest, ap app.AdminPhot
 				v.Artists = append(v.Artists, Option{Label: a.T("Default author (%s)", u.Artist.Name), Selected: p.ArtistID == ""})
 			}
 			v.Artists = append(v.Artists, o)
+		}
+	}
+	if s.opts.Admin.Sources != nil {
+		if v.Source, err = s.photoSource(r, a, p.ID); err != nil {
+			return v, err
 		}
 	}
 	if rs := s.opts.Admin.Suggestions; rs != nil {

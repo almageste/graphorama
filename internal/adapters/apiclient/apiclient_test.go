@@ -82,6 +82,7 @@ func server(t *testing.T) (string, string) {
 			Update:       app.UpdatePhoto{Gallery: gallery, IDs: ids, Clock: clock},
 			Delete:       app.DeletePhoto{Photos: g.Photos, WebFiles: pub, PrintFiles: priv},
 			Vocabulary:   app.ListVocabulary{Tags: g.Tags},
+			Sources:      &app.Sources{Gallery: gallery, Sources: g.Sources, Clock: clock},
 			Suggestions:  app.RecordSuggestions{Gallery: gallery, Suggestions: suggestions, IDs: ids, Clock: clock},
 			ListSuggest:  app.ListSuggestions{Suggestions: suggestions},
 		},

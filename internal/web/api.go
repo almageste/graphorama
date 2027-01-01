@@ -33,6 +33,8 @@ type API struct {
 	SuggestTags *app.SuggestForPhoto
 	// Backups: copies of the server outside it (F-69); nil: none.
 	Backups *app.Backups
+	// Sources: master folders and where the photos come from (F-86, F-87); nil: not recorded.
+	Sources *app.Sources
 }
 
 // UploadReceiver receives a file sent directly to the server (local storage only): the URL was
@@ -75,6 +77,13 @@ func (s *server) registerAPI(mux *http.ServeMux) {
 		if s.opts.API.Suggestions.Suggestions != nil {
 			mux.HandleFunc("POST /api/photos/{ref}/suggestions", s.withAPIToken(s.apiRecordSuggestions))
 			mux.HandleFunc("GET /api/photos/{ref}/suggestions", s.withAPIToken(s.apiListSuggestions))
+		}
+		if s.opts.API.Sources != nil {
+			mux.HandleFunc("GET /api/masters", s.withAPIToken(s.apiListMasters))
+			mux.HandleFunc("PUT /api/masters/{id}", s.withAPIToken(s.apiSaveMaster))
+			mux.HandleFunc("DELETE /api/masters/{id}", s.withAPIToken(s.apiDeleteMaster))
+			mux.HandleFunc("GET /api/photos/{ref}/source", s.withAPIToken(s.apiGetSource))
+			mux.HandleFunc("PUT /api/photos/{ref}/source", s.withAPIToken(s.apiRecordSource))
 		}
 		if s.opts.API.Backups != nil {
 			mux.HandleFunc("GET /api/backup", s.withAPIToken(s.apiBackupStatus))
@@ -135,17 +144,17 @@ func (s *server) apiError(w http.ResponseWriter, r *http.Request, err error) {
 	}
 	var status int
 	switch {
-	case errors.Is(err, app.ErrPhotoNotFound), errors.Is(err, app.ErrNoBackup):
+	case errors.Is(err, app.ErrPhotoNotFound), errors.Is(err, app.ErrNoBackup), errors.Is(err, app.ErrMasterNotFound), errors.Is(err, app.ErrNoSource):
 		status = http.StatusNotFound
 	case errors.Is(err, app.ErrDuplicateSlug), errors.Is(err, app.ErrPhotoHasOrders), errors.Is(err, app.ErrCheckoutOpen), errors.Is(err, app.ErrImageChanged),
-		errors.Is(err, app.ErrFileKeyInUse), errors.Is(err, app.ErrBackupRecent):
+		errors.Is(err, app.ErrFileKeyInUse), errors.Is(err, app.ErrBackupRecent), errors.Is(err, app.ErrDuplicateMaster):
 		status = http.StatusConflict
 	case errors.Is(err, app.ErrInvalidUpload), errors.Is(err, app.ErrMissingFile), errors.Is(err, app.ErrPrintFileRequired),
 		errors.Is(err, app.ErrInvalidSourceHash), errors.Is(err, app.ErrInvalidPhotoStatus), errors.Is(err, app.ErrProductNotFound),
 		errors.Is(err, app.ErrSeriesNotFound), errors.Is(err, app.ErrTagNotFound), errors.Is(err, domain.ErrInvalidSlug),
 		errors.Is(err, domain.ErrEmptyTitle), errors.Is(err, domain.ErrInvalidSize), errors.Is(err, domain.ErrDuplicateSeries),
 		errors.Is(err, app.ErrInvalidFileKey), errors.Is(err, domain.ErrInvalidSuggestion), errors.Is(err, domain.ErrInvalidWebFile),
-		errors.Is(err, domain.ErrInvalidText), errors.Is(err, domain.ErrTextTooLong):
+		errors.Is(err, domain.ErrInvalidText), errors.Is(err, domain.ErrTextTooLong), errors.Is(err, domain.ErrInvalidMasterName), errors.Is(err, domain.ErrInvalidSource):
 		status = http.StatusUnprocessableEntity
 	default:
 		s.opts.Logger.ErrorContext(r.Context(), "internal API error", "method", r.Method, "path", r.URL.Path, "err", err)

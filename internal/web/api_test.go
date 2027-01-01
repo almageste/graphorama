@@ -66,6 +66,7 @@ func newAPIFixture(t *testing.T) apiFixture {
 			Update:       app.UpdatePhoto{Gallery: gallery, IDs: ids, Clock: clock},
 			Delete:       app.DeletePhoto{Photos: g.Photos, WebFiles: f.web, PrintFiles: f.print},
 			Vocabulary:   app.ListVocabulary{Tags: g.Tags},
+			Sources:      &app.Sources{Gallery: gallery, Sources: g.Sources, Clock: clock},
 		},
 	})
 	if err != nil {

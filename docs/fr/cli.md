@@ -156,6 +156,54 @@ GRAPHORAMA_ARCHIVE_ENDPOINT=https://s3.fr-par.scw.cloud
 GRAPHORAMA_ARCHIVE_STORAGE_CLASS=GLACIER          # par défaut
 ```
 
+## Retrouver où sont les originaux
+
+À chaque `push`, la galerie note où sont l'export et son original. Des mois plus tard, même avec le disque débranché :
+
+```sh
+graphorama where lac-d-automne   # par slug ou identifiant
+```
+
+```
+“Lac d'automne” (lac-d-automne), pushed on 4 October 2026 at 18:12
+Original
+  Disque 2: 2026-10 Alpes/P1010234.RW2
+    here: /media/lou/T5/2026-10 Alpes/P1010234.RW2
+    checked on 2026-10-04
+Export
+  Disque 2: 2026-10 Alpes/darktable_exported/P1010234.jpg
+    here: /media/lou/T5/2026-10 Alpes/darktable_exported/P1010234.jpg
+    checked on 2026-10-04
+```
+
+Les mêmes emplacements sont dans l'administration, sur la page de la photo. Ils ne sont jamais sur le site.
+
+L'original est, dans cet ordre :
+
+1. le fichier indiqué par `original:` dans le fichier de description ;
+2. un RAW du même nom, dans le dossier de l'export ou dans son dossier parent ;
+3. une image du même nom dans le dossier parent, prise avec le même boîtier à la même seconde : pour qui photographie en JPEG ;
+4. sinon, le fichier envoyé lui-même. La commande le dit : si l'original est ailleurs, indiquez-le avec `original:` et relancez `push`.
+
+### Dossiers maîtres
+
+Déclarez les dossiers où vous gardez vos photos, un par disque par exemple. Un emplacement est alors le nom du dossier et un chemin à l'intérieur, au lieu d'un chemin qui change d'un ordinateur à l'autre :
+
+```sh
+graphorama master add "Disque 2" /media/lou/T5   # autant que nécessaire
+graphorama master list                           # photos dans chacun, branché ou non
+graphorama master remove "Disque 2"              # l'oublie ; ses fichiers restent en place
+```
+
+`master add` crée un petit dossier caché, `.graphorama`, avec un identifiant : un disque est reconnu sous un autre nom ou sur un autre ordinateur. Rien d'autre n'y est écrit, et vos photos ne sont jamais déplacées, modifiées ni supprimées.
+
+- **Le disque est maintenant à un autre chemin** : relancez `master add` avec le nouveau chemin.
+- **Le nouveau dossier est une copie** (un deuxième disque, un NAS) : `master add` trouve l'identifiant copié avec les photos et demande si le dossier a été déplacé (`m`) ou si c'est une copie (`c`). Une copie devient un dossier maître à part entière. Sans terminal, répondez avec `--moved` ou `--copy`.
+- **« … is in its place »** : tout un disque a été copié sur un dossier déjà déclaré et a remplacé son identifiant. Relancez `master add` avec le nom et le chemin de ce dossier, et `--copy`.
+- **Pour renommer un dossier maître** : `master add` avec le nouveau nom et le même dossier.
+
+Un fichier envoyé depuis un autre endroit est noté avec son chemin complet. Les photos publiées avant l'existence de cette trace n'en ont pas : envoyez-les de nouveau pour la créer.
+
 ## Gérer les photos en ligne
 
 ```sh

@@ -178,6 +178,14 @@ func TestPostgres(t *testing.T) {
 		})
 	})
 
+	t.Run("sources contract (F-86, F-87)", func(t *testing.T) {
+		contracttest.Sources(t, func(t *testing.T) (contracttest.GalleryRepos, app.SourceRepository) {
+			reset(t)
+			return contracttest.GalleryRepos{Portfolios: PortfolioRepository{Pool: pool}, Photos: PhotoRepository{Pool: pool},
+				Series: SeriesRepository{Pool: pool}, Tags: TagRepository{Pool: pool}, Products: ProductRepository{Pool: pool}, Artists: ArtistRepository{Pool: pool}}, SourceRepository{Pool: pool}
+		})
+	})
+
 	t.Run("shipping contract (F-80)", func(t *testing.T) {
 		contracttest.ShippingGroups(t, func(t *testing.T) (contracttest.GalleryRepos, app.BookRepository, app.ShippingGroupRepository) {
 			reset(t)

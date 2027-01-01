@@ -332,6 +332,8 @@ func run(ctx context.Context, logger *slog.Logger, lookup config.Lookup) error {
 		webOpts.API.SuggestTags = &app.SuggestForPhoto{Suggest: app.SuggestTags{Suggester: model, Timeout: cfg.AI.Timeout}, Record: webOpts.API.Suggestions}
 		aiName = "on"
 	}
+	sources := &app.Sources{Gallery: gallery, Sources: postgres.SourceRepository{Pool: pool}, Clock: clock}
+	webOpts.API.Sources = sources
 	webOpts.Health = app.CheckHealth{Probes: probes}
 	webOpts.BehindProxy = cfg.BehindProxy
 
@@ -361,6 +363,7 @@ func run(ctx context.Context, logger *slog.Logger, lookup config.Lookup) error {
 		Catalog:  &app.Catalog{Products: products, Editions: gallery.Editions, Clock: clock, IDs: ids, CheckLab: printing.CheckProduct},
 		Editions: &app.Editions{Editions: gallery.Editions, Artists: gallery.Artists, Photos: gallery.Photos, Orders: postgres.OrderRepository{Pool: pool}, IDs: ids, Clock: clock},
 		Artists:  &app.Artists{Artists: gallery.Artists, IDs: ids},
+		Sources:  sources,
 		Books: &app.Books{Books: gallery.Books, WebFiles: publicFiles, PrintFiles: privateFiles,
 			Inspector: pdf.Inspector{}, IDs: ids, Clock: clock, CheckLab: printing.CheckProduct},
 		Shipping: &app.ShippingGroups{Groups: shipping, IDs: ids},

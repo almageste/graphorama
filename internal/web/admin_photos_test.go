@@ -231,3 +231,41 @@ func TestAdminPhotoEditOverwriteWarning(t *testing.T) {
 		t.Errorf("after confirmation: %q revision %d", p.Title, p.Revision)
 	}
 }
+
+// The page of a photo tells where its original is (F-87); the site never does.
+func TestAdminPhotoSource(t *testing.T) {
+	f := newAdminFixture(t)
+	f.seedPhotos(t)
+	b := f.browser(t, "alpha.test")
+	b.signIn()
+	if body := b.do("GET", "/admin/photos/ph-lac", nil).Body.String(); !strings.Contains(body, "Non enregistré") {
+		t.Error("photo without a record: nothing is said")
+	}
+	ctx := context.Background()
+	src := &app.Sources{Gallery: app.Gallery{Photos: f.gallery.Photos, Series: f.gallery.Series, Tags: f.gallery.Tags}, Sources: f.gallery.Sources, Clock: f.clock}
+	if _, err := src.SaveMaster(ctx, f.alpha.ID, "m1", "Disque <2>"); err != nil {
+		t.Fatal(err)
+	}
+	digest := func(c string) string { return "sha256:" + strings.Repeat(c, 64) }
+	if err := src.Record(ctx, f.alpha.ID, "ph-lac", domain.PhotoSource{ExportDigest: digest("a"), OriginalDigest: digest("b"), Locations: []domain.SourceLocation{
+		{Kind: domain.SourceOriginal, Master: "m1", Path: "Alpes/P1410777.RW2"},
+		{Kind: domain.SourceExport, Path: "/home/lou/exports/lac-final.jpg"},
+	}}); err != nil {
+		t.Fatal(err)
+	}
+	body := b.do("GET", "/admin/photos/ph-lac", nil).Body.String()
+	for _, want := range []string{"Où est l&#39;original", "Disque &lt;2&gt;", "Alpes/P1410777.RW2", "Hors des dossiers maîtres", "/home/lou/exports/lac-final.jpg"} {
+		if !strings.Contains(body, want) {
+			t.Errorf("missing %q", want)
+		}
+	}
+	visitor := f.browser(t, "alpha.test")
+	for _, page := range []string{"/", "/photos/lac-d-automne", "/feed.xml", "/sitemap.xml"} {
+		body := visitor.do("GET", page, nil).Body.String()
+		for _, secret := range []string{"P1410777", "lac-final", "/home/lou", "Disque"} {
+			if strings.Contains(body, secret) {
+				t.Errorf("%s shows %q", page, secret)
+			}
+		}
+	}
+}
