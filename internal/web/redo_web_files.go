@@ -34,7 +34,7 @@ func (s *server) redoView(r *http.Request, a adminRequest) *RedoView {
 		v.Ready = a.N("%d photo can receive the watermark saved above.|%d photos can receive the watermark saved above.", ready)
 	}
 	if without > 0 {
-		v.Without = a.N("%d photo has no private copy without a watermark (sent before version 1.4, or with a logo): send it again once, for example with push --replace.|%d photos have no private copy without a watermark (sent before version 1.4, or with a logo): send them again once, for example with push --replace.", without)
+		v.Without = a.N("%d photo has no private copy without a watermark (sent before version 1.3.1, or with a logo): send it again once, for example with push --replace.|%d photos have no private copy without a watermark (sent before version 1.3.1, or with a logo): send them again once, for example with push --replace.", without)
 	}
 	switch {
 	case st.Running:

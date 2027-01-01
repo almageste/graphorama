@@ -217,7 +217,7 @@ aucune du site. Les titres, les tags, la visibilité et les tirages ne changent 
 
 Il part d'une copie de chaque photo en 2 000 px, sans filigrane ni métadonnées, envoyée en même temps que la
 photo et gardée dans le stockage privé : aucune page ni aucun lien n'y donne accès. Les photos envoyées avant la
-version 1.4, ou avec un logo (`--logo`), n'en ont pas. Renvoyez-les une fois avec [`push --replace`](cli.md).
+version 1.3.1, ou avec un logo (`--logo`), n'en ont pas. Renvoyez-les une fois avec [`push --replace`](cli.md).
 Les images des [livres](#livres-photo) ne sont pas concernées : ajoutez-les à nouveau pour changer leur filigrane.
 
 ### Langue

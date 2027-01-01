@@ -204,7 +204,7 @@ bottom of the page. The server makes the three web sizes again, one photo after 
 photo offline. Titles, tags, visibility and prints do not change.
 
 It works from a copy of each photo at 2,000 px, without a watermark nor metadata, sent along with the photo and
-kept in the private storage: no page and no link gives access to it. Photos sent before version 1.4, or with a
+kept in the private storage: no page and no link gives access to it. Photos sent before version 1.3.1, or with a
 logo (`--logo`), have none. Send them again once with [`push --replace`](cli.md). The pictures of
 [books](#photo-books) are not concerned: add them again to change their watermark.
 
