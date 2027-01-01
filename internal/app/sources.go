@@ -5,6 +5,7 @@ import (
 	"errors"
 	"slices"
 	"sync"
+	"time"
 
 	"github.com/almageste/graphorama/internal/domain"
 )
@@ -35,6 +36,10 @@ func (uc Sources) DeleteMaster(ctx context.Context, pid domain.PortfolioID, id d
 	return uc.Sources.DeleteMaster(ctx, pid, id)
 }
 
+// plausible excludes a missing date, one in the future, and the very old ones: a date before year 1 could
+// no longer be sent to the command.
+func plausible(t, now time.Time) bool { return t.Unix() > 0 && !t.After(now) }
+
 // Record notes where a photo that has just been pushed comes from. The places already known of the
 // same files are kept. A location without a CheckedAt was seen now, and a source without a PushedAt was
 // pushed now: a gallery that is rebuilt keeps the date of its texts (F-90).
@@ -45,11 +50,11 @@ func (uc Sources) Record(ctx context.Context, pid domain.PortfolioID, ref string
 	}
 	now := uc.Clock.Now().UTC()
 	s.PhotoID, s.PortfolioID = ap.Photo.ID, pid
-	if s.PushedAt.IsZero() || s.PushedAt.After(now) {
+	if !plausible(s.PushedAt, now) {
 		s.PushedAt = now
 	}
 	for i, l := range s.Locations {
-		if l.CheckedAt.IsZero() || l.CheckedAt.After(now) {
+		if !plausible(l.CheckedAt, now) {
 			s.Locations[i].CheckedAt = now
 		}
 	}

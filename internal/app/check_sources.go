@@ -42,6 +42,8 @@ type SourceCheck struct {
 	OriginalChanged *domain.SourceLocation
 
 	export foundPlaces
+	// latest are the places of the changed export or original, the same content on several disks or not.
+	latest []domain.SourceLocation
 }
 
 // SourceConflict is a known place of a photo, and the other file found where its copy should be.
@@ -153,21 +155,20 @@ func (uc *CheckSources) DiskContents(checks []SourceCheck) map[domain.MasterFold
 			if kind == domain.SourceOriginal && rec.OriginalIsExport() {
 				continue
 			}
-			changed := c.OriginalChanged
-			if kind == domain.SourceExport && c.NewExport {
-				changed = c.Changed
-			}
-			on := map[domain.MasterFolderID]bool{}
+			on, latest := map[domain.MasterFolderID]bool{}, map[domain.MasterFolderID]bool{}
 			for _, l := range rec.Of(kind) {
 				switch {
-				case changed != nil && changed.SamePlace(l):
-					holds[l.Master] = true // the other copies are those of the former version
+				case slices.ContainsFunc(c.latest, func(o domain.SourceLocation) bool { return o.Kind == kind && o.SamePlace(l) }):
+					latest[l.Master] = true
 				case !l.CheckedAt.IsZero(), l.Master != "" && !slices.Contains(plugged, l.Master):
 					on[l.Master] = true
 				}
 			}
+			for id := range latest {
+				holds[id] = holds[id] || len(latest) == 1 // the other copies are those of the former version
+			}
 			for id := range on {
-				holds[id] = holds[id] || (len(on) == 1 && changed == nil)
+				holds[id] = holds[id] || (len(on) == 1 && len(latest) == 0)
 			}
 		}
 		for id, alone := range holds {
@@ -309,6 +310,13 @@ func (uc *CheckSources) compareCopy(ctx context.Context, c *SourceCheck, to doma
 		if err != nil {
 			return err
 		}
+		if same, err := uc.sameContent(ctx, c, conflict); err != nil {
+			return err
+		} else if same {
+			c.latest = append(c.latest, conflict.Found)
+			c.add(conflict.Found)
+			continue
+		}
 		if conflict != nil {
 			c.Conflicts = append(c.Conflicts, *conflict)
 		} else if slices.ContainsFunc(list, func(l domain.SourceLocation) bool { return isCopy(l.Master) == isCopyOf }) {
@@ -319,6 +327,26 @@ func (uc *CheckSources) compareCopy(ctx context.Context, c *SourceCheck, to doma
 		c.NotCopied = append(c.NotCopied, to)
 	}
 	return nil
+}
+
+// sameContent tells whether the other file is the changed one, not sent yet, copied too.
+func (uc *CheckSources) sameContent(ctx context.Context, c *SourceCheck, conflict *SourceConflict) (bool, error) {
+	if conflict == nil {
+		return false, nil
+	}
+	i := slices.IndexFunc(c.latest, func(l domain.SourceLocation) bool { return l.Kind == conflict.Found.Kind })
+	if i < 0 {
+		return false, nil
+	}
+	changed, err := uc.Files.Stat(ctx, c.latest[i])
+	if err != nil {
+		return false, uc.warn(ctx, err)
+	}
+	found, err := uc.Files.Stat(ctx, conflict.Found)
+	if err != nil {
+		return false, uc.warn(ctx, err)
+	}
+	return found.Digest == changed.Digest, nil
 }
 
 // conflict finds the other file that is where the copy of a photo should be.
@@ -395,6 +423,7 @@ func (uc *CheckSources) check(ctx context.Context, p RemoteSource) (SourceCheck,
 			return c, err
 		}
 		c.OriginalChanged = original.changed
+		c.latest = append(c.latest, original.latest...)
 		if original.lost {
 			if err := uc.followOriginal(ctx, rec.OriginalDigest, export, &original); err != nil {
 				return c, err
@@ -429,6 +458,7 @@ func (uc *CheckSources) check(ctx context.Context, p RemoteSource) (SourceCheck,
 	}
 	if export.changed != nil {
 		c.Changed, c.NewExport, c.SameShot = export.changed, true, export.sameShot
+		c.latest = append(c.latest, export.latest...)
 	}
 	c.export = export
 	return c, nil
@@ -607,6 +637,8 @@ type foundPlaces struct {
 	list []domain.SourceLocation
 	// changed is a place whose content is more recent than the one online.
 	changed *domain.SourceLocation
+	// latest are the places with that content, changed included.
+	latest []domain.SourceLocation
 	// sameShot: the shooting dates confirm that the changed content is the same photo.
 	sameShot bool
 	lost     bool
@@ -622,6 +654,7 @@ func (uc *CheckSources) places(ctx context.Context, p RemoteSource, kind domain.
 	var out foundPlaces
 	var kept, gone []domain.SourceLocation
 	var seen, other []datedPlace
+	var contents []string // of other
 	var names []string
 	plugged := uc.Files.Plugged()
 	for _, known := range p.Source.Of(kind) {
@@ -664,7 +697,7 @@ func (uc *CheckSources) places(ctx context.Context, p RemoteSource, kind domain.
 				gone = append(gone, l)
 				continue
 			}
-			other = append(other, datedPlace{l, st.ModTime})
+			other, contents = append(other, datedPlace{l, st.ModTime}), append(contents, st.Digest)
 		}
 	}
 	for _, m := range plugged {
@@ -694,19 +727,27 @@ func (uc *CheckSources) places(ctx context.Context, p RemoteSource, kind domain.
 	}
 	// Another content at a known place: a more recent one is a change to push, an older one is a copy
 	// that was not updated.
+	var latest string
 	for i, d := range other {
 		if last != nil && !d.at.After(last.at) {
 			continue
 		}
-		last, out.changed = &other[i], &other[i].SourceLocation
+		last, out.changed, latest = &other[i], &other[i].SourceLocation, contents[i]
+	}
+	for i, d := range other {
+		if out.changed != nil && contents[i] == latest {
+			out.latest = append(out.latest, d.SourceLocation)
+		}
 	}
 	if out.changed != nil && p.TakenAt != nil {
 		taken, err := uc.Files.Shot(ctx, *out.changed)
 		out.sameShot = err == nil && taken != nil
 	}
 	out.list = append(out.list, kept...)
-	if out.changed != nil && !slices.ContainsFunc(out.list, out.changed.SamePlace) {
-		out.list = append(out.list, *out.changed)
+	for _, l := range out.latest {
+		if !slices.ContainsFunc(out.list, l.SamePlace) {
+			out.list = append(out.list, l)
+		}
 	}
 	if len(out.list) == 0 {
 		// Found nowhere: the last known places remain the best clue.
