@@ -352,7 +352,7 @@ func runMasterList(ctx context.Context, args []string, e env) error {
 
 // onlyIn counts the photos whose export or original has no other known place than a master folder.
 func onlyIn(ctx context.Context, client app.GalleryClient, id domain.MasterFolderID) int {
-	list, err := client.ListSources(ctx)
+	list, err := client.ListSources(ctx, false)
 	if err != nil {
 		return 0 // a warning that cannot be given does not prevent the command
 	}

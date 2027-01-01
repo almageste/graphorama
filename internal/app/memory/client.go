@@ -45,12 +45,20 @@ func (c *GalleryClient) gallery() app.Gallery {
 	return app.Gallery{Photos: c.Gallery.Photos, Series: c.Gallery.Series, Tags: c.Gallery.Tags}
 }
 
-func (c *GalleryClient) Portfolio(context.Context) (app.RemotePortfolio, error) {
+func (c *GalleryClient) Portfolio(ctx context.Context) (app.RemotePortfolio, error) {
 	wm, err := c.Portfolio_.Settings.Watermark.Resolve(c.Portfolio_.Name)
 	if err != nil {
 		return app.RemotePortfolio{}, err
 	}
-	return app.RemotePortfolio{Slug: c.Portfolio_.Slug, Name: c.Portfolio_.Name, URL: c.BaseURL,
+	products, err := c.Gallery.Products.List(ctx, c.Portfolio_.ID)
+	if err != nil {
+		return app.RemotePortfolio{}, err
+	}
+	var labels []string
+	for _, p := range products {
+		labels = append(labels, p.Label)
+	}
+	return app.RemotePortfolio{Products: labels, Slug: c.Portfolio_.Slug, Name: c.Portfolio_.Name, URL: c.BaseURL,
 		WebWidths: domain.WebWidths, Watermark: wm, Locale: c.Portfolio_.Settings.Locale}, nil
 }
 
@@ -219,8 +227,13 @@ func (c *GalleryClient) CorrectSources(ctx context.Context, list []domain.PhotoS
 	return c.sources().CorrectAll(ctx, c.Portfolio_.ID, list)
 }
 
-func (c *GalleryClient) ListSources(ctx context.Context) ([]app.RemoteSource, error) {
-	list, err := c.sources().List(ctx, c.Portfolio_.ID, c.Gallery.Products, c.Web, c.Print)
+func (c *GalleryClient) ListSources(ctx context.Context, checkFiles bool) ([]app.RemoteSource, error) {
+	var web app.PublicFileStore
+	var print app.PrivateFileStore
+	if checkFiles {
+		web, print = c.Web, c.Print
+	}
+	list, err := c.sources().List(ctx, c.Portfolio_.ID, c.Gallery.Products, web, print)
 	var out []app.RemoteSource
 	for _, x := range list {
 		p := x.Photo.Photo

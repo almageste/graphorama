@@ -2,8 +2,11 @@ package main
 
 import (
 	"bytes"
+	"cmp"
+	"errors"
 	"fmt"
 	"io"
+	"io/fs"
 	"os"
 	"path/filepath"
 	"regexp"
@@ -67,7 +70,19 @@ func expandSources(args []string) ([]string, error) {
 }
 
 // loadSource reads an export and its description file, and finds its originals.
-func loadSource(path string) (app.PushSource, error) {
+func loadSource(path string) (app.PushSource, error) { return loadSourceFor(path, loadOptions{}) }
+
+// loadOptions are for the files found through the record (F-90).
+type loadOptions struct {
+	// noSpec leaves the description file out.
+	noSpec bool
+	// specOf is the export whose description file is read; empty: that of the export itself.
+	specOf string
+	// missingOriginals accepts originals that are not there: their disk is perhaps not plugged in.
+	missingOriginals bool
+}
+
+func loadSourceFor(path string, o loadOptions) (app.PushSource, error) {
 	fi, err := os.Stat(path)
 	if err != nil {
 		return app.PushSource{}, err
@@ -79,7 +94,10 @@ func loadSource(path string) (app.PushSource, error) {
 	if err != nil {
 		return app.PushSource{}, err
 	}
-	specPath := findSidecar(path)
+	specPath := ""
+	if !o.noSpec {
+		specPath = findSidecar(cmp.Or(o.specOf, path))
+	}
 	src := app.PushSource{Name: filepath.Base(path), Data: data, NoSpec: specPath == ""}
 	if specPath != "" {
 		raw, err := os.ReadFile(specPath)
@@ -105,8 +123,11 @@ func loadSource(path string) (app.PushSource, error) {
 	} else {
 		originals = findOriginals(path)
 	}
-	for _, o := range originals {
-		f, err := originalFile(o)
+	for _, name := range originals {
+		f, err := originalFile(name)
+		if o.missingOriginals && errors.Is(err, fs.ErrNotExist) {
+			continue
+		}
 		if err != nil {
 			return src, err
 		}

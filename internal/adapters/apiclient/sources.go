@@ -87,8 +87,15 @@ func (c *Client) RecordSource(ctx context.Context, ref string, s domain.PhotoSou
 		return err
 	}
 	in := photoSource{ExportDigest: s.ExportDigest, OriginalDigest: s.OriginalDigest, SpecDigest: s.SpecDigest}
+	if !s.PushedAt.IsZero() {
+		in.PushedAt = &s.PushedAt
+	}
 	for _, l := range s.Locations {
-		in.Locations = append(in.Locations, sourceLocation{Kind: l.Kind, Master: l.Master, Path: l.Path})
+		loc := sourceLocation{Kind: l.Kind, Master: l.Master, Path: l.Path}
+		if !l.CheckedAt.IsZero() {
+			loc.CheckedAt = &l.CheckedAt
+		}
+		in.Locations = append(in.Locations, loc)
 	}
 	return c.do(ctx, http.MethodPut, p+sourceSuffix, in, nil)
 }
@@ -147,7 +154,7 @@ func correctionError(msg string) error {
 	return errors.New(msg)
 }
 
-func (c *Client) ListSources(ctx context.Context) ([]app.RemoteSource, error) {
+func (c *Client) ListSources(ctx context.Context, checkFiles bool) ([]app.RemoteSource, error) {
 	var out struct {
 		Photos []struct {
 			Photo        apiPhoto     `json:"photo"`
@@ -156,7 +163,11 @@ func (c *Client) ListSources(ctx context.Context) ([]app.RemoteSource, error) {
 			FilesMissing bool         `json:"files_missing"`
 		} `json:"photos"`
 	}
-	if err := c.do(ctx, http.MethodGet, sourcesPath, nil, &out); err != nil {
+	path := sourcesPath
+	if checkFiles {
+		path += "?files=1"
+	}
+	if err := c.do(ctx, http.MethodGet, path, nil, &out); err != nil {
 		return nil, err
 	}
 	list := make([]app.RemoteSource, 0, len(out.Photos))

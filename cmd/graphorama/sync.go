@@ -36,6 +36,10 @@ func runSync(ctx context.Context, args []string, e env) error {
 	if err != nil {
 		return err
 	}
+	portfolio, err := client.Portfolio(ctx)
+	if err != nil {
+		return err
+	}
 	check, d, err := e.checkSources(ctx, client)
 	if err != nil {
 		return err
@@ -104,7 +108,7 @@ func runSync(ctx context.Context, args []string, e env) error {
 		}
 	}
 	if len(send) > 0 {
-		fmt.Fprintln(e.stdout, "\nTo send again with graphorama push:")
+		fmt.Fprintln(e.stdout, "\nTo send again, all at once with graphorama push --changed:")
 		for _, s := range send {
 			fmt.Fprintf(e.stdout, "  %s\n", s)
 		}
@@ -126,7 +130,9 @@ func runSync(ctx context.Context, args []string, e env) error {
 	fmt.Fprintln(e.stdout)
 	if *dry {
 		fmt.Fprintln(e.stdout, "Dry run: nothing was changed.")
+		return nil
 	}
+	e.keepRecord(ctx, client, portfolio.URL, d, nil)
 	return nil
 }
 

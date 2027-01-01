@@ -239,8 +239,18 @@ func (s *server) apiPortfolio(w http.ResponseWriter, r *http.Request, p domain.P
 	if err != nil {
 		wm, _ = domain.Watermark{}.Resolve(p.Name)
 	}
+	products, err := s.opts.API.Publish.Products.List(r.Context(), p.ID)
+	if err != nil {
+		s.apiError(w, r, err)
+		return
+	}
+	labels := make([]string, 0, len(products))
+	for _, pr := range products {
+		labels = append(labels, pr.Label)
+	}
 	writeJSON(w, http.StatusOK, map[string]any{
-		"slug": p.Slug, "name": p.Name, "url": s.baseURL(p), "web_widths": domain.WebWidths, "locale": p.Settings.Locale,
+		"products": labels,
+		"slug":     p.Slug, "name": p.Name, "url": s.baseURL(p), "web_widths": domain.WebWidths, "locale": p.Settings.Locale,
 		"watermark": map[string]any{"text": wm.Text, "position": wm.Position, "opacity": wm.Opacity},
 	})
 }

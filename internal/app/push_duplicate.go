@@ -34,13 +34,21 @@ type DuplicateFunc func(matches []RemoteMatch) (replace *RemoteMatch, err error)
 
 // recognize decides which photo online the push updates. A nil target is a new photo; asked means
 // that its image is replaced knowingly.
-func (uc PushPhoto) recognize(ctx context.Context, req RecognizeRequest, opts PushOptions) (target *RemoteMatch, asked bool, err error) {
+func (uc PushPhoto) recognize(ctx context.Context, req RecognizeRequest, known *RemotePhoto, opts PushOptions) (target *RemoteMatch, asked bool, err error) {
 	matches, err := uc.Client.Recognize(ctx, req)
 	if errors.Is(err, ErrSourcesUnsupported) {
-		return nil, false, nil // older server: only the identity counts (F-24)
+		return nil, false, err // older server: only the identity counts (F-24)
 	}
 	if err != nil {
 		return nil, false, fmt.Errorf("check before sending: %w", err)
+	}
+	if known != nil {
+		for i, m := range matches {
+			if m.Photo.ID == known.ID {
+				return &matches[i], false, nil
+			}
+		}
+		return &RemoteMatch{Photo: *known, Reason: MatchPlace, Certain: true}, false, nil
 	}
 	if len(matches) == 0 {
 		return nil, false, nil
@@ -60,7 +68,7 @@ func (uc PushPhoto) recognize(ctx context.Context, req RecognizeRequest, opts Pu
 		return nil, false, nil
 	case opts.Replace && len(matches) == 1 && first.Certain:
 		return first, true, nil
-	case opts.Duplicate == nil:
+	case opts.Duplicate == nil || opts.DryRun:
 		return nil, false, &DuplicateError{Matches: matches}
 	}
 	target, err = opts.Duplicate(matches)

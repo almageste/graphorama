@@ -190,7 +190,8 @@ que publier ne changerait rien. Pour mettre la photo à jour, publiez avec son `
 {
   "slug": "portfolio", "name": "Lou Martin · Photographies", "url": "https://photos.example.com",
   "locale": "fr", "web_widths": [480, 1200, 2000],
-  "watermark": {"text": "© Lou Martin · Photographies", "position": "bottom-right", "opacity": 0.5}
+  "watermark": {"text": "© Lou Martin · Photographies", "position": "bottom-right", "opacity": 0.5},
+  "products": ["30 × 45 cm", "A4"]
 }
 ```
 
@@ -259,13 +260,14 @@ site.
 
 `kind` vaut `original` ou `export`. `path` est relatif au dossier maître, ou absolu sans `master`. Si le fichier
 envoyé est l'original, les deux empreintes sont les mêmes. `spec_digest`, facultatif, est celle de son fichier de description. Les autres emplacements déjà connus des mêmes
-fichiers sont gardés.
+fichiers sont gardés. Un emplacement est noté comme vu maintenant, sauf si vous donnez son
+`checked_at`, et la photo comme envoyée maintenant, sauf si vous donnez `pushed_at`.
 
 `GET /api/photos/{ref}/source` donne la `photo` et sa `source`, avec la date de l'envoi et, pour chaque
 emplacement, `master_name` et `checked_at`. Elle répond `404` si rien n'a été noté.
 
-`GET /api/sources` liste toutes les photos avec leur `source` (ou `null`), leurs `products`, et `files_missing` si
-une image manque sur le serveur.
+`GET /api/sources` liste toutes les photos avec leur `source` (ou `null`) et leurs `products`. Avec `?files=1`, plus
+long, `files_missing` dit si une image manque sur le serveur.
 
 `PUT /api/sources/locations` remplace les emplacements de plusieurs photos après une vérification des disques. Le
 corps est `{"photos": [{"photo": "<id>", …}]}`, chacune avec les mêmes champs que ci-dessus. Mettez

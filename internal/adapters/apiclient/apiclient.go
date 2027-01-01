@@ -162,7 +162,7 @@ func (c *Client) do(ctx context.Context, method, path string, in, out any) error
 			return fmt.Errorf("%w (%s)", app.ErrUnauthorized, e.Error)
 		case http.StatusNotFound:
 			if path == mastersPath || strings.HasPrefix(path, mastersPath+"/") || strings.HasSuffix(path, sourceSuffix) || path == matchesPath ||
-				path == sourcesPath || path == locationsPath {
+				strings.HasPrefix(path, sourcesPath) {
 				return sourceError(e.Error, ae)
 			}
 			if strings.HasPrefix(path, "/api/photos/") {
@@ -207,6 +207,7 @@ func (c *Client) Portfolio(ctx context.Context) (app.RemotePortfolio, error) {
 		WebWidths []int            `json:"web_widths"`
 		Watermark domain.Watermark `json:"watermark"`
 		Locale    domain.Locale    `json:"locale"`
+		Products  []string         `json:"products"`
 	}
 	if err := c.do(ctx, http.MethodGet, "/api/portfolio", nil, &out); err != nil {
 		return app.RemotePortfolio{}, err
@@ -215,7 +216,7 @@ func (c *Client) Portfolio(ctx context.Context) (app.RemotePortfolio, error) {
 	if err != nil {
 		return app.RemotePortfolio{}, err
 	}
-	return app.RemotePortfolio{Slug: out.Slug, Name: out.Name, URL: out.URL, WebWidths: out.WebWidths, Watermark: wm, Locale: out.Locale}, nil
+	return app.RemotePortfolio{Slug: out.Slug, Name: out.Name, URL: out.URL, WebWidths: out.WebWidths, Watermark: wm, Locale: out.Locale, Products: out.Products}, nil
 }
 
 func (c *Client) Presign(ctx context.Context, req app.UploadRequest) (app.UploadPlan, error) {

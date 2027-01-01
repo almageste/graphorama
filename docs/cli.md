@@ -48,6 +48,7 @@ graphorama push --hidden P1010234.jpg        # published as hidden
 graphorama push --logo logo.png P1010234.jpg # image watermark instead of the text
 graphorama push --replace P1010234.jpg       # replaces the image of an existing photo, see below
 graphorama push --new P1010234-bw.jpg        # second version of a photo already online, see below
+graphorama push -n darktable_exported/       # shows what would be done, changes nothing
 graphorama push --overwrite P1010234.jpg     # replaces changes made in the admin without asking
 ```
 
@@ -217,7 +218,7 @@ graphorama master list                         # photos in each one, plugged in 
 graphorama master remove "Disk 2"              # forgets it; its files are left alone
 ```
 
-`master add` creates a small hidden folder, `.graphorama`, with an identifier: a disk is recognized under another name or on another computer. Nothing else is written there, and your photos are never moved, changed or deleted.
+`master add` creates a small hidden folder, `.graphorama`, with an identifier: a disk is recognized under another name or on another computer. The commands also keep there a copy of the texts and places of your photos online, to [rebuild the gallery](#rebuild-the-gallery) one day. Nothing else is written, and your photos are never moved, changed or deleted.
 
 - **The disk is now at another path**: run `master add` again with the new path.
 - **The new folder is a copy** (a second disk, a NAS): `master add` finds the identifier copied with the photos and asks whether the folder moved or is a copy. A copy becomes a master folder of its own. Without a terminal, answer with `--moved` or `--copy`.
@@ -255,9 +256,36 @@ Once a new disk, declared after a former one, holds more than half of its export
 
 It compares with the record, so the former disks can be unplugged. It only knows the photos online: compare the other files with the tool that copies them. `master remove` also warns before it forgets the only known place of a photo.
 
-It never changes the gallery nor your files. At the end, it lists the photos whose export or description file changed since the last push, and those whose images are missing on the server: send them with `push`.
+It never changes the gallery nor your files. At the end, it lists the photos whose export or description file changed since the last push, and those whose images are missing on the server: send them with `push`, or all at once:
+
+```sh
+graphorama push --changed      # sends the changed photos again
+graphorama push --changed -n   # shows them first
+```
+
+What was [changed in the admin](#changes-made-in-the-admin) is still only replaced after confirmation. For an image without a shooting date, such as a scan, the command asks before it replaces the image, as `push` does. If a photo was exported again on one disk and its description file edited on another, both are sent.
 
 The first run can take a while on a large disk. The next ones only read the files that changed.
+
+### Rebuild the gallery
+
+After the loss of the server, or a deletion by mistake, the master folders are enough to put the photos back:
+
+```sh
+graphorama push --missing -n   # lists the photos that are no longer online
+graphorama push --missing      # publishes them again, after confirmation
+```
+
+Each `push` and each `sync` keeps a copy of the record on the disks plugged in: title, caption, tags, series, formats for sale, visibility and address of each photo. `push --missing` finds the exports and publishes them with these texts, not those of the description files.
+
+- A photo whose export is on a disk that is not plugged in is listed with the name of the disk. Plug it in, then run the command again.
+- A photo with only its original left is listed too: export it again to the same place. Graphorama does not develop RAW files.
+- When another picture has taken the name of the file, nothing is published in its place: the photo is listed with the path.
+- A format that is no longer in the catalog is left out, and named: create the catalog first if you sell prints.
+- A photo you deleted on purpose is offered as well. Answer `f` to forget all those that are no longer online.
+- On a new server with another address, give the former one: `graphorama push --missing --from https://old.example.com`. The next runs no longer need it.
+
+Orders, the register of limited editions, artists and accounts are not on the disks. They come back with a [copy of the server](maintain.md#back-up), which remains the best way to recover everything.
 
 ## Manage the photos online
 

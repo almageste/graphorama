@@ -635,6 +635,8 @@ type RemotePortfolio struct {
 	Watermark domain.Watermark
 	// Locale is the language of the portfolio (F-55): that of the suggested tags.
 	Locale domain.Locale
+	// Products are the names of the formats of the catalog.
+	Products []string
 }
 
 // RemotePhoto is a photo as the admin API describes it.
@@ -703,7 +705,8 @@ type GalleryClient interface {
 	RecordSource(ctx context.Context, ref string, s domain.PhotoSource) error
 	FindSource(ctx context.Context, ref string) (RemotePhoto, SourceDetails, error)
 	// ListSources describes every photo online with its record, for a check against the disks (F-89).
-	ListSources(ctx context.Context) ([]RemoteSource, error)
+	// checkFiles also looks for their files in the storage, which takes longer.
+	ListSources(ctx context.Context, checkFiles bool) ([]RemoteSource, error)
 	// CorrectSources replaces the places of the photos (PhotoID) after a check: those with a
 	// CheckedAt were seen now, the others keep their date. The photos that could not be corrected
 	// are returned with the reason: ErrSourceChanged if they were pushed again meanwhile.

@@ -76,7 +76,16 @@ func (s *server) apiRecordSource(w http.ResponseWriter, r *http.Request, p domai
 	if !decodeJSON(w, r, &in) {
 		return
 	}
-	if err := s.opts.API.Sources.Record(r.Context(), p.ID, r.PathValue("ref"), in.source()); err != nil {
+	src := in.source()
+	for i, l := range in.Locations {
+		if l.CheckedAt != nil {
+			src.Locations[i].CheckedAt = *l.CheckedAt // seen before, on a disk that is not plugged in now
+		}
+	}
+	if in.PushedAt != nil {
+		src.PushedAt = in.PushedAt.UTC()
+	}
+	if err := s.opts.API.Sources.Record(r.Context(), p.ID, r.PathValue("ref"), src); err != nil {
 		s.apiError(w, r, err)
 		return
 	}
@@ -128,7 +137,12 @@ func (s *server) apiCorrectSources(w http.ResponseWriter, r *http.Request, p dom
 // apiListSources describes every photo with its record, for a check against the disks (F-89).
 func (s *server) apiListSources(w http.ResponseWriter, r *http.Request, p domain.Portfolio) {
 	pub := s.opts.API.Publish
-	list, err := s.opts.API.Sources.List(r.Context(), p.ID, pub.Products, pub.WebFiles, pub.PrintFiles)
+	var web app.PublicFileStore
+	var print app.PrivateFileStore
+	if r.URL.Query().Get("files") != "" {
+		web, print = pub.WebFiles, pub.PrintFiles
+	}
+	list, err := s.opts.API.Sources.List(r.Context(), p.ID, pub.Products, web, print)
 	if err != nil {
 		s.apiError(w, r, err)
 		return

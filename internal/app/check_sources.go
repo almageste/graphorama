@@ -27,6 +27,8 @@ type SourceCheck struct {
 	// Changed is the export to push again, because its content or its description file changed.
 	Changed            *domain.SourceLocation
 	NewExport, NewSpec bool
+	// SameShot: the shooting dates confirm that the new export is the same photo.
+	SameShot bool
 	// SpecOf is the export whose description file is the one to send: another copy than Changed when
 	// the image was exported again on one disk and the description edited on another.
 	SpecOf *domain.SourceLocation
@@ -89,7 +91,7 @@ type photoIndex struct {
 }
 
 func (uc *CheckSources) Execute(ctx context.Context) ([]SourceCheck, error) {
-	photos, err := uc.Client.ListSources(ctx)
+	photos, err := uc.Client.ListSources(ctx, true)
 	if err != nil {
 		return nil, err
 	}
@@ -383,13 +385,13 @@ func (uc *CheckSources) check(ctx context.Context, p RemoteSource) (SourceCheck,
 	}
 	c := SourceCheck{Photo: p}
 	rec := *p.Source
-	export, err := uc.places(ctx, p, domain.SourceExport, rec.ExportDigest)
+	export, err := uc.places(ctx, p, domain.SourceExport, rec.ExportDigest, false)
 	if err != nil {
 		return c, err
 	}
 	original := export
 	if !rec.OriginalIsExport() {
-		if original, err = uc.places(ctx, p, domain.SourceOriginal, rec.OriginalDigest); err != nil {
+		if original, err = uc.places(ctx, p, domain.SourceOriginal, rec.OriginalDigest, false); err != nil {
 			return c, err
 		}
 		c.OriginalChanged = original.changed
@@ -426,10 +428,41 @@ func (uc *CheckSources) check(ctx context.Context, p RemoteSource) (SourceCheck,
 		c.Lost = append(c.Lost, domain.SourceOriginal)
 	}
 	if export.changed != nil {
-		c.Changed, c.NewExport = export.changed, true
+		c.Changed, c.NewExport, c.SameShot = export.changed, true, export.sameShot
 	}
 	c.export = export
 	return c, nil
+}
+
+// FoundFile is what the disks say about one file of a photo, online or not (F-90).
+type FoundFile struct {
+	// Place is where the file is; nil: not found.
+	Place *domain.SourceLocation
+	// Changed: another content is at its place. SameShot: it is another export of the same shot,
+	// according to the shooting dates; false: nothing tells.
+	Changed, SameShot bool
+	// Unplugged: it could be on a disk that is not plugged in.
+	Unplugged bool
+	// Places are the places to record: seen now if they have a CheckedAt, otherwise the last known.
+	Places []domain.SourceLocation
+}
+
+// FindFile looks for one file of a photo. The recorded content is preferred to a more recent one.
+func (uc *CheckSources) FindFile(ctx context.Context, p RemoteSource, kind domain.SourceKind) (FoundFile, error) {
+	digest := p.Source.ExportDigest
+	if kind == domain.SourceOriginal {
+		digest = p.Source.OriginalDigest
+	}
+	found, err := uc.places(ctx, p, kind, digest, true)
+	out := FoundFile{Unplugged: found.unplugged, Places: found.list}
+	switch {
+	case err != nil:
+	case len(found.seen) > 0:
+		out.Place = &found.seen[0].SourceLocation
+	case found.changed != nil:
+		out.Place, out.Changed, out.SameShot = found.changed, true, found.sameShot
+	}
+	return out, err
 }
 
 // followOriginal looks for a renamed original next to the export, which was perhaps renamed with it.
@@ -574,16 +607,18 @@ type foundPlaces struct {
 	list []domain.SourceLocation
 	// changed is a place whose content is more recent than the one online.
 	changed *domain.SourceLocation
-	// newest is the most recent place seen, changed or not.
-	newest *domain.SourceLocation
-	lost   bool
+	// sameShot: the shooting dates confirm that the changed content is the same photo.
+	sameShot bool
+	lost     bool
 	// seen are the places whose content is the one online.
 	seen []datedPlace
 	// unplugged: a known place is on a disk that is not plugged in.
 	unplugged bool
 }
 
-func (uc *CheckSources) places(ctx context.Context, p RemoteSource, kind domain.SourceKind, digest string) (foundPlaces, error) {
+// places looks for a file at its known places, then elsewhere on the disks where it is not. With deep,
+// the search is thorough even if another content is at its place.
+func (uc *CheckSources) places(ctx context.Context, p RemoteSource, kind domain.SourceKind, digest string, deep bool) (foundPlaces, error) {
 	var out foundPlaces
 	var kept, gone []domain.SourceLocation
 	var seen, other []datedPlace
@@ -637,7 +672,7 @@ func (uc *CheckSources) places(ctx context.Context, p RemoteSource, kind domain.
 			continue
 		}
 		out.checked = true
-		l, err := uc.search(ctx, p, m, kind, digest, names, len(gone) > 0 || len(names) == 0)
+		l, err := uc.search(ctx, p, m, kind, digest, names, len(gone) > 0 || len(names) == 0 || (deep && len(other) > 0))
 		if err != nil {
 			return out, err
 		}
@@ -665,8 +700,9 @@ func (uc *CheckSources) places(ctx context.Context, p RemoteSource, kind domain.
 		}
 		last, out.changed = &other[i], &other[i].SourceLocation
 	}
-	if last != nil {
-		out.newest = &last.SourceLocation
+	if out.changed != nil && p.TakenAt != nil {
+		taken, err := uc.Files.Shot(ctx, *out.changed)
+		out.sameShot = err == nil && taken != nil
 	}
 	out.list = append(out.list, kept...)
 	if out.changed != nil && !slices.ContainsFunc(out.list, out.changed.SamePlace) {

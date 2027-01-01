@@ -8,7 +8,7 @@ export const sections = [
   {
     label: 'Guides', fr: 'Guides', slug: 'guides', items: [
       ...pages('guides'),
-      group('Your gallery', 'Votre galerie', pages('admin', 'themes', 'cli', 'sales')),
+      group('Your gallery', 'Votre galerie', pages('admin', 'themes', 'cli', 'disks', 'sales')),
       group('Your server', 'Votre serveur', pages('maintain', 'portfolios', 'proxy')),
     ],
   },

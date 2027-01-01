@@ -49,11 +49,18 @@ Commands:
       --hidden         publish the photos as hidden
       --review         review the tags suggested by AI before publishing
       --no-ai          no tag suggestions
+      -n, --dry-run    show what would be done, change nothing
       --new            publish a second version of a photo already online
       --replace        replace the image of an existing photo (same id) even if it
                        looks like another photo (other shooting date, other framing)
       --overwrite      replace without asking what was changed in the admin since
                        the last push (title, caption, tags, series, products)
+  push --changed                          send again the photos online whose export or
+                                          description file changed on the disks plugged in
+  push --missing                          publish again the photos that are no longer online,
+                                          from the record kept in the master folders
+      --from <url>     address of the former site, if it changed
+      --yes            do not ask for confirmation
   suggest <id|slug>… | --all              run the suggestions again on online photos
   list                                    list the photos of the portfolio
   hide <id|slug>                          hide a photo
@@ -244,18 +251,36 @@ func runPush(ctx context.Context, args []string, e env) error {
 	replace := fs.Bool("replace", false, "replace the image of an existing photo without asking, even if it looks like another photo")
 	newVersion := fs.Bool("new", false, "publish a second version of a photo already online without asking")
 	overwrite := fs.Bool("overwrite", false, "replace without asking what was changed in the admin since the last push")
-	if err := fs.Parse(interspersed(args, "archive", "hidden", "review", "no-ai", "replace", "new", "overwrite")); err != nil {
+	changed := fs.Bool("changed", false, "send again the photos online whose export or description file changed")
+	missing := fs.Bool("missing", false, "publish again the photos of the record that are no longer online")
+	from := fs.String("from", "", "with --missing: address of the former site, if it changed")
+	yes := fs.Bool("yes", false, "with --missing: do not ask for confirmation")
+	dry := dryRunFlag(fs)
+	if err := fs.Parse(interspersed(args, "changed", "missing", "yes", "n", "dry-run", "archive", "hidden", "review", "no-ai", "replace", "new", "overwrite")); err != nil {
 		return errUsage
 	}
 	if *replace && *newVersion {
 		return fmt.Errorf("choose --replace or --new: %w", errUsage)
 	}
-	if fs.NArg() == 0 {
+	if *changed && *missing {
+		return fmt.Errorf("choose --changed or --missing: %w", errUsage)
+	}
+	if (*from != "" || *yes) && !*missing {
+		return fmt.Errorf("--from and --yes go with --missing: %w", errUsage)
+	}
+	fromRecord := *changed || *missing
+	if fromRecord && (fs.NArg() > 0 || *newVersion) {
+		return fmt.Errorf("--changed and --missing find the files by themselves: %w", errUsage)
+	}
+	if !fromRecord && fs.NArg() == 0 {
 		return fmt.Errorf("no file to publish: %w", errUsage)
 	}
-	files, err := expandSources(fs.Args())
-	if err != nil {
-		return err
+	var files []string
+	var err error
+	if !fromRecord {
+		if files, err = expandSources(fs.Args()); err != nil {
+			return err
+		}
 	}
 	var logoPNG []byte
 	if *logo != "" {
@@ -278,7 +303,7 @@ func runPush(ctx context.Context, args []string, e env) error {
 	}
 	opts := app.PushOptions{WatermarkPNG: logoPNG, Archive: *archive, NoAI: *noAI, Replace: *replace,
 		Overwrite: *overwrite, ConfirmOverwrite: e.confirmOverwrite,
-		NewVersion: *newVersion, Duplicate: e.askDuplicate()}
+		NewVersion: *newVersion, Duplicate: e.askDuplicate(), DryRun: *dry}
 	if !*noAI {
 		if uc.Suggester, uc.SuggestTimeout, err = e.suggester(); err != nil {
 			return err
@@ -300,31 +325,74 @@ func runPush(ctx context.Context, args []string, e env) error {
 		opts.Review = e.review
 	}
 
-	masters, record := e.knownMasters(ctx, client)
+	run := pushRun{uc: uc, client: client, portfolio: portfolio, hidden: *hidden, opts: opts, env: e, planned: &[]plannedPhoto{}}
+	switch {
+	case *changed:
+		return run.changed(ctx)
+	case *missing:
+		return run.missing(ctx, *from, *yes)
+	}
+	run.masters, run.record = e.knownMasters(ctx, client)
+	jobs := make([]pushJob, 0, len(files))
+	for _, f := range files {
+		jobs = append(jobs, pushJob{path: f})
+	}
+	return run.all(ctx, jobs)
+}
+
+// pushRun is a call to push: what is common to its files.
+type pushRun struct {
+	uc        app.PushPhoto
+	client    app.GalleryClient
+	portfolio app.RemotePortfolio
+	hidden    bool
+	opts      app.PushOptions
+	masters   map[domain.MasterFolderID]string
+	record    bool // where the files are is recorded
+	env       env
+	// planned are the photos a dry run would publish.
+	planned *[]plannedPhoto
+	// former is the record of the former address of the site (F-90).
+	former *siteRecord
+}
+
+// pushJob is a file to push; prepare, if given, completes what was read next to it.
+type pushJob struct {
+	path    string
+	load    loadOptions
+	prepare func(src *app.PushSource) error
+}
+
+func (r pushRun) all(ctx context.Context, jobs []pushJob) error {
 	var failed int
-	for _, path := range files {
+	for _, j := range jobs {
 		if err := ctx.Err(); err != nil {
 			return err
 		}
-		if err := pushOne(ctx, uc, portfolio, path, *hidden, opts, masters, record, e); err != nil {
+		if err := r.one(ctx, j); err != nil {
 			failed++
-			fmt.Fprintf(e.stdout, "  ✗ %v\n", err)
+			fmt.Fprintf(r.env.stdout, "  ✗ %v\n", err)
 		}
 	}
+	if r.opts.DryRun {
+		fmt.Fprintln(r.env.stdout, "\nDry run: nothing was changed.")
+	} else if r.record && failed < len(jobs) {
+		r.env.keepRecord(ctx, r.client, r.portfolio.URL, r.env.disks(r.masters), r.former)
+	}
 	if failed > 0 {
-		return fmt.Errorf("%d of %d photo(s) not published", failed, len(files))
+		return fmt.Errorf("%d of %d photo(s) not published", failed, len(jobs))
 	}
 	return nil
 }
 
-func pushOne(ctx context.Context, uc app.PushPhoto, p app.RemotePortfolio, path string, hidden bool, opts app.PushOptions,
-	masters map[domain.MasterFolderID]string, record bool, e env) error {
+func (r pushRun) one(ctx context.Context, j pushJob) error {
+	uc, p, path, opts, masters, record, e := r.uc, r.portfolio, j.path, r.opts, r.masters, r.record, r.env
 	fmt.Fprintf(e.stdout, "\n%s\n", path)
-	src, err := loadSource(path)
+	src, err := loadSourceFor(path, j.load)
 	if err != nil {
 		return err
 	}
-	if hidden {
+	if r.hidden {
 		src.Spec.Hidden = true
 	}
 	if record {
@@ -332,7 +400,15 @@ func pushOne(ctx context.Context, uc app.PushPhoto, p app.RemotePortfolio, path 
 			return err
 		}
 	}
+	if j.prepare != nil {
+		if err := j.prepare(&src); err != nil {
+			return err
+		}
+	}
 	res, err := uc.Execute(ctx, p, src, opts)
+	if opts.DryRun {
+		return r.describeDryRun(path, res, err)
+	}
 	if errors.Is(err, app.ErrImageChanged) {
 		return fmt.Errorf("%w\n    nothing was sent; check the id in the description file, or run again with --replace to replace its image", err)
 	}
@@ -416,6 +492,67 @@ func pushOne(ctx context.Context, uc app.PushPhoto, p app.RemotePortfolio, path 
 	return nil
 }
 
+// plannedPhoto is a photo a dry run would publish: the next files of the batch are compared to it, as
+// the server would do.
+type plannedPhoto struct {
+	path string
+	res  app.PushResult
+}
+
+func (p plannedPhoto) sameAs(o plannedPhoto) string {
+	a, b := p.res, o.res
+	if a.ExportDigest == b.ExportDigest {
+		return "nothing more to send: same file"
+	}
+	if a.OriginalDigest != "" && a.OriginalDigest == b.OriginalDigest {
+		return "would ask what to do: same original"
+	}
+	ta, tb, camera := a.Metadata.TakenAt, b.Metadata.TakenAt, a.Metadata.Technical.Camera
+	if ta != nil && tb != nil && camera != "" && camera == b.Metadata.Technical.Camera && ta.Truncate(time.Second).Equal(tb.Truncate(time.Second)) {
+		if same, _ := domain.SameShotNumber([]string{p.path}, []string{o.path}); same {
+			return "would ask what to do: same shot"
+		}
+	}
+	return ""
+}
+
+// describeDryRun tells what a push would do; a question to answer is not a failure.
+func (r pushRun) describeDryRun(path string, res app.PushResult, err error) error {
+	e := r.env
+	if de, ok := errors.AsType[*app.DuplicateError](err); ok {
+		fmt.Fprintln(e.stdout, "  would ask what to do, this photo seems to be online already:")
+		for _, m := range de.Matches {
+			fmt.Fprintf(e.stdout, "    “%s” (%s): %s\n", m.Photo.Title, m.Photo.Slug, describeMatch(m))
+		}
+		return nil
+	}
+	switch {
+	case err != nil:
+		return err
+	case res.Unchanged:
+		fmt.Fprintf(e.stdout, "  nothing to send: “%s” is online as is\n", res.Photo.Title)
+	case res.Unrecognized:
+		fmt.Fprintln(e.stdout, "  would be sent; this server is too old to tell whether the photo is online already: update it")
+	case res.Created:
+		p := plannedPhoto{path, res}
+		for _, o := range *r.planned {
+			if what := p.sameAs(o); what != "" {
+				fmt.Fprintf(e.stdout, "  %s as %s\n", what, o.path)
+				return nil
+			}
+		}
+		*r.planned = append(*r.planned, p)
+		fmt.Fprintln(e.stdout, "  would publish a new photo")
+	default:
+		fmt.Fprintf(e.stdout, "  would update “%s” (%s)\n", res.Photo.Title, res.Photo.Slug)
+		if len(res.Changes) > 0 {
+			fmt.Fprintln(e.stdout, "  would ask before replacing what was changed in the admin:")
+			writeChanges(e.stdout, res.Changes)
+		}
+	}
+	return nil
+}
+
 // knownMasters lists the master folders of the portfolio, by identifier. Recording where the photos
 // come from never prevents a push: false if the server does not do it.
 func (e env) knownMasters(ctx context.Context, client app.GalleryClient) (map[domain.MasterFolderID]string, bool) {
@@ -435,6 +572,8 @@ func describeOriginal(e env, src app.PushSource, masters map[domain.MasterFolder
 	switch {
 	case err != nil:
 		fmt.Fprintf(e.stdout, "  ⚠ Place of the original not recorded: %v (the photo is published)\n", err)
+	case src.Original == nil && src.Known != nil && !src.Known.OriginalIsExport():
+		fmt.Fprintln(e.stdout, "  Original: not at hand, its last known place is kept")
 	case src.Original == nil:
 		fmt.Fprintf(e.stdout, "  Original: the pushed file itself, %s\n", describePlace(src.Place, masters[src.Place.Master]))
 	default:
