@@ -9,6 +9,7 @@ import (
 	"io/fs"
 	"os"
 	"path/filepath"
+	"slices"
 	"strings"
 	"text/tabwriter"
 	"time"
@@ -292,6 +293,28 @@ func runMasterList(ctx context.Context, args []string, e env) error {
 	return tw.Flush()
 }
 
+// onlyIn counts the photos whose export or original has no other known place than a master folder.
+func onlyIn(ctx context.Context, client app.GalleryClient, id domain.MasterFolderID) int {
+	list, err := client.ListSources(ctx)
+	if err != nil {
+		return 0 // a warning that cannot be given does not prevent the command
+	}
+	n := 0
+	for _, p := range list {
+		if p.Source == nil {
+			continue
+		}
+		for _, kind := range []domain.SourceKind{domain.SourceExport, domain.SourceOriginal} {
+			places := p.Source.Of(kind)
+			if len(places) > 0 && !slices.ContainsFunc(places, func(l domain.SourceLocation) bool { return l.Master != id }) {
+				n++
+				break
+			}
+		}
+	}
+	return n
+}
+
 func runMasterRemove(ctx context.Context, args []string, e env) error {
 	fset := flag.NewFlagSet("master remove", flag.ContinueOnError)
 	fset.SetOutput(e.stderr)
@@ -313,6 +336,9 @@ func runMasterRemove(ctx context.Context, args []string, e env) error {
 	for _, m := range masters {
 		if !strings.EqualFold(m.Master.Name, fset.Arg(0)) {
 			continue
+		}
+		if n := onlyIn(ctx, client, m.Master.ID); n > 0 {
+			fmt.Fprintf(e.stdout, "⚠ “%s” is the only known place of %d photo(s): if they are elsewhere now, plug that disk in and run graphorama sync first\n", m.Master.Name, n)
 		}
 		if !*yes {
 			fmt.Fprintf(e.stdout, "Forget the master folder “%s” and the places of %d photo(s) in it? Its files are left alone. [y/N] ", m.Master.Name, m.Photos)

@@ -234,7 +234,15 @@ graphorama sync -n   # shows what it would correct, changes nothing
 
 `sync` compares the photos online with the master folders plugged in. It follows a photo moved or renamed on its disk, adds a second place when it finds a copy, and removes a place where the file is no longer. It also gives a record to photos published before the places were recorded, when it finds the very file that was published. A disk that is not plugged in is left out, and its places are kept.
 
-After a move to a NAS: copy the photos, declare the new folder with `master add`, then run `sync`. `where` gives the new place, and the old one as long as the files are still there.
+After a move to a NAS: copy the photos, declare the new folder with `master add`, then run `sync`. `where` gives the new place, and the old one as long as the files are still there. One or several disks can be gathered this way, each in its folder or all together.
+
+Once a new disk holds at least half of the photos of a former one, `sync` takes it for its copy and warns about:
+
+- **a conflict**: another file is where the copy of a photo should be, for example because two disks had a file of the same path and one replaced the other;
+- **a photo that was not found** on the new disk;
+- **a description file** that is now next to the image of another photo: its texts are not sent.
+
+It compares with the record, so the former disks can be unplugged. It only knows the photos online: compare the other files with the tool that copies them. `master remove` also warns before it forgets the only known place of a photo.
 
 It never changes the gallery nor your files. At the end, it lists the photos whose export or description file changed since the last push, and those whose images are missing on the server: send them with `push`.
 

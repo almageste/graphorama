@@ -3,7 +3,6 @@ package main
 import (
 	"context"
 	"encoding/json"
-	"errors"
 	"io"
 	"io/fs"
 	"os"
@@ -93,7 +92,7 @@ func (d *disks) Locate(l domain.SourceLocation) domain.SourceLocation {
 	if path == "" {
 		return l
 	}
-	if found, err := locate(path, d.known); err == nil && found.Master != "" && d.roots[found.Master] != "" {
+	if found, err := locate(path, d.known, d.roots); err == nil && found.Master != "" && d.roots[found.Master] != "" {
 		l.Master, l.Path = found.Master, found.Path
 	}
 	return l
@@ -194,8 +193,10 @@ func (d *disks) Photos(ctx context.Context, m domain.MasterFolderID) ([]string, 
 			if strings.HasPrefix(name, ".") {
 				return filepath.SkipDir
 			}
-			if _, err := readMarker(path); !errors.Is(err, fs.ErrNotExist) {
-				return filepath.SkipDir // another master folder
+			for _, other := range d.roots {
+				if path == other {
+					return filepath.SkipDir // another master folder
+				}
 			}
 			return nil
 		}
@@ -218,7 +219,7 @@ func (d *disks) Original(_ context.Context, export domain.SourceLocation) (*doma
 	if err != nil {
 		return nil, err
 	}
-	if err := findPlaces(&src, path, d.known); err != nil || src.Original == nil {
+	if err := findPlaces(&src, path, d.known, d.roots); err != nil || src.Original == nil {
 		return nil, err
 	}
 	return &src.Original.Place, nil
