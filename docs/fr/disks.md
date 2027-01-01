@@ -146,6 +146,7 @@ Les commandes, les comptes et les réglages ne sont pas sur vos disques : ils re
 | Message | Que faire |
 | --- | --- |
 | `not plugged in` | Le disque est débranché. Ce n'est pas une erreur : ses emplacements sont gardés |
+| `is in its place` | Tout un disque a été copié sur ce dossier et a remplacé son identifiant : lancez la commande donnée par le message |
 | `conflict` | Un autre fichier a pris la place de cette photo dans la copie : voir [S'il y a un conflit](#sil-y-a-un-conflit) |
 | `not found there` | La photo manque dans la copie : copiez-la, puis relancez `sync` |
 | `without another copy` | L'image ou son original n'est que sur ce disque : gardez-le |

@@ -146,6 +146,7 @@ The orders, the accounts and the settings are not on your disks: they come back 
 | Message | What to do |
 | --- | --- |
 | `not plugged in` | The disk is unplugged. This is not an error: its places are kept |
+| `is in its place` | A whole disk was copied onto this folder, over its identifier: run the command given by the message |
 | `conflict` | Another file took the place of this photo in the copy: see [If there is a conflict](#if-there-is-a-conflict) |
 | `not found there` | The photo is missing in the copy: copy it, then run `sync` again |
 | `without another copy` | The image or its original is on this disk only: keep the disk |
