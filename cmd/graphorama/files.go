@@ -130,8 +130,8 @@ func originalFile(path string) (app.OriginalFile, error) {
 // findPlaces fills in where the export and its original are (F-87). The original is the file named
 // by the description file, or the RAW of the same name; without a RAW, the image of the same name
 // in the parent folder, if it is the same shot; otherwise the pushed file itself.
-func findPlaces(src *app.PushSource, path string, masters map[domain.MasterFolderID]string) (err error) {
-	if src.Place, err = locate(path, masters); err != nil {
+func findPlaces(src *app.PushSource, path string, masters, paths map[domain.MasterFolderID]string) (err error) {
+	if src.Place, err = locate(path, masters, paths); err != nil {
 		return err
 	}
 	src.Original = nil
@@ -151,7 +151,7 @@ func findPlaces(src *app.PushSource, path string, masters map[domain.MasterFolde
 		}
 	}
 	if o := src.Original; o != nil {
-		if o.Place, err = locate(o.Path, masters); err != nil {
+		if o.Place, err = locate(o.Path, masters, paths); err != nil {
 			return err
 		}
 		if o.Place == src.Place {

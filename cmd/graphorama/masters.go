@@ -76,22 +76,31 @@ func realPath(path string) (string, error) {
 }
 
 // locate finds the master folder of a file, by looking for its identifier in the parent folders.
-// known are those of the portfolio; outside of them, the place is the absolute path.
-func locate(path string, known map[domain.MasterFolderID]string) (domain.SourceLocation, error) {
+// known are those of the portfolio; outside of them, the place is the absolute path. paths are where
+// they are on this computer: a disk copied with its identifier into a folder of another master folder
+// is a part of the latter.
+func locate(path string, known, paths map[domain.MasterFolderID]string) (domain.SourceLocation, error) {
 	real, err := realPath(path)
 	if err != nil {
 		return domain.SourceLocation{}, err
 	}
+	found := domain.SourceLocation{Path: filepath.ToSlash(real)}
 	for dir := filepath.Dir(real); ; dir = filepath.Dir(dir) {
 		if m, err := readMarker(dir); err == nil && known[m.ID] != "" {
-			rel, err := filepath.Rel(dir, real)
-			if err != nil {
-				return domain.SourceLocation{}, err
+			declared := paths[m.ID] == dir
+			if declared || found.Master == "" {
+				rel, err := filepath.Rel(dir, real)
+				if err != nil {
+					return domain.SourceLocation{}, err
+				}
+				found = domain.SourceLocation{Master: m.ID, Path: filepath.ToSlash(rel)}
 			}
-			return domain.SourceLocation{Master: m.ID, Path: filepath.ToSlash(rel)}, nil
+			if declared {
+				return found, nil
+			}
 		}
 		if dir == filepath.Dir(dir) {
-			return domain.SourceLocation{Path: filepath.ToSlash(real)}, nil
+			return found, nil
 		}
 	}
 }
