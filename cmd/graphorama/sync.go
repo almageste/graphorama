@@ -150,12 +150,20 @@ func (e env) checkSources(ctx context.Context, client app.GalleryClient) (*app.C
 	if len(d.roots) == 0 {
 		return nil, nil, errors.New("no master folder is plugged in: plug a disk in, or declare its folder with graphorama master add <name> <folder>")
 	}
+	paths := e.masterPaths()
+	var advices []string
 	for _, m := range masters {
-		state := "not plugged in"
+		state, advice := masterState(m.Master.ID, known, paths)
+		if advice != "" {
+			advices = append(advices, advice)
+		}
 		if dir := d.roots[m.Master.ID]; dir != "" {
 			state = dir
 		}
 		fmt.Fprintf(e.stdout, "Master folder “%s”: %s\n", m.Master.Name, state)
+	}
+	for _, a := range advices {
+		fmt.Fprintf(e.stdout, "⚠ %s\n", a)
 	}
 	return &app.CheckSources{Client: client, Files: d, Warn: func(err error) { fmt.Fprintf(e.stdout, "  ⚠ %v\n", err) }}, d, nil
 }

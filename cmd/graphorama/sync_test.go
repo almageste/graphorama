@@ -422,6 +422,48 @@ func TestSyncSameDescriptionForSeveralPhotos(t *testing.T) {
 	without(t, out, "that of another photo")
 }
 
+// A file made again on the former disk after the copy is only there (F-89).
+func TestSyncCountsTheLastVersionOfAPhoto(t *testing.T) {
+	p, root := twoDisks(t)
+	disk1, nas := filepath.Join(root, "disk1"), filepath.Join(root, "nas")
+	copyAll(t, filepath.Join(disk1, "A"), filepath.Join(nas, "A"))
+	p.run("", "master", "add", "NAS", nas)
+	wantAll(t, p.run("", "sync"), "Disk 1: 3 photo(s), all with another copy")
+	time.Sleep(20 * time.Millisecond) // the clock of the files is less precise
+	save(t, filepath.Join(disk1, "A", "P1010001.RW2"), []byte("raw made again"))
+	save(t, filepath.Join(disk1, "A", "both.jpg"), shot(t, 900, 600, 55, "2025:05:01 10:00:00"))
+	wantAll(t, p.run("", "sync"), "“both” (both): export changed", "original changed since the export", "Disk 1: 3 photo(s), 2 without another copy", "NAS: 3 photo(s), all with another copy")
+}
+
+// Two ordinary disks with the same names, and the same small description file for both photos (F-89).
+func TestSyncSameDescriptionOnTwoDisks(t *testing.T) {
+	p, root := twoDisks(t)
+	a, b := filepath.Join(root, "disk1", "A"), filepath.Join(root, "disk2", "A")
+	save(t, filepath.Join(b, "0002.jpg"), plainJPEG(t, 900, 600, 30))
+	save(t, filepath.Join(a, "0002.jpg"), plainJPEG(t, 900, 600, 160))
+	save(t, filepath.Join(a, "0002.yaml"), []byte("series: [Trips]\n"))
+	p.run("", "push", filepath.Join(a, "0002.jpg"))
+	p.run("", "push", "--new", filepath.Join(b, "0002.jpg"))
+	time.Sleep(20 * time.Millisecond)
+	save(t, filepath.Join(b, "0002.yaml"), []byte("series: [Trips]\n"))
+	out := p.run("", "sync")
+	wantAll(t, out, "description file changed")
+	without(t, out, "that of another photo")
+}
+
+// A disk copied over the identifier of the NAS: told, and repaired with the command given (F-86, F-89).
+func TestSyncTellsThatAnIdentifierWasReplaced(t *testing.T) {
+	p, root := twoDisks(t)
+	nas := filepath.Join(root, "nas")
+	p.run("", "master", "add", "NAS", nas+"-empty")
+	copyAll(t, filepath.Join(root, "disk1"), nas+"-empty")
+	wantAll(t, p.run("", "sync"), "Master folder “NAS”: not plugged in: “Disk 1” is in its place", "⚠ If “Disk 1” was copied to")
+	p.run("", "master", "add", "NAS", nas+"-empty")
+	out := p.run("", "sync")
+	wantAll(t, out, "NAS: 3 photo(s), all with another copy")
+	without(t, out, "⚠", "not plugged in")
+}
+
 // A disk forgotten too early: its photos are found on the NAS all the same (F-89).
 func TestSyncAfterTheDiskWasForgotten(t *testing.T) {
 	p, root := twoDisks(t)

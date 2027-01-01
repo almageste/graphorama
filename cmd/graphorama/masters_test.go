@@ -242,3 +242,32 @@ func TestDisksCopiedIntoAMasterFolder(t *testing.T) {
 	p.run("", "push", save(t, filepath.Join(nas, "disk", "hill.jpg"), plainJPEG(t, 900, 600, 150)))
 	wantAll(t, p.run("", "where", "hill"), "Disk: hill.jpg")
 }
+
+// A whole disk copied onto the root of a NAS that was already declared: its identifier takes the place
+// of that of the NAS (F-86).
+func TestDiskCopiedOverTheIdentifierOfAnother(t *testing.T) {
+	p := photographer{t, startGallery(t), t.TempDir()}
+	root, err := realPath(t.TempDir())
+	if err != nil {
+		t.Fatal(err)
+	}
+	disk, nas := filepath.Join(root, "disk"), filepath.Join(root, "nas")
+	save(t, filepath.Join(disk, "lake.jpg"), plainJPEG(t, 900, 600, 10))
+	sea := save(t, filepath.Join(nas, "sea.jpg"), plainJPEG(t, 900, 600, 90))
+	p.run("", "master", "add", "Disk", disk)
+	p.run("", "master", "add", "NAS", nas)
+	b, err := os.ReadFile(filepath.Join(disk, markerDir, markerFile))
+	if err != nil {
+		t.Fatal(err)
+	}
+	save(t, filepath.Join(nas, markerDir, markerFile), b)
+
+	p.run("", "push", sea)
+	wantAll(t, p.run("", "where", "sea"), "NAS: sea.jpg")
+	wantAll(t, p.run("", "master", "list"), "not plugged in: “Disk” is in its place", `graphorama master add "NAS" "`+nas+`"`)
+	wantAll(t, p.run("", "master", "add", "NAS", nas), "“NAS” has its identifier again")
+	out := p.run("", "master", "list")
+	if strings.Contains(out, "not plugged in") || strings.Count(out, "plugged in") != 2 {
+		t.Errorf("both should be plugged in:\n%s", out)
+	}
+}

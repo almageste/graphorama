@@ -79,7 +79,7 @@ func realPath(path string) (string, error) {
 // locate finds the master folder of a file, by looking for its identifier in the parent folders.
 // known are those of the portfolio; outside of them, the place is the absolute path. paths are where
 // they are on this computer: a disk copied with its identifier into a folder of another master folder
-// is a part of the latter.
+// is a part of the latter, and so is one copied over the identifier of the latter.
 func locate(path string, known, paths map[domain.MasterFolderID]string) (domain.SourceLocation, error) {
 	real, err := realPath(path)
 	if err != nil {
@@ -89,6 +89,9 @@ func locate(path string, known, paths map[domain.MasterFolderID]string) (domain.
 	for dir := filepath.Dir(real); ; dir = filepath.Dir(dir) {
 		if m, err := readMarker(dir); err == nil && known[m.ID] != "" {
 			declared := paths[m.ID] == dir
+			if own := overwritten(dir, m.ID, known, paths); len(own) == 1 && pluggedIn(paths[m.ID], m.ID) {
+				m.ID, declared = own[0], true
+			}
 			if declared || found.Master == "" {
 				rel, err := filepath.Rel(dir, real)
 				if err != nil {
@@ -146,6 +149,32 @@ func pluggedIn(dir string, id domain.MasterFolderID) bool {
 	return err == nil && m.ID == id
 }
 
+// overwritten gives the master folders declared at this path, when it now holds the identifier of
+// another one: that disk was copied there, .graphorama included, or it is mounted there instead. Two
+// disks declared at the same path, one plugged in after the other, are not such a case.
+func overwritten(dir string, found domain.MasterFolderID, known, paths map[domain.MasterFolderID]string) []domain.MasterFolderID {
+	if known[found] == "" || paths[found] == dir {
+		return nil
+	}
+	var own []domain.MasterFolderID
+	for id, path := range paths {
+		if path == dir && known[id] != "" {
+			own = append(own, id)
+		}
+	}
+	return own
+}
+
+// masterState describes where a master folder that is not plugged in should be.
+func masterState(id domain.MasterFolderID, known, paths map[domain.MasterFolderID]string) (state, advice string) {
+	dir := paths[id]
+	if m, err := readMarker(dir); dir != "" && err == nil && len(overwritten(dir, m.ID, known, paths)) > 0 {
+		return fmt.Sprintf("not plugged in: “%s” is in its place", known[m.ID]),
+			fmt.Sprintf("If “%s” was copied to %s, give “%s” its identifier back: graphorama master add \"%s\" \"%s\"", known[m.ID], dir, known[id], known[id], dir)
+	}
+	return "not plugged in", ""
+}
+
 // ---- Commands ----
 
 func runMaster(ctx context.Context, args []string, e env) error {
@@ -199,8 +228,16 @@ func runMasterAdd(ctx context.Context, args []string, e env) error {
 	paths := e.masterPaths()
 
 	found, err := readMarker(dir)
-	id := found.ID
+	id, restored := found.ID, false
+	if err == nil {
+		for _, own := range overwritten(dir, found.ID, known, paths) {
+			if strings.EqualFold(known[own], name) {
+				id, restored = own, true
+			}
+		}
+	}
 	switch {
+	case restored: // a disk was copied over it
 	case errors.Is(err, fs.ErrNotExist):
 		id = domain.MasterFolderID(system.UUIDGenerator{}.NewID())
 	case err != nil:
@@ -235,10 +272,12 @@ func runMasterAdd(ctx context.Context, args []string, e env) error {
 	if err := e.savePaths(paths); err != nil {
 		return err
 	}
-	switch old := known[id]; old {
-	case "":
+	switch old := known[id]; {
+	case restored:
+		fmt.Fprintf(e.stdout, "✓ “%s” has its identifier again: %s\n", name, dir)
+	case old == "":
 		fmt.Fprintf(e.stdout, "✓ master folder “%s”: %s\n", name, dir)
-	case name:
+	case old == name:
 		fmt.Fprintf(e.stdout, "✓ “%s” is now in %s\n", name, dir)
 	default:
 		fmt.Fprintf(e.stdout, "✓ “%s”, formerly “%s”, is in %s\n", name, old, dir)
@@ -277,11 +316,19 @@ func runMasterList(ctx context.Context, args []string, e env) error {
 		return nil
 	}
 	paths := e.masterPaths()
+	known := map[domain.MasterFolderID]string{}
+	for _, m := range masters {
+		known[m.Master.ID] = m.Master.Name
+	}
+	var advices []string
 	tw := tabwriter.NewWriter(e.stdout, 0, 0, 2, ' ', 0)
 	fmt.Fprintln(tw, "NAME\tPHOTOS\tSTATE\tFOLDER")
 	for _, m := range masters {
 		dir := paths[m.Master.ID]
-		state := "not plugged in"
+		state, advice := masterState(m.Master.ID, known, paths)
+		if advice != "" {
+			advices = append(advices, advice)
+		}
 		if pluggedIn(dir, m.Master.ID) {
 			state = "plugged in"
 		}
@@ -290,7 +337,13 @@ func runMasterList(ctx context.Context, args []string, e env) error {
 		}
 		fmt.Fprintf(tw, "%s\t%d\t%s\t%s\n", m.Master.Name, m.Photos, state, dir)
 	}
-	return tw.Flush()
+	if err := tw.Flush(); err != nil {
+		return err
+	}
+	for _, a := range advices {
+		fmt.Fprintln(e.stdout, a)
+	}
+	return nil
 }
 
 // onlyIn counts the photos whose export or original has no other known place than a master folder.

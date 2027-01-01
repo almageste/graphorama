@@ -224,6 +224,7 @@ graphorama master remove "Disque 2"              # l'oublie ; ses fichiers reste
 
 - **Le disque est maintenant à un autre chemin** : relancez `master add` avec le nouveau chemin.
 - **Le nouveau dossier est une copie** (un deuxième disque, un NAS) : `master add` trouve l'identifiant copié avec les photos et demande si le dossier a été déplacé (`m`) ou si c'est une copie (`c`). Une copie devient un dossier maître à part entière. Sans terminal, répondez avec `--moved` ou `--copy`.
+- **« … is in its place »** : tout un disque a été copié sur un dossier déjà déclaré et a remplacé son identifiant. Relancez `master add` avec le nom et le chemin de ce dossier.
 - **Pour renommer un dossier maître** : `master add` avec le nouveau nom et le même dossier.
 
 Un fichier envoyé depuis un autre endroit est noté avec son chemin complet. Les photos publiées avant l'existence de cette trace n'en ont pas : [`sync`](#après-un-tri-ou-un-déménagement) ou un nouvel envoi la crée.
