@@ -237,7 +237,15 @@ graphorama sync -n   # montre ce qui serait corrigé, sans rien changer
 
 `sync` compare les photos en ligne aux dossiers maîtres branchés. La commande suit une photo déplacée ou renommée sur son disque, ajoute un deuxième emplacement quand elle trouve une copie, et retire un emplacement où le fichier n'est plus. Elle crée aussi la trace des photos publiées avant l'enregistrement des emplacements, quand elle retrouve exactement le fichier publié. Un disque débranché est laissé de côté, et ses emplacements sont gardés.
 
-Après un déménagement vers un NAS : copiez les photos, déclarez le nouveau dossier avec `master add`, puis lancez `sync`. `where` donne le nouvel emplacement, et l'ancien tant que les fichiers y sont.
+Après un déménagement vers un NAS : copiez les photos, déclarez le nouveau dossier avec `master add`, puis lancez `sync`. `where` donne le nouvel emplacement, et l'ancien tant que les fichiers y sont. Vous pouvez regrouper ainsi un ou plusieurs disques, chacun dans son dossier ou tous ensemble.
+
+Dès qu'un nouveau disque contient au moins la moitié des photos d'un ancien, `sync` le considère comme sa copie et avertit en cas de :
+
+- **conflit** : un autre fichier est là où devrait être la copie d'une photo, par exemple parce que deux disques avaient un fichier au même chemin et que l'un a remplacé l'autre ;
+- **photo introuvable** sur le nouveau disque ;
+- **fichier de description** qui se retrouve à côté de l'image d'une autre photo : ses textes ne sont pas envoyés.
+
+La comparaison se fait avec la trace : les anciens disques peuvent être débranchés. Elle ne connaît que les photos en ligne : comparez les autres fichiers avec votre outil de copie. `master remove` avertit aussi avant d'oublier le seul emplacement connu d'une photo.
 
 La commande ne change jamais la galerie ni vos fichiers. À la fin, elle liste les photos dont l'export ou le fichier de description a changé depuis le dernier envoi, et celles dont les images manquent sur le serveur : envoyez-les avec `push`, ou toutes à la fois :
 

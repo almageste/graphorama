@@ -48,7 +48,8 @@ func runSync(ctx context.Context, args []string, e env) error {
 		return err
 	}
 
-	var checked, corrected, unplugged, unknown int
+	var checked, corrected, unplugged, unknown, conflicts int
+	notCopied := map[domain.MasterFolderID][]string{}
 	var send []string
 	for _, c := range checks {
 		switch {
@@ -70,6 +71,23 @@ func runSync(ctx context.Context, args []string, e env) error {
 		if len(c.Added)+len(c.Removed) > 0 {
 			corrected++
 		}
+		if len(c.Conflicts) > 0 {
+			conflicts++
+		}
+		for _, id := range c.NotCopied {
+			notCopied[id] = append(notCopied[id], fmt.Sprintf("“%s” (%s)", c.Photo.Photo.Title, c.Photo.Photo.Slug))
+		}
+	}
+	for _, id := range d.Plugged() {
+		if names := notCopied[id]; len(names) > 0 {
+			fmt.Fprintf(e.stdout, "⚠ “%s” holds a copy of a disk, but %d of its photo(s) were not found there:\n", d.known[id], len(names))
+			for _, n := range names {
+				fmt.Fprintf(e.stdout, "  %s\n", n)
+			}
+		}
+	}
+	if conflicts > 0 || len(notCopied) > 0 {
+		fmt.Fprintln(e.stdout, "Keep the former disks until every photo is copied: nothing was copied nor replaced by this command.")
 	}
 	if !*dry {
 		failed, err := check.Apply(ctx, checks)
@@ -102,6 +120,9 @@ func runSync(ctx context.Context, args []string, e env) error {
 	}
 	if unknown > 0 {
 		fmt.Fprintf(e.stdout, ", %d without a record: their files were not found", unknown)
+	}
+	if conflicts > 0 {
+		fmt.Fprintf(e.stdout, ", %d in conflict", conflicts)
 	}
 	fmt.Fprintln(e.stdout)
 	if *dry {
@@ -137,7 +158,7 @@ func (e env) checkSources(ctx context.Context, client app.GalleryClient) (*app.C
 }
 
 func describeCheck(e env, c app.SourceCheck, d *disks) {
-	if len(c.Added)+len(c.Removed)+len(c.Lost) == 0 && c.OriginalChanged == nil {
+	if len(c.Added)+len(c.Removed)+len(c.Lost)+len(c.Conflicts) == 0 && c.OriginalChanged == nil && c.OtherSpec == nil {
 		return
 	}
 	fmt.Fprintf(e.stdout, "“%s” (%s)\n", c.Photo.Photo.Title, c.Photo.Photo.Slug)
@@ -152,7 +173,17 @@ func describeCheck(e env, c app.SourceCheck, d *disks) {
 		for _, l := range c.Record.Of(kind) {
 			last = append(last, describePlace(l, d.known[l.Master]))
 		}
+		if len(last) == 0 {
+			fmt.Fprintf(e.stdout, "  ⚠ %s found nowhere, and no known place\n", kind)
+			continue
+		}
 		fmt.Fprintf(e.stdout, "  ⚠ %s found nowhere; last known place: %s\n", kind, strings.Join(last, ", "))
+	}
+	for _, x := range c.Conflicts {
+		fmt.Fprintf(e.stdout, "  ⚠ conflict: %s is not the same file as %s\n", describePlace(x.Found, d.known[x.Found.Master]), describePlace(x.Known, d.known[x.Known.Master]))
+	}
+	if l := c.OtherSpec; l != nil {
+		fmt.Fprintf(e.stdout, "  ⚠ the description file next to %s is that of another photo: left out\n", describePlace(*l, d.known[l.Master]))
 	}
 	if l := c.OriginalChanged; l != nil {
 		fmt.Fprintf(e.stdout, "  ⚠ original changed since the export: %s\n", describePlace(*l, d.known[l.Master]))

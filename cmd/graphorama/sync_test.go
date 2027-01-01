@@ -2,6 +2,7 @@ package main
 
 import (
 	"context"
+	"io/fs"
 	"os"
 	"path/filepath"
 	"strings"
@@ -255,4 +256,152 @@ func TestSyncFollowsRenamedFiles(t *testing.T) {
 	p.run("", "master", "add", "Scans", filepath.Join(disk, "scans"))
 	wantAll(t, p.run("", "sync"), "+ export: Scans: grandmother.jpg", "- export: Disk: scans/grandmother.jpg")
 	without(t, p.run("", "where", "0001"), "Disk:")
+}
+
+// Several disks gathered on a NAS (F-89): same names on both disks, a photo on both, scans without a
+// date. Whatever the layout, every photo is found on the NAS, and the former disks can go.
+func TestSyncDisksGatheredOnANAS(t *testing.T) {
+	titles := []string{"alps", "sea", "both", "scan-a", "scan-b"}
+	for name, layout := range map[string]map[string]string{
+		"one folder per disk": {"disk1": "disk1", "disk2": "disk2"}, // with their identifiers
+		"only the folders":    {"disk1/A": "A", "disk2/B": "B"},
+		"merged":              {"disk1": ".", "disk2": "."},
+		"sorted again": {"disk1/A/P1010001.RW2": "2024/raw/P1010001.RW2", "disk1/A/out/P1010001.jpg": "2024/web/P1010001.jpg",
+			"disk2/B/P1010001.RW2": "2026/raw/P1010001.RW2", "disk2/B/out/P1010001.jpg": "2026/web/P1010001.jpg",
+			"disk1/A/both.jpg": "2025/both.jpg", "disk1/A/0001.jpg": "scans/a.jpg", "disk2/B/0001.jpg": "scans/b.jpg"},
+	} {
+		t.Run(name, func(t *testing.T) {
+			p, root := twoDisks(t)
+			for from, to := range layout {
+				copyAll(t, filepath.Join(root, from), filepath.Join(root, "nas", to))
+			}
+			p.run("", "master", "add", "NAS", filepath.Join(root, "nas"), "--copy")
+			out := p.run("", "sync")
+			wantAll(t, out, "5 photo(s) checked, 5 corrected")
+			without(t, out, "⚠", "conflict")
+			for _, disk := range []string{"1", "2"} {
+				move(t, filepath.Join(root, "disk"+disk), filepath.Join(root, "unplugged", disk))
+				without(t, p.run("", "sync"), "⚠", "found nowhere")
+				without(t, p.run("", "master", "remove", "--yes", "Disk "+disk), "⚠")
+			}
+			out = p.run("", "sync")
+			wantAll(t, out, "5 photo(s) checked, 0 corrected")
+			without(t, out, "⚠")
+			for _, title := range titles {
+				out := p.run("", "where", title)
+				wantAll(t, out, "NAS: ", "here: "+filepath.Join(root, "nas"))
+				without(t, out, "Disk 1", "Disk 2", "no longer there")
+			}
+			wantAll(t, p.run("", "where", "alps"), "P1010001.RW2")
+		})
+	}
+}
+
+// A photo replaced by another one during the copy, and a photo that was not copied: reported, with the
+// former disks plugged in or not (F-89).
+func TestSyncWarnsAboutConflicts(t *testing.T) {
+	p, root := twoDisks(t)
+	disk1, disk2, nas := filepath.Join(root, "disk1"), filepath.Join(root, "disk2"), filepath.Join(root, "nas")
+	// The folders of both disks have the same name on the NAS: the scan of the second disk takes the
+	// place of the first one.
+	copyAll(t, filepath.Join(disk1, "A"), filepath.Join(nas, "A"))
+	copyAll(t, filepath.Join(disk2, "B", "0001.jpg"), filepath.Join(nas, "A", "0001.jpg"))
+	copyAll(t, filepath.Join(disk2, "B", "both.jpg"), filepath.Join(nas, "B", "both.jpg"))
+	p.run("", "master", "add", "NAS", nas)
+	want := []string{"“Scan A” (scan-a)\n  ⚠ conflict: NAS: A/0001.jpg is not the same file as Disk 1: A/0001.jpg",
+		"“NAS” holds a copy of a disk, but 1 of its photo(s) were not found there:\n  “Sea” (sea)\n", "Keep the former disks", "1 in conflict"}
+	wantAll(t, p.run("", "sync", "-n"), want...)
+	wantAll(t, p.run("", "sync"), want...)
+	wantAll(t, p.run("", "where", "scan-b"), "NAS: A/0001.jpg")
+	wantAll(t, p.run("", "where", "scan-a"), "here: "+filepath.Join(disk1, "A", "0001.jpg"))
+	wantAll(t, p.run("n\n", "master", "remove", "Disk 1"), "“Disk 1” is the only known place of 1 photo(s)", "Cancelled")
+	move(t, disk1, filepath.Join(root, "unplugged", "1"))
+	move(t, disk2, filepath.Join(root, "unplugged", "2"))
+	wantAll(t, p.run("", "sync"), want...)
+	out := p.run("", "sync")
+	wantAll(t, out, "the description file next to NAS: A/0001.jpg is that of another photo")
+	without(t, out, "To send again")
+
+	// Once the files are copied under other names, nothing is left to say.
+	copyAll(t, filepath.Join(root, "unplugged", "1", "A", "0001.jpg"), filepath.Join(nas, "A", "0001-a.jpg"))
+	copyAll(t, filepath.Join(root, "unplugged", "2", "B"), filepath.Join(nas, "B"))
+	without(t, p.run("", "sync"), "conflict", "holds a copy")
+}
+
+// Two disks with a photo in common are not copies of each other (F-89).
+func TestSyncTwoDisksWithACommonPhoto(t *testing.T) {
+	p, root := twoDisks(t)
+	save(t, filepath.Join(root, "disk2", "A", "both.jpg"), shot(t, 900, 600, 50, "2025:05:01 10:00:00"))
+	without(t, p.run("", "sync"), "⚠", "conflict")
+}
+
+// A disk forgotten too early: its photos are found on the NAS all the same (F-89).
+func TestSyncAfterTheDiskWasForgotten(t *testing.T) {
+	p, root := twoDisks(t)
+	for _, disk := range []string{"1", "2"} {
+		wantAll(t, p.run("", "master", "remove", "--yes", "Disk "+disk), "⚠ “Disk "+disk+"” is the only known place")
+	}
+	nas := filepath.Join(root, "nas")
+	p.run("", "master", "add", "NAS", nas+"-empty")
+	wantAll(t, p.run("", "sync"), "“Alps” (alps)", "export found nowhere, and no known place")
+	copyAll(t, filepath.Join(root, "disk1"), filepath.Join(nas+"-empty", "1"))
+	copyAll(t, filepath.Join(root, "disk2"), filepath.Join(nas+"-empty", "2"))
+	out := p.run("", "sync")
+	without(t, out, "found nowhere")
+	wantAll(t, p.run("", "where", "alps"), "NAS: 1/A/P1010001.RW2", "NAS: 1/A/out/P1010001.jpg")
+}
+
+// twoDisks is a gallery whose photos come from two disks.
+func twoDisks(t *testing.T) (photographer, string) {
+	t.Helper()
+	p := photographer{t, startGallery(t), t.TempDir()}
+	root, err := realPath(t.TempDir())
+	if err != nil {
+		t.Fatal(err)
+	}
+	a, b := filepath.Join(root, "disk1", "A"), filepath.Join(root, "disk2", "B")
+	save(t, filepath.Join(a, "P1010001.RW2"), []byte("raw 1"))
+	save(t, filepath.Join(a, "out", "P1010001.jpg"), shot(t, 900, 600, 10, "2024:05:01 10:00:00"))
+	save(t, filepath.Join(a, "out", "P1010001.yaml"), []byte("title: Alps\n"))
+	save(t, filepath.Join(b, "P1010001.RW2"), []byte("raw 2"))
+	save(t, filepath.Join(b, "out", "P1010001.jpg"), shot(t, 900, 600, 90, "2026:05:01 10:00:00"))
+	save(t, filepath.Join(b, "out", "P1010001.yaml"), []byte("title: Sea\n"))
+	for _, dir := range []string{a, b} {
+		save(t, filepath.Join(dir, "both.jpg"), shot(t, 900, 600, 50, "2025:05:01 10:00:00"))
+	}
+	save(t, filepath.Join(a, "0001.jpg"), plainJPEG(t, 900, 600, 120))
+	save(t, filepath.Join(a, "0001.yaml"), []byte("title: Scan A\n"))
+	save(t, filepath.Join(b, "0001.jpg"), plainJPEG(t, 900, 600, 200))
+	save(t, filepath.Join(b, "0001.yaml"), []byte("title: Scan B\n"))
+	if err := os.MkdirAll(filepath.Join(root, "nas-empty"), 0o755); err != nil {
+		t.Fatal(err)
+	}
+	p.run("", "master", "add", "Disk 1", filepath.Join(root, "disk1"))
+	p.run("", "master", "add", "Disk 2", filepath.Join(root, "disk2"))
+	p.run("", "push", a, filepath.Join(a, "out"), filepath.Join(b, "0001.jpg"), filepath.Join(b, "out"))
+	p.run("", "sync")
+	return p, root
+}
+
+// copyAll copies a file or a folder, and replaces the files already there as cp does.
+func copyAll(t *testing.T, from, to string) {
+	t.Helper()
+	err := filepath.WalkDir(from, func(path string, en fs.DirEntry, err error) error {
+		if err != nil || en.IsDir() {
+			return err
+		}
+		rel, err := filepath.Rel(from, path)
+		if err != nil {
+			return err
+		}
+		b, err := os.ReadFile(path)
+		if err != nil {
+			return err
+		}
+		save(t, filepath.Join(to, rel), b)
+		return nil
+	})
+	if err != nil {
+		t.Fatal(err)
+	}
 }

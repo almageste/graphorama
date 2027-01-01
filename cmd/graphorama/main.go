@@ -396,7 +396,7 @@ func (r pushRun) one(ctx context.Context, j pushJob) error {
 		src.Spec.Hidden = true
 	}
 	if record {
-		if err := findPlaces(&src, path, masters); err != nil {
+		if err := findPlaces(&src, path, masters, e.masterPaths()); err != nil {
 			return err
 		}
 	}

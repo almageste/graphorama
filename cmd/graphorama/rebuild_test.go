@@ -433,3 +433,40 @@ func TestPushMissingKeepsTheDateOfTheTexts(t *testing.T) {
 	wantAll(t, second.run("", "push", "--changed"), "✓ Mountain lake (updated)")
 	wantAll(t, second.run("", "push", "--changed"), "Nothing to send")
 }
+
+// Two disks gathered on a NAS, then forgotten; the server is lost: the NAS alone gives the gallery
+// back (F-90).
+func TestPushMissingFromANASThatGathersTwoDisks(t *testing.T) {
+	first, root := twoDisks(t)
+	nas := filepath.Join(root, "nas")
+	copyAll(t, filepath.Join(root, "disk1"), filepath.Join(nas, "1")) // with their identifiers
+	copyAll(t, filepath.Join(root, "disk2"), filepath.Join(nas, "2"))
+	first.run("", "master", "add", "NAS", nas)
+	first.run("", "sync")
+	first.run("", "master", "remove", "--yes", "Disk 1")
+	first.run("", "master", "remove", "--yes", "Disk 2")
+	move(t, filepath.Join(root, "disk1"), filepath.Join(root, "unplugged", "1"))
+	move(t, filepath.Join(root, "disk2"), filepath.Join(root, "unplugged", "2"))
+
+	second := photographer{t, startGallery(t), first.config}
+	out := second.run("", "push", "--missing", "--yes", "--from", first.server.url)
+	wantAll(t, out, "ready to be published again (5)", "✓ Alps (created)", "✓ Sea (created)", "✓ both (created)", "✓ Scan A (created)", "✓ Scan B (created)")
+	wantAll(t, second.run("", "where", "alps"), "NAS: 1/A/P1010001.RW2", "NAS: 1/A/out/P1010001.jpg")
+	wantAll(t, second.run("", "where", "sea"), "NAS: 2/B/P1010001.RW2")
+	without(t, second.run("", "sync"), "⚠", "To send again")
+}
+
+// A scan whose place on the NAS was taken by that of another disk, with its description file: its
+// texts never go to the other photo, even without the former disks (F-90).
+func TestPushChangedAfterAConflict(t *testing.T) {
+	p, root := twoDisks(t)
+	nas := filepath.Join(root, "nas")
+	copyAll(t, filepath.Join(root, "disk1", "A"), filepath.Join(nas, "A"))
+	copyAll(t, filepath.Join(root, "disk2", "B", "0001.jpg"), filepath.Join(nas, "A", "0001.jpg"))
+	p.run("", "master", "add", "NAS", nas)
+	p.run("", "sync")
+	move(t, filepath.Join(root, "disk1"), filepath.Join(root, "unplugged", "1"))
+	move(t, filepath.Join(root, "disk2"), filepath.Join(root, "unplugged", "2"))
+	wantAll(t, p.run("", "push", "--changed"), "Nothing to send")
+	wantAll(t, p.run("", "list"), "Scan A", "Scan B", "5 photo(s)")
+}

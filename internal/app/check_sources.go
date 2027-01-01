@@ -32,8 +32,19 @@ type SourceCheck struct {
 	// SpecOf is the export whose description file is the one to send: another copy than Changed when
 	// the image was exported again on one disk and the description edited on another.
 	SpecOf *domain.SourceLocation
+	// Conflicts are the places, in a copy of a disk, where another file took that of this photo.
+	Conflicts []SourceConflict
+	// NotCopied are the copies of a disk of this photo where it was not found.
+	NotCopied []domain.MasterFolderID
+	// OtherSpec is an export next to the description file of another photo.
+	OtherSpec *domain.SourceLocation
 	// OriginalChanged is an original whose content is not the one the export came from.
 	OriginalChanged *domain.SourceLocation
+}
+
+// SourceConflict is a known place of a photo, and the other file found where its copy should be.
+type SourceConflict struct {
+	Known, Found domain.SourceLocation
 }
 
 // Export is a place of the export seen during the check, or the last known one.
@@ -63,6 +74,7 @@ type CheckSources struct {
 	Warn func(error)
 
 	indexes map[domain.MasterFolderID]*photoIndex
+	specs   map[string]string // the photo of each description file pushed
 }
 
 // photoIndex finds the photos of a master folder by name, then by date if needed.
@@ -80,6 +92,12 @@ func (uc *CheckSources) Execute(ctx context.Context) ([]SourceCheck, error) {
 	if err != nil {
 		return nil, err
 	}
+	uc.specs = map[string]string{}
+	for _, p := range photos {
+		if p.Source != nil && p.Source.SpecDigest != "" {
+			uc.specs[p.Source.SpecDigest] = p.Photo.ID
+		}
+	}
 	out := make([]SourceCheck, 0, len(photos))
 	for i, p := range photos {
 		if err := ctx.Err(); err != nil {
@@ -94,7 +112,156 @@ func (uc *CheckSources) Execute(ctx context.Context) ([]SourceCheck, error) {
 		}
 		out = append(out, c)
 	}
-	return out, nil
+	return out, uc.compareCopies(ctx, out)
+}
+
+// diskPair is a disk and a more recent one.
+type diskPair struct{ from, to domain.MasterFolderID }
+
+// compareCopies looks for the photos lost when a disk was copied to another one, such as a NAS: not
+// copied, or replaced by another file of the same name. A disk is taken for the copy of another one,
+// declared before it, if it holds at least half of its photos: two disks with a few photos in common
+// are not copies.
+func (uc *CheckSources) compareCopies(ctx context.Context, checks []SourceCheck) error {
+	plugged := uc.Files.Plugged()
+	if len(plugged) == 0 || len(checks) == 0 {
+		return nil
+	}
+	masters, err := uc.Client.Masters(ctx)
+	if err != nil {
+		return err
+	}
+	declared := map[domain.MasterFolderID]time.Time{}
+	for _, m := range masters {
+		declared[m.Master.ID] = m.Master.CreatedAt
+	}
+	total, copied := map[diskPair]int{}, map[diskPair]int{}
+	for _, c := range checks {
+		seen := map[diskPair]bool{}
+		for _, known := range c.recorded(domain.SourceExport) {
+			for _, to := range plugged {
+				p := diskPair{known.Master, to}
+				if known.Master == "" || seen[p] || !declared[to].After(declared[known.Master]) {
+					continue
+				}
+				seen[p] = true
+				total[p]++
+				if slices.ContainsFunc(c.recorded(domain.SourceExport), seenOn(to)) {
+					copied[p]++
+				}
+			}
+		}
+	}
+	// “A/lake.jpg” found at “disk1/A/lake.jpg” means that the disk was copied in “disk1/”.
+	folders := map[domain.MasterFolderID][]string{}
+	isCopy := func(p diskPair) bool { return copied[p] > 0 && 2*copied[p] >= total[p] }
+	for _, c := range checks {
+		for _, kind := range []domain.SourceKind{domain.SourceExport, domain.SourceOriginal} {
+			for _, known := range c.recorded(kind) {
+				for _, l := range c.recorded(kind) {
+					folder, ok := strings.CutSuffix(l.Path, known.Path)
+					if ok && isCopy(diskPair{known.Master, l.Master}) && (folder == "" || strings.HasSuffix(folder, "/")) && !slices.Contains(folders[l.Master], folder) {
+						folders[l.Master] = append(folders[l.Master], folder)
+					}
+				}
+			}
+		}
+	}
+	for i := range checks {
+		for _, to := range plugged {
+			if err := uc.compareCopy(ctx, &checks[i], to, folders[to], func(from domain.MasterFolderID) bool { return isCopy(diskPair{from, to}) }); err != nil {
+				return err
+			}
+		}
+	}
+	return nil
+}
+
+// compareCopy looks for a photo of other disks on the one where they were copied.
+func (uc *CheckSources) compareCopy(ctx context.Context, c *SourceCheck, to domain.MasterFolderID, folders []string, isCopy func(from domain.MasterFolderID) bool) error {
+	lost := false
+	for _, kind := range []domain.SourceKind{domain.SourceExport, domain.SourceOriginal} {
+		list := c.recorded(kind)
+		if (kind == domain.SourceOriginal && c.Record != nil && c.Record.OriginalIsExport()) ||
+			slices.ContainsFunc(list, func(l domain.SourceLocation) bool { return l.Master == to }) ||
+			!slices.ContainsFunc(list, func(l domain.SourceLocation) bool { return isCopy(l.Master) }) {
+			continue
+		}
+		// Renamed in the copy? Its name was already looked for.
+		digest, names := c.Record.ExportDigest, []string{}
+		if kind == domain.SourceOriginal {
+			digest = c.Record.OriginalDigest
+		}
+		for _, l := range list {
+			names = append(names, l.Path)
+		}
+		found, err := uc.search(ctx, c.Photo, to, kind, digest, names, true)
+		if err != nil {
+			return err
+		}
+		if found != nil {
+			c.add(*found)
+			continue
+		}
+		conflict, err := uc.conflict(ctx, list, to, folders, isCopy)
+		if err != nil {
+			return err
+		}
+		if conflict != nil {
+			c.Conflicts = append(c.Conflicts, *conflict)
+		} else {
+			lost = true
+		}
+	}
+	if lost {
+		c.NotCopied = append(c.NotCopied, to)
+	}
+	return nil
+}
+
+// conflict finds the other file that is where the copy of a photo should be.
+func (uc *CheckSources) conflict(ctx context.Context, list []domain.SourceLocation, to domain.MasterFolderID, folders []string, isCopy func(from domain.MasterFolderID) bool) (*SourceConflict, error) {
+	for _, known := range list {
+		if !isCopy(known.Master) {
+			continue
+		}
+		for _, folder := range folders {
+			l := domain.SourceLocation{Kind: known.Kind, Master: to, Path: folder + known.Path}
+			_, err := uc.Files.Stat(ctx, l)
+			switch {
+			case err == nil:
+				return &SourceConflict{Known: known, Found: l}, nil
+			case !errors.Is(err, fs.ErrNotExist):
+				if err := uc.warn(ctx, err); err != nil {
+					return nil, err
+				}
+			}
+		}
+	}
+	return nil, nil
+}
+
+func seenOn(id domain.MasterFolderID) func(domain.SourceLocation) bool {
+	return func(l domain.SourceLocation) bool { return l.Master == id && !l.CheckedAt.IsZero() }
+}
+
+// recorded are the places of a file in the corrected record.
+func (c SourceCheck) recorded(kind domain.SourceKind) []domain.SourceLocation {
+	if c.Record == nil {
+		return nil
+	}
+	return c.Record.Of(kind)
+}
+
+// add notes a place found after the check.
+func (c *SourceCheck) add(l domain.SourceLocation) {
+	places := []domain.SourceLocation{l}
+	if c.Record.OriginalIsExport() {
+		l.Kind = domain.SourceOriginal
+		places = append(places, l)
+	}
+	c.Record.Locations = append(c.Record.Locations, places...)
+	c.Added = append(c.Added, places...)
 }
 
 // Apply records the results of a check, and returns the photos that could not be corrected.
@@ -244,6 +411,9 @@ func (uc *CheckSources) checkSpec(ctx context.Context, c *SourceCheck, export fo
 			if st.ModTime.After(pushed) {
 				pushed = st.ModTime
 			}
+		case uc.specs[st.Digest] != "" && uc.specs[st.Digest] != c.Photo.Photo.ID:
+			// Mixed up by a copy: it would give this photo the texts of the other one.
+			c.OtherSpec = &p.SourceLocation
 		case other == nil || st.ModTime.After(other.at):
 			other = &datedPlace{p.SourceLocation, st.ModTime}
 		}
@@ -386,7 +556,7 @@ func (uc *CheckSources) places(ctx context.Context, p RemoteSource, kind domain.
 			continue
 		}
 		out.checked = true
-		l, err := uc.search(ctx, p, m, kind, digest, names, len(gone) > 0 || (deep && len(other) > 0))
+		l, err := uc.search(ctx, p, m, kind, digest, names, len(gone) > 0 || len(names) == 0 || (deep && len(other) > 0))
 		if err != nil {
 			return out, err
 		}
@@ -424,7 +594,7 @@ func (uc *CheckSources) places(ctx context.Context, p RemoteSource, kind domain.
 	}
 	if len(out.list) == 0 {
 		// Found nowhere: the last known places remain the best clue.
-		out.list, out.lost = gone, len(gone) > 0
+		out.list, out.lost = gone, len(gone) > 0 || len(names) == 0
 	}
 	return out, nil
 }
