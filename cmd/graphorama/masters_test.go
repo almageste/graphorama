@@ -264,8 +264,25 @@ func TestDiskCopiedOverTheIdentifierOfAnother(t *testing.T) {
 
 	p.run("", "push", sea)
 	wantAll(t, p.run("", "where", "sea"), "NAS: sea.jpg")
-	wantAll(t, p.run("", "master", "list"), "not plugged in: “Disk” is in its place", `graphorama master add "NAS" "`+nas+`"`)
-	wantAll(t, p.run("", "master", "add", "NAS", nas), "“NAS” has its identifier again")
+	wantAll(t, p.run("", "master", "list"), "not plugged in: “Disk” is in its place", `graphorama master add "NAS" "`+nas+`" --copy`)
+
+	// With the disk unplugged, it could be the disk itself, plugged in where the NAS was: its identifier
+	// is not replaced without an answer.
+	if err := os.Rename(disk, disk+" unplugged"); err != nil {
+		t.Fatal(err)
+	}
+	for _, args := range [][]string{{"master", "add", "NAS", nas}, {"master", "add", "NAS", nas, "--moved"}} {
+		if out, err := p.try("", args...); err == nil {
+			t.Errorf("%v accepted:\n%s", args, out)
+		}
+	}
+	if m, err := readMarker(nas); err != nil || m.Name != "Disk" {
+		t.Errorf("the identifier changed: %+v, %v", m, err)
+	}
+	wantAll(t, p.run("c\n", "master", "add", "NAS", nas), "“NAS” has its identifier again")
+	if err := os.Rename(disk+" unplugged", disk); err != nil {
+		t.Fatal(err)
+	}
 	out := p.run("", "master", "list")
 	if strings.Contains(out, "not plugged in") || strings.Count(out, "plugged in") != 2 {
 		t.Errorf("both should be plugged in:\n%s", out)
