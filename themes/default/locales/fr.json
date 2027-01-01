@@ -1086,7 +1086,7 @@
   "Original": "Original",
   "Export": "Export",
   "Outside the master folders": "Hors des dossiers maîtres",
-  "Not recorded: this photo was uploaded from the browser, or before the places were recorded. Push it again from the command line to record them.": "Non enregistré : cette photo a été envoyée depuis le navigateur, ou avant que les emplacements soient enregistrés. Envoyez-la de nouveau en ligne de commande pour les enregistrer.",
+  "Not recorded: this photo was uploaded from the browser, or before the places were recorded. Run graphorama sync, or push it again.": "Non enregistré : cette photo a été envoyée depuis le navigateur, ou avant que les emplacements soient enregistrés. Lancez graphorama sync, ou envoyez-la de nouveau avec push.",
   "Demo site": "Site de démonstration",
   "This gallery and its photographer are made up.": "Cette galerie et son photographe sont fictifs.",
   "Discover Graphorama": "Découvrir Graphorama",

@@ -157,15 +157,7 @@ func (uc PublishPhoto) unchanged(ctx context.Context, pid domain.PortfolioID, p 
 	if err != nil || len(changes) > 0 {
 		return false, err
 	}
-	for _, w := range p.WebSizes() {
-		if ok, err := uc.WebFiles.Exists(ctx, domain.WebKey(p.WebKeyPrefix, w)); err != nil || !ok {
-			return false, err
-		}
-	}
-	if p.PrintKey != "" {
-		return uc.PrintFiles.Exists(ctx, p.PrintKey)
-	}
-	return true, nil
+	return photoFilesExist(ctx, p, uc.WebFiles, uc.PrintFiles)
 }
 
 // find returns the photo that a publication updates: the one designated by PhotoID, otherwise the

@@ -120,3 +120,12 @@ func sortedSource(s domain.PhotoSource) domain.PhotoSource {
 	})
 	return s
 }
+
+// Forget removes the record of a photo, for the tests: it was published before the record existed.
+func (r *SourceRepository) Forget(pid domain.PortfolioID, photo domain.PhotoID) {
+	r.d.mu.Lock()
+	defer r.d.mu.Unlock()
+	if r.d.sources[photo].PortfolioID == pid {
+		delete(r.d.sources, photo)
+	}
+}

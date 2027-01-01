@@ -253,10 +253,18 @@ The disks and folders the photos come from, for the photographer only: nothing o
 ```
 
 `kind` is `original` or `export`. `path` is relative to the master folder, or absolute without a `master`. If the
-pushed file is the original, both digests are the same. The other places already known of the same files are kept.
+pushed file is the original, both digests are the same. The optional `spec_digest` is the one of its description file. The other places already known of the same files are kept.
 
 `GET /api/photos/{ref}/source` gives the `photo` and its `source`, with the date of the push and, for each
 place, `master_name` and `checked_at`. It answers `404` if nothing was recorded.
+
+`GET /api/sources` lists every photo with its `source` (or `null`), its `products`, and `files_missing` if an
+image is missing on the server.
+
+`PUT /api/sources/locations` replaces the places of several photos after a check of the disks. The body is
+`{"photos": [{"photo": "<id>", …}]}`, each one with the same fields as above. Set `"checked": true` on the places
+that you have just seen; the others keep their date. The answer gives the reason for each photo that was not
+corrected, for example because it was published again meanwhile: `{"errors": {"<id>": "…"}}`.
 
 A master folder is a disk or a folder where originals are kept:
 

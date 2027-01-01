@@ -283,6 +283,35 @@ func GalleryClient(t *testing.T, newClient func(t *testing.T) app.GalleryClient)
 		if got, err := c.Recognize(ctx, req); err != nil || len(got) != 0 {
 			t.Errorf("same path outside the master folders: %+v, %v", got, err)
 		}
+		// F-89: a check replaces the places, but not the record of another push.
+		src.SpecDigest = "sha256:" + strings.Repeat("e", 64)
+		if err := c.RecordSource(ctx, ph.ID, src); err != nil {
+			t.Fatal(err)
+		}
+		all, err := c.ListSources(ctx)
+		if err != nil || len(all) != 1 || all[0].Photo.ID != ph.ID || all[0].FilesMissing || all[0].Source == nil || len(all[0].Source.Locations) != 2 || all[0].Source.SpecDigest != src.SpecDigest {
+			t.Fatalf("photos with their record: %+v, %v", all, err)
+		}
+		moved := *all[0].Source
+		moved.Locations = []domain.SourceLocation{{Kind: domain.SourceExport, Path: "/home/lou/lac.jpg"}, {Kind: domain.SourceOriginal, Master: disk, Path: "sorted/lac.rw2", CheckedAt: time.Now()}}
+		moved.PhotoID = domain.PhotoID(ph.ID)
+		// A photo that cannot be corrected does not stop the others.
+		outside, unknown := moved, moved
+		outside.PhotoID, unknown.PhotoID = moved.PhotoID, "00000000-0000-4000-8000-000000000000"
+		outside.Locations = []domain.SourceLocation{{Kind: domain.SourceExport, Master: disk, Path: "a\nb.jpg"}}
+		if failed, err := c.CorrectSources(ctx, []domain.PhotoSource{unknown, outside}); err != nil || !errors.Is(failed[unknown.PhotoID], app.ErrPhotoNotFound) || !errors.Is(failed[moved.PhotoID], domain.ErrInvalidSource) {
+			t.Errorf("photos that cannot be corrected: %v, %v", failed, err)
+		}
+		if failed, err := c.CorrectSources(ctx, []domain.PhotoSource{unknown, moved}); err != nil || len(failed) != 1 {
+			t.Fatalf("correction: %v, %v", failed, err)
+		}
+		if _, d, err := c.FindSource(ctx, ph.ID); err != nil || len(d.Originals) != 1 || d.Originals[0].Path != "sorted/lac.rw2" || len(d.Exports) != 1 || !d.Exports[0].CheckedAt.Equal(all[0].Source.Of(domain.SourceExport)[0].CheckedAt) {
+			t.Errorf("after a check: %+v, %v", d, err)
+		}
+		moved.ExportDigest = "sha256:" + strings.Repeat("f", 64)
+		if failed, err := c.CorrectSources(ctx, []domain.PhotoSource{moved}); err != nil || !errors.Is(failed[moved.PhotoID], app.ErrSourceChanged) {
+			t.Errorf("record of another push: %v, %v", failed, err)
+		}
 		src.Locations[1].Master = nas
 		if err := c.RecordSource(ctx, ph.ID, src); !errors.Is(err, app.ErrMasterNotFound) {
 			t.Errorf("unknown master folder: %v", err)

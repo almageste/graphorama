@@ -224,7 +224,40 @@ graphorama master remove "Disk 2"              # forgets it; its files are left 
 - **“…” is in its place**: a whole disk was copied onto a folder already declared, and replaced its identifier. Run `master add` again with the name and the path of that folder, and `--copy`.
 - **To rename a master folder**: `master add` with the new name and the same folder.
 
-A file pushed from anywhere else is recorded with its full path. Photos published before this record existed have none: push them again to create it.
+A file pushed from anywhere else is recorded with its full path. Photos published before this record existed have none: [`sync`](#after-sorting-or-moving-your-photos) or a new push creates it.
+
+### After sorting or moving your photos
+
+```sh
+graphorama sync      # looks at the disks plugged in and corrects the places
+graphorama sync -n   # shows what it would correct, changes nothing
+```
+
+`sync` compares the photos online with the master folders plugged in. It follows a photo moved or renamed on its disk, adds a second place when it finds a copy, and removes a place where the file is no longer. It also gives a record to photos published before the places were recorded, when it finds the very file that was published. A disk that is not plugged in is left out, and its places are kept.
+
+After a move to a NAS: copy the photos, declare the new folder with `master add`, then run `sync`. `where` gives the new place, and the old one as long as the files are still there. One or several disks can be gathered this way, each in its folder or all together.
+
+At the end, `sync` counts the photos online that each disk holds:
+
+```
+Photos online on each disk:
+  Disk 1: 10 photo(s), 7 without another copy
+  NAS: 3 photo(s), all with another copy
+```
+
+“Without another copy” means that the export or the original is known on no other disk: do not give this disk up yet.
+
+Once a new disk, declared after a former one, holds more than half of its exports or of its originals, `sync` takes it for its copy and names the photos concerned by:
+
+- **a conflict**: another file is where the copy of a photo should be, for example because two disks had a file of the same path and one replaced the other;
+- **a photo that was not found** on the new disk;
+- **a description file** that is now next to the image of another photo: its texts are not sent.
+
+It compares with the record, so the former disks can be unplugged. It only knows the photos online: compare the other files with the tool that copies them. `master remove` also warns before it forgets the only known place of a photo.
+
+It never changes the gallery nor your files. At the end, it lists the photos whose export or description file changed since the last push, and those whose images are missing on the server: send them with `push`.
+
+The first run can take a while on a large disk. The next ones only read the files that changed.
 
 ## Manage the photos online
 

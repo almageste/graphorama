@@ -1,6 +1,7 @@
 package main
 
 import (
+	"bytes"
 	"fmt"
 	"io"
 	"os"
@@ -87,6 +88,9 @@ func loadSource(path string) (app.PushSource, error) {
 		}
 		if src.Spec, err = sidecar.Parse(raw); err != nil {
 			return src, fmt.Errorf("%s: %w", specPath, err)
+		}
+		if src.SpecDigest, err = app.DigestOf(bytes.NewReader(raw)); err != nil {
+			return src, err
 		}
 	}
 	var originals []string

@@ -393,6 +393,8 @@ var (
 	ErrDuplicateMaster = errors.New("another master folder already has this name")
 	// ErrNoSource: photo uploaded from the browser, or before the record existed.
 	ErrNoSource = errors.New("no record of where this photo comes from")
+	// ErrSourceChanged: the photo was pushed again since its record was read.
+	ErrSourceChanged = errors.New("the photo was pushed again meanwhile")
 	// ErrSourcesUnsupported: the server is older than the command.
 	ErrSourcesUnsupported = errors.New("this server does not record where the photos come from yet: update it")
 )
@@ -651,6 +653,21 @@ type RemotePhoto struct {
 	ImageReplaced bool
 }
 
+// RemoteSource is a photo online with what is needed to find its files, or to publish it again.
+type RemoteSource struct {
+	Photo        RemotePhoto
+	CaptionMD    string
+	SourceDigest string
+	TakenAt      *time.Time
+	Camera       string
+	// Products are the names of the formats for sale.
+	Products []string
+	// Source is the record (F-87); nil: none.
+	Source *domain.PhotoSource
+	// FilesMissing: an image or the print file is missing on the server.
+	FilesMissing bool
+}
+
 // RemoteMatch is a PhotoMatch as seen by the CLI.
 type RemoteMatch struct {
 	Photo              RemotePhoto
@@ -685,6 +702,12 @@ type GalleryClient interface {
 	// ErrNoSource without a record.
 	RecordSource(ctx context.Context, ref string, s domain.PhotoSource) error
 	FindSource(ctx context.Context, ref string) (RemotePhoto, SourceDetails, error)
+	// ListSources describes every photo online with its record, for a check against the disks (F-89).
+	ListSources(ctx context.Context) ([]RemoteSource, error)
+	// CorrectSources replaces the places of the photos (PhotoID) after a check: those with a
+	// CheckedAt were seen now, the others keep their date. The photos that could not be corrected
+	// are returned with the reason: ErrSourceChanged if they were pushed again meanwhile.
+	CorrectSources(ctx context.Context, list []domain.PhotoSource) (map[domain.PhotoID]error, error)
 	// Vocabulary returns the tag labels of the portfolio (F-27).
 	Vocabulary(ctx context.Context) ([]string, error)
 	// RecordSuggestions records the suggestions of a photo; returns how many were kept.
@@ -1004,4 +1027,30 @@ func CheckEmail(m Email) error {
 		return fmt.Errorf("subject: %w", ErrInvalidEmail)
 	}
 	return nil
+}
+
+// SourceFiles gives access to the files of the photographer, in the master folders plugged in and
+// elsewhere on the computer. Read only: nothing is ever changed there (F-86).
+type SourceFiles interface {
+	// Plugged lists the master folders that can be read now.
+	Plugged() []domain.MasterFolderID
+	// Locate gives the master folder of a file recorded with an absolute path, or in a master folder
+	// that holds another one, if it is in one now.
+	Locate(l domain.SourceLocation) domain.SourceLocation
+	// Stat reads a file; fs.ErrNotExist if it is not there.
+	Stat(ctx context.Context, l domain.SourceLocation) (FileState, error)
+	// Photos lists the paths of the RAW files and of the images of a master folder.
+	Photos(ctx context.Context, master domain.MasterFolderID) ([]string, error)
+	// Shot reads the shooting date of an image; nil without one.
+	Shot(ctx context.Context, l domain.SourceLocation) (*time.Time, error)
+	// Original finds the original of an export; nil if the export is its own original.
+	Original(ctx context.Context, export domain.SourceLocation) (*domain.SourceLocation, error)
+	// Spec reads the description file of an export; without one, the digest is empty.
+	Spec(ctx context.Context, export domain.SourceLocation) (FileState, error)
+}
+
+// FileState is the content of a file at a given moment.
+type FileState struct {
+	Digest  string
+	ModTime time.Time
 }

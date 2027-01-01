@@ -85,6 +85,8 @@ func (s *server) registerAPI(mux *http.ServeMux) {
 			mux.HandleFunc("DELETE /api/masters/{id}", s.withAPIToken(s.apiDeleteMaster))
 			mux.HandleFunc("GET /api/photos/{ref}/source", s.withAPIToken(s.apiGetSource))
 			mux.HandleFunc("PUT /api/photos/{ref}/source", s.withAPIToken(s.apiRecordSource))
+			mux.HandleFunc("PUT /api/sources/locations", s.withAPIToken(s.apiCorrectSources))
+			mux.HandleFunc("GET /api/sources", s.withAPIToken(s.apiListSources))
 		}
 		if s.opts.API.Backups != nil {
 			mux.HandleFunc("GET /api/backup", s.withAPIToken(s.apiBackupStatus))
@@ -148,7 +150,7 @@ func (s *server) apiError(w http.ResponseWriter, r *http.Request, err error) {
 	case errors.Is(err, app.ErrPhotoNotFound), errors.Is(err, app.ErrNoBackup), errors.Is(err, app.ErrMasterNotFound), errors.Is(err, app.ErrNoSource), errors.Is(err, app.ErrTargetNotFound):
 		status = http.StatusNotFound
 	case errors.Is(err, app.ErrDuplicateSlug), errors.Is(err, app.ErrPhotoHasOrders), errors.Is(err, app.ErrCheckoutOpen), errors.Is(err, app.ErrImageChanged),
-		errors.Is(err, app.ErrFileKeyInUse), errors.Is(err, app.ErrBackupRecent), errors.Is(err, app.ErrDuplicateMaster), errors.Is(err, app.ErrIdentityTaken):
+		errors.Is(err, app.ErrFileKeyInUse), errors.Is(err, app.ErrBackupRecent), errors.Is(err, app.ErrDuplicateMaster), errors.Is(err, app.ErrIdentityTaken), errors.Is(err, app.ErrSourceChanged):
 		status = http.StatusConflict
 	case errors.Is(err, app.ErrInvalidUpload), errors.Is(err, app.ErrMissingFile), errors.Is(err, app.ErrPrintFileRequired),
 		errors.Is(err, app.ErrInvalidSourceHash), errors.Is(err, app.ErrInvalidPhotoStatus), errors.Is(err, app.ErrProductNotFound),

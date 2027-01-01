@@ -67,7 +67,8 @@ type SourceLocation struct {
 	CheckedAt time.Time
 }
 
-func (l SourceLocation) samePlace(o SourceLocation) bool {
+// SamePlace tells whether two locations designate the same file.
+func (l SourceLocation) SamePlace(o SourceLocation) bool {
 	return l.Kind == o.Kind && l.Master == o.Master && l.Path == o.Path
 }
 
@@ -77,14 +78,19 @@ type PhotoSource struct {
 	PortfolioID PortfolioID
 	// ExportDigest and OriginalDigest are SHA-256 digests (“sha256:…”).
 	ExportDigest, OriginalDigest string
-	PushedAt                     time.Time
+	// SpecDigest is the digest of the description file at the last push; empty: there was none.
+	SpecDigest string
+	PushedAt   time.Time
 	// Locations: a file can be in several places (a NAS and the disk that serves as its copy).
 	Locations []SourceLocation
 }
 
 // NewPhotoSource checks a record.
 func NewPhotoSource(s PhotoSource) (PhotoSource, error) {
-	for _, d := range []string{s.ExportDigest, s.OriginalDigest} {
+	for i, d := range []string{s.ExportDigest, s.OriginalDigest, s.SpecDigest} {
+		if i == 2 && d == "" {
+			continue
+		}
 		if !strings.HasPrefix(d, "sha256:") || len(d) != len("sha256:")+64 || CheckText(d, false) != nil {
 			return s, fmt.Errorf("digest %.80q: %w", d, ErrInvalidSource)
 		}
@@ -128,7 +134,7 @@ func (s PhotoSource) After(old PhotoSource) PhotoSource {
 	same := map[SourceKind]bool{SourceExport: s.ExportDigest == old.ExportDigest, SourceOriginal: s.OriginalDigest == old.OriginalDigest}
 	s.Locations = slices.Clone(s.Locations)
 	for _, l := range old.Locations {
-		if same[l.Kind] && !slices.ContainsFunc(s.Locations, l.samePlace) {
+		if same[l.Kind] && !slices.ContainsFunc(s.Locations, l.SamePlace) {
 			s.Locations = append(s.Locations, l)
 		}
 	}

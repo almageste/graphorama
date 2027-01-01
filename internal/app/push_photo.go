@@ -56,6 +56,8 @@ type PushSource struct {
 	Originals []OriginalFile
 	// NoSpec: there is no description file; an existing photo keeps its texts (F-88).
 	NoSpec bool
+	// SpecDigest is the digest of the description file (F-89); empty without one.
+	SpecDigest string
 	// Place is where the pushed file is (F-87); without a path, nothing is recorded.
 	Place domain.SourceLocation
 	// Original is the file the export comes from, RAW or image; nil: the pushed file itself.
@@ -415,7 +417,7 @@ func (uc PushPhoto) record(ctx context.Context, photo, digest, originalDigest st
 	if src.Place.Path == "" || originalErr != nil {
 		return originalErr
 	}
-	s := domain.PhotoSource{ExportDigest: digest, OriginalDigest: originalDigest}
+	s := domain.PhotoSource{ExportDigest: digest, OriginalDigest: originalDigest, SpecDigest: src.SpecDigest}
 	export, original := src.Place, src.Place
 	if src.Original != nil {
 		original = src.Original.Place
@@ -500,6 +502,15 @@ func SourceHashOf(id string, data []byte) string {
 		return identifierPrefix + id
 	}
 	return sourceDigest(data)
+}
+
+// DigestOf is the SHA-256 hash of a file, in the form “sha256:…”.
+func DigestOf(r io.Reader) (string, error) {
+	h := sha256.New()
+	if _, err := io.Copy(h, r); err != nil {
+		return "", err
+	}
+	return "sha256:" + hex.EncodeToString(h.Sum(nil)), nil
 }
 
 // sourceDigest is the SHA-256 hash of a source file, in the form “sha256:…”.

@@ -5,6 +5,7 @@
 //	graphorama hide <id|slug>   graphorama show <id|slug>
 //	graphorama delete [--yes] <id|slug>
 //	graphorama where <id|slug>
+//	graphorama sync [-n]
 //	graphorama master add <name> <folder> | list | remove <name>
 //	graphorama backup [--status]
 //
@@ -59,6 +60,9 @@ Commands:
   show <id|slug>                          publish a hidden photo again
   delete [--yes] <id|slug>                delete a photo and its files
   where <id|slug>                         tell where the original of a photo is
+  sync                                    compare the photos online with the master folders
+                                          plugged in, and correct where their files are
+      -n, --dry-run    show what would be corrected, change nothing
   master add <name> <folder>              declare a folder where you keep your originals
       --moved          known master folder, at a new path (do not ask)
       --copy           copy of a known master folder (do not ask)
@@ -175,6 +179,8 @@ func run(ctx context.Context, args []string, e env) error {
 		return runDelete(ctx, rest, e)
 	case "where":
 		return runWhere(ctx, rest, e)
+	case "sync":
+		return runSync(ctx, rest, e)
 	case "master":
 		return runMaster(ctx, rest, e)
 	case "backup":
@@ -188,7 +194,14 @@ func (e env) client() (app.GalleryClient, error) {
 	if url == "" {
 		return nil, errors.New("GRAPHORAMA_URL is not set (address of the gallery)")
 	}
-	return apiclient.New(url, e.get("GRAPHORAMA_TOKEN"), nil)
+	c, err := apiclient.New(url, e.get("GRAPHORAMA_TOKEN"), nil)
+	if err != nil {
+		return nil, err
+	}
+	c.OnWait = func(d time.Duration) {
+		fmt.Fprintf(e.stderr, "  … the server asks to slow down: going on in %.0f s\n", d.Seconds())
+	}
+	return c, nil
 }
 
 // archive builds the cold storage of the CLI: a folder, or an S3 bucket with its own credentials
