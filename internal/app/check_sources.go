@@ -72,7 +72,7 @@ type CheckSources struct {
 	Warn func(error)
 
 	indexes map[domain.MasterFolderID]*photoIndex
-	specs   map[string]string // the photo of each description file pushed
+	specs   map[string][]RemoteSource // the photos of each description file pushed
 }
 
 // photoIndex finds the photos of a master folder by name, then by date if needed.
@@ -90,10 +90,10 @@ func (uc *CheckSources) Execute(ctx context.Context) ([]SourceCheck, error) {
 	if err != nil {
 		return nil, err
 	}
-	uc.specs = map[string]string{}
+	uc.specs = map[string][]RemoteSource{}
 	for _, p := range photos {
 		if p.Source != nil && p.Source.SpecDigest != "" {
-			uc.specs[p.Source.SpecDigest] = p.Photo.ID
+			uc.specs[p.Source.SpecDigest] = append(uc.specs[p.Source.SpecDigest], p)
 		}
 	}
 	out := make([]SourceCheck, 0, len(photos))
@@ -113,13 +113,67 @@ func (uc *CheckSources) Execute(ctx context.Context) ([]SourceCheck, error) {
 	return out, uc.compareCopies(ctx, out)
 }
 
+// DiskContent is what a master folder holds of the photos online.
+type DiskContent struct {
+	// Photos are those with at least one file there; Alone, those with a file, export or original,
+	// that is known nowhere else: they would be lost with the disk.
+	Photos, Alone int
+}
+
+// DiskContents counts the photos of each master folder, as last seen for those not plugged in.
+func (uc *CheckSources) DiskContents(checks []SourceCheck) map[domain.MasterFolderID]DiskContent {
+	plugged := uc.Files.Plugged()
+	out := map[domain.MasterFolderID]DiskContent{}
+	for _, c := range checks {
+		rec := c.Record
+		if rec == nil {
+			rec = c.Photo.Source
+		}
+		if rec == nil {
+			continue
+		}
+		holds := map[domain.MasterFolderID]bool{} // true: alone
+		for _, kind := range []domain.SourceKind{domain.SourceExport, domain.SourceOriginal} {
+			on := map[domain.MasterFolderID]bool{}
+			for _, l := range rec.Of(kind) {
+				there := !l.CheckedAt.IsZero() || (l.Master != "" && !slices.Contains(plugged, l.Master))
+				for _, changed := range []*domain.SourceLocation{c.Changed, c.OriginalChanged} {
+					there = there || (changed != nil && changed.SamePlace(l))
+				}
+				if there {
+					on[l.Master] = true
+				}
+			}
+			for id := range on {
+				holds[id] = holds[id] || len(on) == 1
+			}
+		}
+		for id, alone := range holds {
+			d := out[id]
+			d.Photos++
+			if alone {
+				d.Alone++
+			}
+			out[id] = d
+		}
+	}
+	return out
+}
+
 // diskPair is a disk and a more recent one.
 type diskPair struct{ from, to domain.MasterFolderID }
 
+// pairKind is a pair of disks for one kind of file: the originals and the exports can be on
+// different disks.
+type pairKind struct {
+	diskPair
+	kind domain.SourceKind
+}
+
 // compareCopies looks for the photos lost when a disk was copied to another one, such as a NAS: not
 // copied, or replaced by another file of the same name. A disk is taken for the copy of another one,
-// declared before it, if it holds at least half of its photos: two disks with a few photos in common
-// are not copies.
+// declared before it, if it holds more than half of its exports or of its originals: two disks with a
+// few photos in common are not copies. DiskContents tells the rest without a guess.
 func (uc *CheckSources) compareCopies(ctx context.Context, checks []SourceCheck) error {
 	plugged := uc.Files.Plugged()
 	if len(plugged) == 0 || len(checks) == 0 {
@@ -133,26 +187,31 @@ func (uc *CheckSources) compareCopies(ctx context.Context, checks []SourceCheck)
 	for _, m := range masters {
 		declared[m.Master.ID] = m.Master.CreatedAt
 	}
-	total, copied := map[diskPair]int{}, map[diskPair]int{}
+	total, copied := map[pairKind]int{}, map[pairKind]int{}
 	for _, c := range checks {
-		seen := map[diskPair]bool{}
-		for _, known := range c.recorded(domain.SourceExport) {
-			for _, to := range plugged {
-				p := diskPair{known.Master, to}
-				if known.Master == "" || seen[p] || !declared[to].After(declared[known.Master]) {
-					continue
-				}
-				seen[p] = true
-				total[p]++
-				if slices.ContainsFunc(c.recorded(domain.SourceExport), seenOn(to)) {
-					copied[p]++
+		for _, kind := range []domain.SourceKind{domain.SourceExport, domain.SourceOriginal} {
+			seen := map[diskPair]bool{}
+			for _, known := range c.recorded(kind) {
+				for _, to := range plugged {
+					p := diskPair{known.Master, to}
+					if known.Master == "" || seen[p] || !declared[to].After(declared[known.Master]) {
+						continue
+					}
+					seen[p] = true
+					total[pairKind{p, kind}]++
+					if slices.ContainsFunc(c.recorded(kind), seenOn(to)) {
+						copied[pairKind{p, kind}]++
+					}
 				}
 			}
 		}
 	}
 	// “A/lake.jpg” found at “disk1/A/lake.jpg” means that the disk was copied in “disk1/”.
 	folders := map[domain.MasterFolderID][]string{}
-	isCopy := func(p diskPair) bool { return copied[p] > 0 && 2*copied[p] >= total[p] }
+	isCopy := func(p diskPair) bool {
+		exports, originals := pairKind{p, domain.SourceExport}, pairKind{p, domain.SourceOriginal}
+		return 2*copied[exports] > total[exports] || 2*copied[originals] > total[originals]
+	}
 	for _, c := range checks {
 		for _, kind := range []domain.SourceKind{domain.SourceExport, domain.SourceOriginal} {
 			for _, known := range c.recorded(kind) {
@@ -378,7 +437,7 @@ func (uc *CheckSources) checkSpec(ctx context.Context, c *SourceCheck, export fo
 			if st.ModTime.After(pushed) {
 				pushed = st.ModTime
 			}
-		case uc.specs[st.Digest] != "" && uc.specs[st.Digest] != c.Photo.Photo.ID:
+		case uc.mixedUp(c.Photo, p.SourceLocation, st.Digest):
 			// Mixed up by a copy: it would give this photo the texts of the other one.
 			c.OtherSpec = &p.SourceLocation
 		case other == nil || st.ModTime.After(other.at):
@@ -397,6 +456,19 @@ func (uc *CheckSources) checkSpec(ctx context.Context, c *SourceCheck, export fo
 		c.Changed = c.SpecOf
 	}
 	return nil
+}
+
+// mixedUp tells whether the description file next to an export was copied there from another disk, where
+// it is that of another photo of the same name. The same text written for several photos, or moved
+// from one to another on a disk, is a choice.
+func (uc *CheckSources) mixedUp(p RemoteSource, at domain.SourceLocation, digest string) bool {
+	stem := strings.TrimSuffix(at.Path, path.Ext(at.Path))
+	return slices.ContainsFunc(uc.specs[digest], func(o RemoteSource) bool {
+		return o.Photo.ID != p.Photo.ID && slices.ContainsFunc(o.Source.Of(domain.SourceExport), func(l domain.SourceLocation) bool {
+			other := strings.TrimSuffix(l.Path, path.Ext(l.Path))
+			return l.Master != "" && l.Master != at.Master && (stem == other || strings.HasSuffix(stem, "/"+other))
+		})
+	})
 }
 
 // adopt gives a record to a photo that has none, if the very file that was published is found.

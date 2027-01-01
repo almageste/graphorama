@@ -238,7 +238,17 @@ graphorama sync -n   # montre ce qui serait corrigé, sans rien changer
 
 Après un déménagement vers un NAS : copiez les photos, déclarez le nouveau dossier avec `master add`, puis lancez `sync`. `where` donne le nouvel emplacement, et l'ancien tant que les fichiers y sont. Vous pouvez regrouper ainsi un ou plusieurs disques, chacun dans son dossier ou tous ensemble.
 
-Dès qu'un nouveau disque contient au moins la moitié des photos d'un ancien, `sync` le considère comme sa copie et avertit en cas de :
+À la fin, `sync` compte les photos en ligne que contient chaque disque :
+
+```
+Photos online on each disk:
+  Disque 1: 10 photo(s), 7 without another copy
+  NAS: 3 photo(s), all with another copy
+```
+
+« Without another copy » veut dire que l'export ou l'original n'est connu sur aucun autre disque : ne vous séparez pas encore de celui-ci.
+
+Dès qu'un nouveau disque, déclaré après un ancien, contient plus de la moitié de ses exports ou de ses originaux, `sync` le considère comme sa copie et nomme les photos concernées en cas de :
 
 - **conflit** : un autre fichier est là où devrait être la copie d'une photo, par exemple parce que deux disques avaient un fichier au même chemin et que l'un a remplacé l'autre ;
 - **photo introuvable** sur le nouveau disque ;

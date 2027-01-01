@@ -2,6 +2,7 @@ package main
 
 import (
 	"context"
+	"fmt"
 	"io/fs"
 	"os"
 	"path/filepath"
@@ -333,6 +334,73 @@ func TestSyncTwoDisksWithACommonPhoto(t *testing.T) {
 	p, root := twoDisks(t)
 	save(t, filepath.Join(root, "disk2", "A", "both.jpg"), shot(t, 900, 600, 50, "2025:05:01 10:00:00"))
 	without(t, p.run("", "sync"), "⚠", "conflict")
+}
+
+// A copy that was not finished, or whose files were all replaced, holds too few photos to be taken for
+// a copy: the count of each disk tells it (F-89).
+func TestSyncCountsThePhotosOfEachDisk(t *testing.T) {
+	p, root := twoDisks(t)
+	disk1, nas := filepath.Join(root, "disk1"), filepath.Join(root, "nas")
+	out := p.run("", "sync")
+	wantAll(t, out, "Disk 1: 3 photo(s), 2 without another copy", "Disk 2: 3 photo(s), 2 without another copy")
+	copyAll(t, filepath.Join(disk1, "A", "both.jpg"), filepath.Join(nas, "A", "both.jpg"))
+	p.run("", "master", "add", "NAS", nas)
+	out = p.run("", "sync")
+	wantAll(t, out, "Disk 1: 3 photo(s), 2 without another copy", "NAS: 1 photo(s), all with another copy")
+	without(t, out, "⚠")
+
+	// An original missing in the copy counts as much as an export.
+	copyAll(t, filepath.Join(disk1, "A"), filepath.Join(nas, "A"))
+	if err := os.Remove(filepath.Join(nas, "A", "P1010001.RW2")); err != nil {
+		t.Fatal(err)
+	}
+	wantAll(t, p.run("", "sync"), "Disk 1: 3 photo(s), 1 without another copy", "NAS: 3 photo(s), all with another copy", "were not found there:\n  “Alps” (alps)\n")
+	copyAll(t, filepath.Join(disk1, "A"), filepath.Join(nas, "A"))
+	move(t, disk1, filepath.Join(root, "unplugged", "1"))
+	wantAll(t, p.run("", "sync"), "Disk 1: 3 photo(s), all with another copy (not plugged in: as last seen)")
+}
+
+// The RAW files on a disk, the exports on another one: both are compared with the copy (F-89).
+func TestSyncComparesOriginalsOnTheirOwnDisk(t *testing.T) {
+	p := photographer{t, startGallery(t), t.TempDir()}
+	root, err := realPath(t.TempDir())
+	if err != nil {
+		t.Fatal(err)
+	}
+	raws, exports, nas := filepath.Join(root, "raws"), filepath.Join(root, "exports"), filepath.Join(root, "nas")
+	for i := range 6 {
+		name := fmt.Sprintf("P101000%d", i)
+		save(t, filepath.Join(raws, "R", name+".RW2"), []byte("raw "+name))
+		save(t, filepath.Join(exports, "E", name+".jpg"), shot(t, 900, 600, uint8(20*i), fmt.Sprintf("2025:05:01 10:00:0%d", i)))
+		save(t, filepath.Join(exports, "E", name+".yaml"), fmt.Appendf(nil, "title: Photo %d\noriginal: %s\n", i, filepath.Join(raws, "R", name+".RW2")))
+	}
+	p.run("", "master", "add", "Raws", raws)
+	p.run("", "master", "add", "Exports", exports)
+	p.run("", "push", filepath.Join(exports, "E"))
+	copyAll(t, raws, nas)
+	copyAll(t, exports, nas)
+	save(t, filepath.Join(nas, "R", "P1010002.RW2"), []byte("another file"))
+	if err := os.Remove(filepath.Join(nas, "R", "P1010001.RW2")); err != nil {
+		t.Fatal(err)
+	}
+	p.run("", "master", "add", "NAS", nas, "--copy")
+	out := p.run("", "sync")
+	wantAll(t, out, "conflict: NAS: R/P1010002.RW2 is not the same file as Raws: R/P1010002.RW2",
+		"1 of its photo(s) were not found there:\n  “Photo 1” (photo-1)\n",
+		"Raws: 6 photo(s), 2 without another copy", "Exports: 6 photo(s), all with another copy")
+}
+
+// The same description file written for several photos, or exchanged between two photos of a disk, is
+// a change like any other (F-89).
+func TestSyncSameDescriptionForSeveralPhotos(t *testing.T) {
+	p, root := twoDisks(t)
+	a := filepath.Join(root, "disk1", "A")
+	time.Sleep(20 * time.Millisecond) // the clock of the files is less precise
+	save(t, filepath.Join(a, "0001.yaml"), []byte("title: Alps\n"))
+	save(t, filepath.Join(a, "out", "P1010001.yaml"), []byte("title: Scan A\n"))
+	out := p.run("", "sync")
+	wantAll(t, out, "“Alps” (alps): description file changed", "“Scan A” (scan-a): description file changed")
+	without(t, out, "that of another photo")
 }
 
 // A disk forgotten too early: its photos are found on the NAS all the same (F-89).
