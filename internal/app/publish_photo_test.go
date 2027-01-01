@@ -227,6 +227,41 @@ func TestPublishPhotoKeepsIdentityAndRanks(t *testing.T) {
 	}
 }
 
+// A series renamed in the admin keeps its address: pushing its new title, or its former one, must
+// neither create a second series nor change the rank of the photo.
+func TestPublishPhotoRenamedSeries(t *testing.T) {
+	ctx := context.Background()
+	uc, g, web := newPublisher()
+	push := func(hash, prefix, series string) domain.Photo {
+		t.Helper()
+		putWebFiles(t, web, prefix, 3000, 2000)
+		res, err := uc.Execute(ctx, "p1", app.PhotoInput{SourceHash: hash, Title: "Lake", Width: 3000, Height: 2000, WebKeyPrefix: prefix, Series: []string{series}})
+		if err != nil {
+			t.Fatal(err)
+		}
+		return res.Photo
+	}
+	push("a", "p1/u1", "Budapest")
+	before := push("b", "p1/u2", "Budapest")
+	s, err := g.Series.FindBySlug(ctx, "p1", "budapest")
+	if err != nil {
+		t.Fatal(err)
+	}
+	s.Title = "Budapest — 2018"
+	if err := g.Series.Save(ctx, s); err != nil {
+		t.Fatal(err)
+	}
+	for i, label := range []string{"Budapest — 2018", "Budapest"} {
+		after := push("b", "p1/u"+string(rune('3'+i)), label)
+		if len(after.Series) != 1 || after.Series[0] != before.Series[0] {
+			t.Errorf("%s: %+v, want %+v", label, after.Series, before.Series)
+		}
+	}
+	if all, _ := g.Series.List(ctx, "p1"); len(all) != 1 || all[0].Title != "Budapest — 2018" {
+		t.Errorf("series: %+v", all)
+	}
+}
+
 func TestPublishPhotoMissingFiles(t *testing.T) {
 	uc, _, _ := newPublisher()
 	_, err := uc.Execute(context.Background(), "p1", app.PhotoInput{SourceHash: "a", Title: "Lac", Width: 3000, Height: 2000, WebKeyPrefix: "p1/u1"})

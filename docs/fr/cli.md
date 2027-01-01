@@ -134,7 +134,7 @@ hidden: false
 original: ../P1010234.RW2     # facultatif, voir « Archiver les originaux »
 ```
 
-Une clé inconnue est une erreur, pour qu'une faute de frappe ne passe pas inaperçue. Sans fichier de description, le titre est tiré du nom du fichier. Les tags et les séries qui n'existent pas encore sont créés.
+Une clé inconnue est une erreur, pour qu'une faute de frappe ne passe pas inaperçue. Sans fichier de description, le titre est tiré du nom du fichier. Les tags et les séries qui n'existent pas encore sont créés. Une série renommée dans l'admin est reconnue par son nouveau titre ou par son adresse.
 
 ## Tags suggérés par l'IA
 

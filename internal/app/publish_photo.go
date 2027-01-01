@@ -474,18 +474,27 @@ func containsSeries(ms []domain.SeriesMembership, id domain.SeriesID) bool {
 	return false
 }
 
+// seriesByLabel returns the index of the series a label designates, -1 if there is none. A series
+// renamed in the admin keeps its address: it is found by its address or by its title.
+func seriesByLabel(all []domain.Series, label string) int {
+	slug := domain.Slugify(label)
+	if i := slices.IndexFunc(all, func(s domain.Series) bool { return s.Slug == slug }); i >= 0 {
+		return i
+	}
+	return slices.IndexFunc(all, func(s domain.Series) bool { return domain.Slugify(s.Title) == slug })
+}
+
 func (uc PublishPhoto) ensureSeries(ctx context.Context, pid domain.PortfolioID, label string) (domain.Series, error) {
 	label = strings.TrimSpace(label)
-	slug := domain.Slugify(label)
-	s, err := uc.Series.FindBySlug(ctx, pid, slug)
-	if !errors.Is(err, ErrSeriesNotFound) {
-		return s, err
-	}
 	all, err := uc.Series.List(ctx, pid)
 	if err != nil {
 		return domain.Series{}, err
 	}
-	s, err = domain.NewSeries(domain.Series{ID: domain.SeriesID(uc.IDs.NewID()), PortfolioID: pid, Slug: slug, Title: label, Position: len(all)})
+	if i := seriesByLabel(all, label); i >= 0 {
+		return all[i], nil
+	}
+	slug := domain.Slugify(label)
+	s, err := domain.NewSeries(domain.Series{ID: domain.SeriesID(uc.IDs.NewID()), PortfolioID: pid, Slug: slug, Title: label, Position: len(all)})
 	if err != nil {
 		return domain.Series{}, err
 	}
