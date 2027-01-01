@@ -43,13 +43,14 @@ func TestOverrides(t *testing.T) {
 	vars["MIGRATE_ON_START"] = "false"
 	vars["DEMO_CONTENT"] = "true"
 	vars["DEMO_DIR"] = "/demo"
+	vars["DEMO_NOTICE"] = "true"
 	vars["BEHIND_PROXY"] = "true"
 	vars["DEFAULT_PORTFOLIO_HOSTNAMES"] = " photos.example.com , ,www.example.com"
 	c, err := Load(env(vars))
 	if err != nil {
 		t.Fatal(err)
 	}
-	if c.Port != 8080 || c.PublicBaseURL != "https://photos.example.com" || c.MigrateOnStart || !c.DemoContent || c.DemoDir != "/demo" || !c.BehindProxy {
+	if c.Port != 8080 || c.PublicBaseURL != "https://photos.example.com" || c.MigrateOnStart || !c.DemoContent || c.DemoDir != "/demo" || !c.DemoNotice || !c.BehindProxy {
 		t.Errorf("overrides ignored: %+v", c)
 	}
 	if got := strings.Join(c.DefaultPortfolio.Hostnames, "|"); got != "photos.example.com|www.example.com" {
