@@ -5,6 +5,8 @@ import (
 	"errors"
 	"flag"
 	"fmt"
+	"maps"
+	"slices"
 	"strings"
 
 	"github.com/almageste/graphorama/internal/app"
@@ -89,6 +91,7 @@ func runSync(ctx context.Context, args []string, e env) error {
 	if conflicts > 0 || len(notCopied) > 0 {
 		fmt.Fprintln(e.stdout, "Keep the former disks until every photo is copied: nothing was copied nor replaced by this command.")
 	}
+	d.describeContents(e, check.DiskContents(checks))
 	if !*dry {
 		failed, err := check.Apply(ctx, checks)
 		if err != nil {
@@ -155,6 +158,30 @@ func (e env) checkSources(ctx context.Context, client app.GalleryClient) (*app.C
 		fmt.Fprintf(e.stdout, "Master folder “%s”: %s\n", m.Master.Name, state)
 	}
 	return &app.CheckSources{Client: client, Files: d, Warn: func(err error) { fmt.Fprintf(e.stdout, "  ⚠ %v\n", err) }}, d, nil
+}
+
+// describeContents tells how many photos each disk holds, and which disks cannot be given up yet.
+func (d *disks) describeContents(e env, held map[domain.MasterFolderID]app.DiskContent) {
+	if len(d.known) < 2 {
+		return
+	}
+	ids := slices.Collect(maps.Keys(d.known))
+	slices.SortFunc(ids, func(a, b domain.MasterFolderID) int { return strings.Compare(d.known[a], d.known[b]) })
+	fmt.Fprintln(e.stdout, "\nPhotos online on each disk:")
+	for _, id := range ids {
+		c := held[id]
+		line := fmt.Sprintf("  %s: %d photo(s)", d.known[id], c.Photos)
+		switch {
+		case c.Alone > 0:
+			line += fmt.Sprintf(", %d without another copy", c.Alone)
+		case c.Photos > 0:
+			line += ", all with another copy"
+		}
+		if d.roots[id] == "" {
+			line += " (not plugged in: as last seen)"
+		}
+		fmt.Fprintln(e.stdout, line)
+	}
 }
 
 func describeCheck(e env, c app.SourceCheck, d *disks) {

@@ -237,7 +237,17 @@ graphorama sync -n   # shows what it would correct, changes nothing
 
 After a move to a NAS: copy the photos, declare the new folder with `master add`, then run `sync`. `where` gives the new place, and the old one as long as the files are still there. One or several disks can be gathered this way, each in its folder or all together.
 
-Once a new disk holds at least half of the photos of a former one, `sync` takes it for its copy and warns about:
+At the end, `sync` counts the photos online that each disk holds:
+
+```
+Photos online on each disk:
+  Disk 1: 10 photo(s), 7 without another copy
+  NAS: 3 photo(s), all with another copy
+```
+
+“Without another copy” means that the export or the original is known on no other disk: do not give this disk up yet.
+
+Once a new disk, declared after a former one, holds more than half of its exports or of its originals, `sync` takes it for its copy and names the photos concerned by:
 
 - **a conflict**: another file is where the copy of a photo should be, for example because two disks had a file of the same path and one replaced the other;
 - **a photo that was not found** on the new disk;
