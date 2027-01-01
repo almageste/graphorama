@@ -51,7 +51,7 @@ func imageConfig(p domain.Portfolio) string {
 		wm, _ = domain.Watermark{}.Resolve(p.Name)
 	}
 	config, _ := json.Marshal(map[string]any{"widths": domain.WebWidths,
-		"watermark": map[string]any{"text": wm.Text, "position": wm.Position, "opacity": wm.Opacity}})
+		"watermark": map[string]any{"text": wm.Text, "position": wm.Position, "opacity": wm.Opacity, "size": wm.Size}})
 	return string(config)
 }
 

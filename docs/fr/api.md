@@ -57,8 +57,9 @@ En dessous de 480 pixels, envoyez un seul fichier, à la largeur 480. Chacun doi
 
 - en sRGB, et **sans aucune métadonnée** : ni EXIF, ni XMP, ni profil de couleur ;
 - aux mêmes proportions que la photo, et de 12 Mo au plus ;
-- marqué du filigrane par vos soins, si vous en voulez un : `GET /api/portfolio` donne le texte, la position
-  et l'opacité réglés pour le site.
+- marqué du filigrane par vos soins, si vous en voulez un : `GET /api/portfolio` donne le texte, la position,
+  l'opacité et la taille réglés pour le site (`size` est un multiple de la taille normale, de 0.5 à 5). La
+  position `repeated` couvre toute l'image.
 
 Pour vendre des tirages de la photo, ajoutez un JPEG en pleine définition, sans filigrane. Il reste privé.
 
@@ -190,7 +191,7 @@ que publier ne changerait rien. Pour mettre la photo à jour, publiez avec son `
 {
   "slug": "portfolio", "name": "Lou Martin · Photographies", "url": "https://photos.example.com",
   "locale": "fr", "web_widths": [480, 1200, 2000],
-  "watermark": {"text": "© Lou Martin · Photographies", "position": "bottom-right", "opacity": 0.5},
+  "watermark": {"text": "© Lou Martin · Photographies", "position": "bottom-right", "opacity": 0.5, "size": 1},
   "products": ["30 × 45 cm", "A4"]
 }
 ```

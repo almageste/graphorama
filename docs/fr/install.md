@@ -118,8 +118,8 @@ n'appuyiez sur **Publier**.
 
 [En savoir plus sur l'apparence](themes.md)
 
-Dans **Réglages**, écrivez vos pages *À propos* et *Contact*, et choisissez le texte du filigrane de
-vos prochaines photos.
+Dans **Réglages**, écrivez vos pages *À propos* et *Contact*, et choisissez le texte, la place et la
+taille du [filigrane](admin.md#filigrane) de vos prochaines photos.
 
 ## Et ensuite
 

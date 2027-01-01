@@ -251,7 +251,7 @@ func (s *server) apiPortfolio(w http.ResponseWriter, r *http.Request, p domain.P
 	writeJSON(w, http.StatusOK, map[string]any{
 		"products": labels,
 		"slug":     p.Slug, "name": p.Name, "url": s.baseURL(p), "web_widths": domain.WebWidths, "locale": p.Settings.Locale,
-		"watermark": map[string]any{"text": wm.Text, "position": wm.Position, "opacity": wm.Opacity},
+		"watermark": map[string]any{"text": wm.Text, "position": wm.Position, "opacity": wm.Opacity, "size": wm.Size},
 	})
 }
 

@@ -29,7 +29,10 @@
 <select id="watermark_position" name="watermark_position">{{range .Body.Positions}}<option value="{{.Value}}"{{if .Selected}} selected{{end}}>{{.Label}}</option>{{end}}</select></div>
 <div><label for="watermark_opacity">{{t "Opacity"}} <span class="admin-muted">{{t "(%)"}}</span></label>
 <input id="watermark_opacity" name="watermark_opacity" type="number" min="5" max="100" step="5" required value="{{.Body.Opacity}}"></div>
+<div><label for="watermark_size">{{t "Watermark size"}} <span class="admin-muted">{{t "(%)"}}</span></label>
+<input id="watermark_size" name="watermark_size" type="number" min="50" max="500" step="5" required value="{{.Body.WatermarkSize}}"></div>
 </div>
+<p class="admin-help">{{t "100% is the normal size. A watermark in a corner is easy to crop out; repeated over the whole image, a part of it always remains, and an opacity around 25% keeps it discreet."}}</p>
 <p class="admin-help">{{t "Applied to the photos you publish from now on; photos already online keep their watermark. To stamp a logo instead, publish with the graphorama command and its --logo option."}}</p>
 </fieldset>
 <fieldset class="admin-fieldset">

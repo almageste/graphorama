@@ -15,9 +15,9 @@ import (
 
 // SettingsView is the settings form.
 type SettingsView struct {
-	Hostnames, CurrentHost, AboutMD, ContactMD            string
-	WatermarkText, WatermarkDefault, Opacity, NotifyEmail string
-	Positions                                             []Option
+	Hostnames, CurrentHost, AboutMD, ContactMD                           string
+	WatermarkText, WatermarkDefault, Opacity, WatermarkSize, NotifyEmail string
+	Positions                                                            []Option
 	// Locales are the interface languages, each under its own name (F-55).
 	Locales []Option
 	// MainURL is the main address of the site (first domain name).
@@ -33,7 +33,7 @@ var watermarkPositionLabels = []struct {
 }{
 	{domain.WatermarkBottomRight, msg("Bottom right")}, {domain.WatermarkBottomLeft, msg("Bottom left")},
 	{domain.WatermarkTopRight, msg("Top right")}, {domain.WatermarkTopLeft, msg("Top left")},
-	{domain.WatermarkCenter, msg("Center")},
+	{domain.WatermarkCenter, msg("Center")}, {domain.WatermarkRepeated, msg("Repeated over the whole image")},
 }
 
 // localeNames writes each language in that language: they are not translated.
@@ -89,6 +89,11 @@ func (s *server) settingsView(tr *translator, r *http.Request, p domain.Portfoli
 		opacity = domain.DefaultWatermarkOpacity
 	}
 	v.Opacity = strconv.Itoa(int(opacity*100 + 0.5))
+	size := in.Watermark.Size
+	if size == 0 {
+		size = domain.DefaultWatermarkSize
+	}
+	v.WatermarkSize = strconv.Itoa(int(size*100 + 0.5))
 	pos := in.Watermark.Position
 	if pos == "" {
 		pos = domain.WatermarkBottomRight
@@ -131,11 +136,19 @@ func settingsForm(tr *translator, r *http.Request) (app.SettingsInput, string) {
 	if in.Locale == "" {
 		return in, tr.T("Unknown language.")
 	}
-	pct, err := strconv.Atoi(strings.TrimSuffix(strings.TrimSpace(r.PostFormValue("watermark_opacity")), "%"))
+	percent := func(field string) (int, error) {
+		return strconv.Atoi(strings.TrimSpace(strings.TrimSuffix(strings.TrimSpace(r.PostFormValue(field)), "%")))
+	}
+	pct, err := percent("watermark_opacity")
 	if err != nil || pct < 5 || pct > 100 {
 		return in, tr.T("The opacity of the watermark is a percentage between 5 and 100.")
 	}
 	in.Watermark.Opacity = float64(pct) / 100
+	pct, err = percent("watermark_size")
+	if err != nil || pct < 100*domain.MinWatermarkSize || pct > 100*domain.MaxWatermarkSize {
+		return in, tr.T("The size of the watermark is a percentage between 50 and 500.")
+	}
+	in.Watermark.Size = float64(pct) / 100
 	return in, ""
 }
 
@@ -182,6 +195,7 @@ func (s *server) adminSettingsSave(w http.ResponseWriter, r *http.Request, a adm
 	v := s.settingsView(a.translator, r, a.Portfolio, in)
 	v.Hostnames = r.PostFormValue("hostnames")
 	v.Opacity = strings.TrimSpace(r.PostFormValue("watermark_opacity"))
+	v.WatermarkSize = strings.TrimSpace(r.PostFormValue("watermark_size"))
 	v.Backup = s.backupView(r, a)
 	data := s.adminPage(a, a.T("Settings"), "settings", v)
 	data.Error = msg

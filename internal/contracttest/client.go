@@ -121,7 +121,7 @@ func GalleryClient(t *testing.T, newClient func(t *testing.T) app.GalleryClient)
 		if p.Locale == "" {
 			t.Error("portfolio without a language")
 		}
-		if p.Watermark.Text == "" || p.Watermark.Position == "" || p.Watermark.Opacity == 0 {
+		if p.Watermark.Text == "" || p.Watermark.Position == "" || p.Watermark.Opacity == 0 || p.Watermark.Size == 0 {
 			t.Errorf("watermark not resolved: %+v", p.Watermark)
 		}
 	})

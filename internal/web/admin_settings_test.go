@@ -17,7 +17,7 @@ import (
 func settingsForm_(csrf string, edit func(url.Values)) url.Values {
 	v := url.Values{"csrf": {csrf}, "hostnames": {"alpha.test\r\nwww.alpha.test"},
 		"about_md": {"# Moi\r\n\r\nPhotographe."}, "contact_md": {"Écrivez-moi."},
-		"watermark_text": {"© Alex"}, "watermark_position": {"center"}, "watermark_opacity": {"30"}, "notify_email": {"alex@example.com"},
+		"watermark_text": {"© Alex"}, "watermark_position": {"center"}, "watermark_opacity": {"30"}, "watermark_size": {"250"}, "notify_email": {"alex@example.com"},
 		"locale": {"fr"}}
 	if edit != nil {
 		edit(v)
@@ -33,7 +33,7 @@ func TestAdminSettings(t *testing.T) {
 
 	body := b.do("GET", "/admin/settings", nil).Body.String()
 	for _, want := range []string{`href="/admin/settings"`, `href="/admin/tokens"`, `<a class="link" href="/admin/appearance">Apparence</a>`, "Vous êtes connecté par alpha.test",
-		`placeholder="© Alex · Photographies"`, `value="50"`, `<option value="bottom-right" selected>`} {
+		`placeholder="© Alex · Photographies"`, `value="50"`, `name="watermark_size" type="number" min="50" max="500" step="5" required value="100"`, `<option value="bottom-right" selected>`} {
 		if !strings.Contains(body, want) {
 			t.Errorf("form: missing %q", want)
 		}
@@ -52,7 +52,7 @@ func TestAdminSettings(t *testing.T) {
 	p, _ := f.portfolios.FindByHostname(ctx, "www.alpha.test")
 	st := p.Settings
 	if p.ID != f.alpha.ID || st.AboutMD != "# Moi\n\nPhotographe." || st.NotifyEmail != "alex@example.com" ||
-		st.Watermark != (domain.Watermark{Text: "© Alex", Position: domain.WatermarkCenter, Opacity: 0.3}) {
+		st.Watermark != (domain.Watermark{Text: "© Alex", Position: domain.WatermarkCenter, Opacity: 0.3, Size: 2.5}) {
 		t.Errorf("settings saved: %+v", p)
 	}
 	// The public site follows (About page) and the API sends the watermark to the CLI.
@@ -60,7 +60,7 @@ func TestAdminSettings(t *testing.T) {
 		t.Errorf("About page: %d", about.Code)
 	}
 	body = b.do("GET", "/admin/settings?ok=saved", nil).Body.String()
-	if !strings.Contains(body, "Réglages enregistrés") || !strings.Contains(body, `<option value="center" selected>`) || !strings.Contains(body, `value="30"`) {
+	if !strings.Contains(body, "Réglages enregistrés") || !strings.Contains(body, `<option value="center" selected>`) || !strings.Contains(body, `value="30"`) || !strings.Contains(body, `value="250"`) {
 		t.Error("reading the form again")
 	}
 
@@ -74,6 +74,7 @@ func TestAdminSettings(t *testing.T) {
 		{"two names on one line", "Nom de domaine invalide", func(v url.Values) { v.Set("hostnames", "alpha.test\nwww.alpha.test other.test") }},
 		{"invalid address", "pas une adresse e-mail valide", func(v url.Values) { v.Set("notify_email", "alex") }},
 		{"opacity out of bounds", "entre 5 et 100", func(v url.Values) { v.Set("watermark_opacity", "150") }},
+		{"size out of bounds", "entre 50 et 500", func(v url.Values) { v.Set("watermark_size", "600") }},
 		{"unknown position", "Filigrane invalide", func(v url.Values) { v.Set("watermark_position", "middle") }},
 		{"watermark over two lines", "caractères invisibles", func(v url.Values) { v.Set("watermark_text", "a\nb") }},
 		{"empty language", "Langue inconnue", func(v url.Values) { v.Del("locale") }},

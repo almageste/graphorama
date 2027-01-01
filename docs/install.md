@@ -113,8 +113,8 @@ page. The preview shows the result at once, and your visitors see nothing until 
 
 [More about the appearance](themes.md)
 
-In **Settings**, write your *About* and *Contact* pages, and choose the text of the watermark for
-your next photos.
+In **Settings**, write your *About* and *Contact* pages, and choose the text, the place and the
+size of the [watermark](admin.md#watermark) for your next photos.
 
 ## And then
 

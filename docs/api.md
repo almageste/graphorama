@@ -54,8 +54,9 @@ photo. Below 480 pixels, send a single file, under the width 480. Each one must 
 
 - in sRGB, and **without any metadata**: no EXIF, no XMP, no color profile;
 - of the same proportions as the photo, and 12 MB at most;
-- watermarked by you, if you want it to be: `GET /api/portfolio` gives the text, the position and the
-  opacity set for the site.
+- watermarked by you, if you want it to be: `GET /api/portfolio` gives the text, the position, the
+  opacity and the size set for the site (`size` is a multiple of the normal size, from 0.5 to 5). The position
+  `repeated` covers the whole image.
 
 To sell prints of the photo, add a JPEG in full definition, without a watermark. It stays private.
 
@@ -186,7 +187,7 @@ publishing would change nothing. To update the photo, publish with its `id` in `
 {
   "slug": "portfolio", "name": "Lou Martin · Photographs", "url": "https://photos.example.com",
   "locale": "en", "web_widths": [480, 1200, 2000],
-  "watermark": {"text": "© Lou Martin · Photographs", "position": "bottom-right", "opacity": 0.5},
+  "watermark": {"text": "© Lou Martin · Photographs", "position": "bottom-right", "opacity": 0.5, "size": 1},
   "products": ["30 × 45 cm", "A4"]
 }
 ```

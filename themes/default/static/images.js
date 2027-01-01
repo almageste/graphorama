@@ -37,22 +37,45 @@ export function reduce(source, w, h) {
   return current;
 }
 
-/** Same watermark as the command line: translucent white over a light shadow, 2.2% of the width. */
+/** Same watermark as the command line (internal/adapters/imaging/watermark.go): translucent white over
+    a light shadow, 2.2% of the width at the normal size. A text too wide is reduced until it fits. */
 export function stamp(canvas, mark) {
   const ctx = canvas.getContext('2d'), w = canvas.width, h = canvas.height;
-  const px = Math.max(11, w * 0.022), margin = Math.max(6, Math.floor(w / 60)), shadow = Math.max(1, Math.floor(px / 18));
-  ctx.font = `500 ${px}px ${getComputedStyle(document.body).fontFamily}`;
+  const size = mark.size || 1, margin = Math.max(6, Math.floor(w / 60)), room = w - 2 * margin;
+  const family = getComputedStyle(document.body).fontFamily;
+  let px = Math.max(11, w * 0.022 * size);
+  const measure = () => { ctx.font = `500 ${px}px ${family}`; return ctx.measureText(mark.text); };
   ctx.textBaseline = 'alphabetic';
-  const m = ctx.measureText(mark.text);
-  const ascent = m.fontBoundingBoxAscent, height = ascent + m.fontBoundingBoxDescent;
+  let m = measure();
+  if (m.width > room && room > 0) { px *= room / m.width; m = measure(); }
+  const ascent = m.fontBoundingBoxAscent, height = ascent + m.fontBoundingBoxDescent, shadow = Math.max(1, Math.floor(px / 18));
+  const write = (x, y) => {
+    ctx.fillStyle = `rgba(0,0,0,${mark.opacity / 2})`;
+    ctx.fillText(mark.text, x + shadow, y + ascent + shadow);
+    ctx.fillStyle = `rgba(255,255,255,${mark.opacity})`;
+    ctx.fillText(mark.text, x, y + ascent);
+  };
+  if (mark.position === 'repeated') { repeat(ctx, w, h, m.width, height, size, write); return; }
   let x = w - margin - m.width, y = h - margin - height;
   if (mark.position === 'center') { x = (w - m.width) / 2; y = (h - height) / 2; }
   if (mark.position.endsWith('left')) x = margin;
   if (mark.position.startsWith('top')) y = margin;
-  ctx.fillStyle = `rgba(0,0,0,${mark.opacity / 2})`;
-  ctx.fillText(mark.text, x + shadow, y + ascent + shadow);
-  ctx.fillStyle = `rgba(255,255,255,${mark.opacity})`;
-  ctx.fillText(mark.text, x, y + ascent);
+  write(x, y);
+}
+
+/** Slanted lines of marks over the whole image, every other one shifted by half a step. */
+function repeat(ctx, w, h, markWidth, markHeight, size, write) {
+  const gap = w * 0.08 * size, stepX = markWidth + gap, stepY = markHeight + gap;
+  const reach = Math.hypot(w, h) / 2, rows = Math.floor(reach / stepY) + 1, cols = Math.floor(reach / stepX) + 2;
+  ctx.save();
+  ctx.translate(w / 2, h / 2);
+  ctx.rotate(-Math.PI / 6);
+  for (let row = -rows; row <= rows; row++) {
+    for (let col = -cols; col <= cols; col++) {
+      write(col * stepX - markWidth / 2 + (row % 2 ? stepX / 2 : 0), row * stepY - markHeight / 2);
+    }
+  }
+  ctx.restore();
 }
 
 export async function encode(canvas, quality) {

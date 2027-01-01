@@ -172,6 +172,56 @@ func diff(a, b image.Image, r image.Rectangle) float64 {
 	return 100 * float64(changed) / float64(r.Dx()*r.Dy())
 }
 
+// F-34: size of the watermark, and repetition over the whole image so that no crop removes it.
+func TestWatermarkSizeAndRepetition(t *testing.T) {
+	src := encodeJPEG(t, scene(2400, 1600))
+	logo := image.NewNRGBA(image.Rect(0, 0, 40, 20))
+	for i := range logo.Pix {
+		logo.Pix[i] = 255
+	}
+	var mark bytes.Buffer
+	if err := png.Encode(&mark, logo); err != nil {
+		t.Fatal(err)
+	}
+	render := func(w domain.Watermark, png []byte) image.Image {
+		r := process(t, src, app.ProcessOptions{Widths: []int{1200}, Watermark: w, WatermarkPNG: png})
+		img, err := jpeg.Decode(bytes.NewReader(r.Web[1200]))
+		if err != nil {
+			t.Fatal(err)
+		}
+		return img
+	}
+	plain := render(domain.Watermark{}, nil)
+	for name, png := range map[string][]byte{"text": nil, "logo": mark.Bytes()} {
+		at := func(pos domain.WatermarkPosition, size float64) image.Image {
+			return render(domain.Watermark{Text: "© Alex", Position: pos, Opacity: 0.6, Size: size}, png)
+		}
+		if d := diff(at(domain.WatermarkBottomRight, 0), at(domain.WatermarkBottomRight, 1), plain.Bounds()); d > 0 {
+			t.Errorf("%s: size 1 is not the normal size (%.2f %%)", name, d)
+		}
+		small, large := diff(plain, at(domain.WatermarkCenter, 1), plain.Bounds()), diff(plain, at(domain.WatermarkCenter, 3), plain.Bounds())
+		if large < 4*small {
+			t.Errorf("%s: size 3 changes %.2f %% of the pixels, size 1 %.2f %%", name, large, small)
+		}
+		// Any crop of a third of the width and of the height keeps a part of the watermark.
+		repeated := at(domain.WatermarkRepeated, 1)
+		for y := 0; y+266 <= 800; y += 89 {
+			for x := 0; x+400 <= 1200; x += 100 {
+				if d := diff(plain, repeated, image.Rect(x, y, x+400, y+266)); d < 0.5 {
+					t.Errorf("%s: crop at %d,%d without a watermark (%.2f %%)", name, x, y, d)
+				}
+			}
+		}
+	}
+	// A long text at the largest size is reduced: both edges stay untouched.
+	long := render(domain.Watermark{Text: "© Alex Martin · Photographs of the mountains", Position: domain.WatermarkCenter, Opacity: 0.6, Size: 5}, nil)
+	for _, edge := range []image.Rectangle{image.Rect(0, 0, 8, 800), image.Rect(1192, 0, 1200, 800)} {
+		if d := diff(plain, long, edge); d > 0 {
+			t.Errorf("long text cut at %v (%.2f %%)", edge, d)
+		}
+	}
+}
+
 func TestWatermarkIsVisible(t *testing.T) {
 	src := encodeJPEG(t, scene(2400, 1600))
 	plain := process(t, src, app.ProcessOptions{Widths: []int{1200}})

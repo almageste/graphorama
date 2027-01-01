@@ -172,7 +172,7 @@ password in *My account*: this closes the other sessions.
 - **Settings**: language, host names (the first one is the main
   address; the one you are signed in through cannot be removed, and on a server with
   [several sites](portfolios.md) only the instance admin can add one), About and Contact pages in
-  Markdown, watermark of the next published photos, address for order notifications. If the server is
+  Markdown, [watermark](#watermark) of the next published photos, address for order notifications. If the server is
   copied outside it, the date of the last copy and a button to make one now.
 - **Appearance**: visual editor with a live preview: ready-made styles, colors, fonts, logo,
   name, home page texts, layouts. The
@@ -186,6 +186,19 @@ password in *My account*: this closes the other sessions.
   date. The token is shown only once; the list shows when it was last used. It belongs to the account
   that creates it and stops working with its access. A token created on the server with
   `token create`, or before this version, belongs to no account: only `token revoke` stops it.
+
+### Watermark
+
+*Settings > Watermark* sets the text, the place, the opacity and the size. 100% is the normal size, from 50%
+to 500%; a text too wide for the photo is reduced until it fits.
+
+A watermark in a corner leaves the photo clear, but is easy to crop out. **Repeated over the whole image**
+writes it in slanted lines everywhere: a part of it remains whatever the crop. An opacity around 25% keeps it
+discreet.
+
+The setting applies to the next photos, sent from the browser or with the `graphorama` command. Photos already
+online keep their watermark: send them again with [`push --replace`](cli.md) to change it. Update the command
+first, because version 1.3 and earlier do not know the size and refuse the repeated watermark.
 
 ### Language
 
