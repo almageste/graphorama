@@ -124,7 +124,7 @@ func (c *Client) do(ctx context.Context, method, path string, in, out any) error
 		case http.StatusUnauthorized, http.StatusForbidden:
 			return fmt.Errorf("%w (%s)", app.ErrUnauthorized, e.Error)
 		case http.StatusNotFound:
-			if path == mastersPath || strings.HasPrefix(path, mastersPath+"/") || strings.HasSuffix(path, sourceSuffix) {
+			if path == mastersPath || strings.HasPrefix(path, mastersPath+"/") || strings.HasSuffix(path, sourceSuffix) || path == matchesPath {
 				return sourceError(e.Error, ae)
 			}
 			if strings.HasPrefix(path, "/api/photos/") {
@@ -296,14 +296,45 @@ func (c *Client) Conflicts(ctx context.Context, in app.PhotoInput) ([]app.FieldC
 	return out.Changes, nil
 }
 
+// Recognize reads the answer of a server that knows the route: an older one is told apart.
+func (c *Client) Recognize(ctx context.Context, req app.RecognizeRequest) ([]app.RemoteMatch, error) {
+	body := publishBody(req.Photo)
+	body["original_digest"], body["names"] = req.OriginalDigest, req.Names
+	body["master"], body["path"] = string(req.Place.Master), req.Place.Path
+	var out struct {
+		Matches []struct {
+			Reason    app.MatchReason `json:"reason"`
+			Certain   bool            `json:"certain"`
+			Unchanged bool            `json:"unchanged"`
+			Photo     apiPhoto        `json:"photo"`
+		} `json:"matches"`
+	}
+	if err := c.do(ctx, http.MethodPost, matchesPath, body, &out); err != nil {
+		return nil, err
+	}
+	list := make([]app.RemoteMatch, 0, len(out.Matches))
+	for _, m := range out.Matches {
+		list = append(list, app.RemoteMatch{Photo: m.Photo.remote(), Reason: m.Reason, Certain: m.Certain, Unchanged: m.Unchanged})
+	}
+	return list, nil
+}
+
 func publishBody(in app.PhotoInput) map[string]any {
-	return map[string]any{
+	body := map[string]any{
 		"source_hash": in.SourceHash, "slug": in.Slug, "title": in.Title, "caption_md": in.CaptionMD,
 		"taken_at": in.TakenAt, "technical": apiTechnical(in.Technical), "width": in.Width, "height": in.Height,
 		"web_key_prefix": in.WebKeyPrefix, "print_key": in.PrintKey,
 		"tags": in.Tags, "series": in.Series, "products": in.Products, "featured": in.Featured, "status": string(in.Status),
 		"source_digest": in.SourceDigest, "replace": in.Replace, "overwrite": in.Overwrite,
 	}
+	// An older server refuses the fields it does not know.
+	if in.PhotoID != "" {
+		body["photo_id"] = string(in.PhotoID)
+	}
+	if in.KeepTexts {
+		body["keep_texts"] = true
+	}
+	return body
 }
 
 // serverError keeps the message of the server while still matching with errors.Is.

@@ -198,7 +198,7 @@ func TestWhereWithJPEGOnly(t *testing.T) {
 
 	wantAll(t, p.run("", "push", sea), "Original: "+filepath.ToSlash(filepath.Join(dir, "sea.jpg"))+" (outside the master folders)")
 	// Same name, but another shot: not the original.
-	wantAll(t, p.run("", "push", sand), "Original: the pushed file itself, "+filepath.ToSlash(sand))
+	wantAll(t, p.run("", "push", "--new", sand), "Original: the pushed file itself, "+filepath.ToSlash(sand))
 	wantAll(t, p.run("", "where", "sand"), "Original: the pushed file itself", filepath.ToSlash(sand))
 
 	// The description file names it: the record follows.

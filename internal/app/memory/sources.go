@@ -98,9 +98,25 @@ func (r *SourceRepository) FindSource(_ context.Context, pid domain.PortfolioID,
 	if !ok || s.PortfolioID != pid {
 		return domain.PhotoSource{}, app.ErrNoSource
 	}
+	return sortedSource(s), nil
+}
+
+func (r *SourceRepository) ListSources(_ context.Context, pid domain.PortfolioID) ([]domain.PhotoSource, error) {
+	r.d.mu.Lock()
+	defer r.d.mu.Unlock()
+	var out []domain.PhotoSource
+	for _, s := range r.d.sources {
+		if s.PortfolioID == pid {
+			out = append(out, sortedSource(s))
+		}
+	}
+	return out, nil
+}
+
+func sortedSource(s domain.PhotoSource) domain.PhotoSource {
 	s.Locations = slices.Clone(s.Locations)
 	slices.SortFunc(s.Locations, func(a, b domain.SourceLocation) int {
 		return cmp.Or(cmp.Compare(a.Kind, b.Kind), b.CheckedAt.Compare(a.CheckedAt), cmp.Compare(a.Path, b.Path))
 	})
-	return s, nil
+	return s
 }

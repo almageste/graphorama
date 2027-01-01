@@ -54,6 +54,8 @@ type PushSource struct {
 	Data      []byte
 	Spec      PhotoSpec
 	Originals []OriginalFile
+	// NoSpec: there is no description file; an existing photo keeps its texts (F-88).
+	NoSpec bool
 	// Place is where the pushed file is (F-87); without a path, nothing is recorded.
 	Place domain.SourceLocation
 	// Original is the file the export comes from, RAW or image; nil: the pushed file itself.
@@ -72,8 +74,13 @@ type PushOptions struct {
 	// labels; the others are recorded as rejected.
 	Review ReviewFunc
 	// Replace allows replacing the image of an existing photo (same id) with one that seems to be
-	// another photo: other shooting date or other proportions (F-24).
+	// another photo: other shooting date or other proportions (F-24). It also answers Duplicate, and
+	// sends an unchanged photo again.
 	Replace bool
+	// NewVersion publishes a second photo when the file looks like one already online (F-88);
+	// otherwise Duplicate, if given, asks; without it, the push is refused.
+	NewVersion bool
+	Duplicate  DuplicateFunc
 	// Overwrite replaces, without asking, the values changed in the admin since the last push
 	// (F-31). Otherwise ConfirmOverwrite, if given, shows these changes and asks for confirmation;
 	// without it, the push is refused.
@@ -96,6 +103,10 @@ type PushResult struct {
 	Created bool
 	// Replaced: the photo existed and its image changed (new export or --replace).
 	Replaced bool
+	// Unchanged: the photo was already online as is, nothing was sent.
+	Unchanged bool
+	// Match tells how a photo already online was recognized; empty for a new photo.
+	Match    MatchReason
 	Metadata PhotoMetadata
 	Width    int
 	Height   int
@@ -164,12 +175,59 @@ func (uc PushPhoto) Execute(ctx context.Context, portfolio RemotePortfolio, src 
 	}
 	res.Metadata = meta
 
+	ai := uc.Suggester != nil && !opts.NoAI
+	digest := sourceDigest(src.Data)
+	identity := SourceHashOf(src.Spec.ID, src.Data)
+	originalDigest, originalErr := originalDigestOf(src, digest)
+	status := domain.PhotoStatus("")
+	if src.Spec.Hidden {
+		status = domain.PhotoHidden
+	}
+	in := PhotoInput{
+		SourceHash: identity, SourceDigest: digest, Replace: opts.Replace, Overwrite: opts.Overwrite, Slug: src.Spec.Slug,
+		Title: titleOf(src.Spec.Title, src.Name), CaptionMD: src.Spec.CaptionMD,
+		TakenAt: meta.TakenAt, Technical: meta.Technical,
+		Tags: src.Spec.Tags, Series: src.Spec.Series, Products: src.Spec.Products,
+		Featured: src.Spec.Featured, Status: status, KeepTexts: src.NoSpec,
+	}
+	// Is the photo already online? Asked first: nothing is processed for nothing (F-88).
+	names := []string{src.Name}
+	if src.Original != nil {
+		names = append(names, src.Original.Name)
+	}
+	target, asked, err := uc.recognize(ctx, RecognizeRequest{Photo: in, OriginalDigest: originalDigest, Names: names, Place: src.Place}, opts)
+	if err != nil {
+		return res, err
+	}
 	forSale := len(src.Spec.Products) > 0
+	if target == nil {
+		in.KeepTexts = false
+	} else {
+		res.Match = target.Reason
+		// Asking for something else than the photo itself sends it again.
+		if target.Unchanged && !opts.Replace && opts.WatermarkPNG == nil && (!ai || opts.Review == nil) {
+			res.Unchanged, res.Photo = true, target.Photo
+			res.SourceErr = uc.record(ctx, target.Photo.ID, digest, originalDigest, originalErr, src)
+			uc.archiveOriginals(ctx, portfolio, src, opts, &res)
+			res.Total = uc.Clock.Now().Sub(start)
+			return res, nil
+		}
+		if target.Reason != MatchIdentity {
+			in.PhotoID = domain.PhotoID(target.Photo.ID)
+		}
+		in.Replace = in.Replace || asked
+		if src.Spec.Title == "" {
+			in.Title = target.Photo.Title
+		}
+		if in.KeepTexts {
+			forSale = target.Photo.ForSale
+		}
+	}
+
 	widths := portfolio.WebWidths
 	if len(widths) == 0 {
 		widths = domain.WebWidths
 	}
-	ai := uc.Suggester != nil && !opts.NoAI
 	popts := ProcessOptions{Widths: widths, Orientation: meta.Orientation, Watermark: portfolio.Watermark,
 		WatermarkPNG: opts.WatermarkPNG, Print: forSale}
 	if ai {
@@ -244,19 +302,7 @@ func (uc PushPhoto) Execute(ctx context.Context, portfolio RemotePortfolio, src 
 	upStart := uc.Clock.Now()
 	// The identity of the image is checked before sending: an id reused for another photo is
 	// refused without sending anything (F-24).
-	digest := sourceDigest(src.Data)
-	identity := SourceHashOf(src.Spec.ID, src.Data)
-	status := domain.PhotoStatus("")
-	if src.Spec.Hidden {
-		status = domain.PhotoHidden
-	}
-	in := PhotoInput{
-		SourceHash: identity, SourceDigest: digest, Replace: opts.Replace, Overwrite: opts.Overwrite, Slug: src.Spec.Slug,
-		Title: titleOf(src.Spec.Title, src.Name), CaptionMD: src.Spec.CaptionMD,
-		TakenAt: meta.TakenAt, Technical: meta.Technical, Width: r.Width, Height: r.Height,
-		Tags: tags, Series: src.Spec.Series, Products: src.Spec.Products,
-		Featured: src.Spec.Featured, Status: status,
-	}
+	in.Width, in.Height, in.Tags = r.Width, r.Height, tags
 	// What was changed in the admin since the last push is only replaced after confirmation, before
 	// sending any file (F-31).
 	if !in.Overwrite {
@@ -278,7 +324,7 @@ func (uc PushPhoto) Execute(ctx context.Context, portfolio RemotePortfolio, src 
 			in.Overwrite = true
 		}
 	}
-	plan, err := uc.Client.Presign(ctx, UploadRequest{Widths: widths, Print: forSale, Replace: opts.Replace,
+	plan, err := uc.Client.Presign(ctx, UploadRequest{Widths: widths, Print: forSale, Replace: in.Replace,
 		Image: &ImageIdentity{SourceHash: identity, Digest: digest, TakenAt: meta.TakenAt, Width: r.Width, Height: r.Height}})
 	if err != nil {
 		return res, fmt.Errorf("preparing the upload: %w", err)
@@ -321,9 +367,7 @@ func (uc PushPhoto) Execute(ctx context.Context, portfolio RemotePortfolio, src 
 	}
 	res.Replaced = res.Photo.ImageReplaced
 	res.Uploading = uc.Clock.Now().Sub(upStart)
-	if src.Place.Path != "" {
-		res.SourceErr = uc.record(ctx, res.Photo.ID, digest, src)
-	}
+	res.SourceErr = uc.record(ctx, res.Photo.ID, digest, originalDigest, originalErr, src)
 
 	if ai {
 		waitAI()
@@ -336,29 +380,45 @@ func (uc PushPhoto) Execute(ctx context.Context, portfolio RemotePortfolio, src 
 		}
 	}
 
+	uc.archiveOriginals(ctx, portfolio, src, opts, &res)
+	res.Total = uc.Clock.Now().Sub(start)
+	return res, nil
+}
+
+// originalDigestOf is the digest of the original, that of the export without another file.
+func originalDigestOf(src PushSource, export string) (string, error) {
+	if src.Original == nil {
+		return export, nil
+	}
+	sum, err := fileSHA256(*src.Original)
+	if err != nil {
+		return "", fmt.Errorf("original %s: %w", src.Original.Name, err)
+	}
+	return "sha256:" + sum, nil
+}
+
+// archiveOriginals runs --archive; its failure does not undo the publication (F-25).
+func (uc PushPhoto) archiveOriginals(ctx context.Context, portfolio RemotePortfolio, src PushSource, opts PushOptions, res *PushResult) {
 	switch {
 	case opts.Archive && len(src.Originals) == 0:
 		// An export without a RAW file (scan, phone photo) is published anyway.
 		res.ArchiveErr = ErrNoOriginals
 	case opts.Archive:
-		arStart := uc.Clock.Now()
-		res.ArchiveErr = uc.archive(ctx, portfolio.Slug, meta.TakenAt, src.Originals, &res)
-		res.Archiving = uc.Clock.Now().Sub(arStart)
+		start := uc.Clock.Now()
+		res.ArchiveErr = uc.archive(ctx, portfolio.Slug, res.Metadata.TakenAt, src.Originals, res)
+		res.Archiving = uc.Clock.Now().Sub(start)
 	}
-	res.Total = uc.Clock.Now().Sub(start)
-	return res, nil
 }
 
-// record notes where the export and its original are (F-87).
-func (uc PushPhoto) record(ctx context.Context, photo, digest string, src PushSource) error {
-	s := domain.PhotoSource{ExportDigest: digest, OriginalDigest: digest}
+// record notes where the export and its original are (F-87), if the place is known.
+func (uc PushPhoto) record(ctx context.Context, photo, digest, originalDigest string, originalErr error, src PushSource) error {
+	if src.Place.Path == "" || originalErr != nil {
+		return originalErr
+	}
+	s := domain.PhotoSource{ExportDigest: digest, OriginalDigest: originalDigest}
 	export, original := src.Place, src.Place
-	if o := src.Original; o != nil {
-		sum, err := fileSHA256(*o)
-		if err != nil {
-			return fmt.Errorf("original %s: %w", o.Name, err)
-		}
-		s.OriginalDigest, original = "sha256:"+sum, o.Place
+	if src.Original != nil {
+		original = src.Original.Place
 	}
 	export.Kind, original.Kind = domain.SourceExport, domain.SourceOriginal
 	s.Locations = []domain.SourceLocation{export, original}
@@ -430,11 +490,14 @@ func ArchiveKey(portfolio string, takenAt *time.Time, name string) string {
 	return portfolio + "/" + dir + "/" + strings.TrimLeft(b.String(), ".")
 }
 
+// identifierPrefix marks an identity chosen in the description file.
+const identifierPrefix = "id:"
+
 // SourceHashOf gives the identity of a photo (F-24): the identifier of the description file if
 // there is one (it survives a new export), otherwise the SHA-256 hash of the file.
 func SourceHashOf(id string, data []byte) string {
 	if id = strings.TrimSpace(id); id != "" {
-		return "id:" + id
+		return identifierPrefix + id
 	}
 	return sourceDigest(data)
 }

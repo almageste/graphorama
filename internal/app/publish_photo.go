@@ -44,6 +44,12 @@ type PhotoInput struct {
 	// Overwrite confirms replacing values changed elsewhere (in the admin) since the last push
 	// (F-31); without it, the push is refused with the list of changes.
 	Overwrite bool
+	// PhotoID designates the photo to update when its identity is not the one of the push (F-88):
+	// identifier added afterwards, new export.
+	PhotoID domain.PhotoID
+	// KeepTexts keeps the title, the caption, the tags, the series and the products of an existing
+	// photo: the push has no description file.
+	KeepTexts bool
 }
 
 type PublishResult struct {
@@ -58,6 +64,10 @@ var (
 	ErrPrintFileRequired  = errors.New("a photo for sale requires a print file")
 	ErrInvalidSourceHash  = errors.New("invalid photo identity")
 	ErrInvalidPhotoStatus = errors.New("invalid photo status")
+	// ErrIdentityTaken: PhotoID designates a photo, and SourceHash another one.
+	ErrIdentityTaken = errors.New("another photo already has this identity")
+	// ErrTargetNotFound: the photo designated by PhotoID does not exist any more.
+	ErrTargetNotFound = errors.New("the photo to update does not exist any more")
 )
 
 // PublishPhoto creates or updates a photo from files already sent (F-23, F-24). The photo is
@@ -69,6 +79,8 @@ type PublishPhoto struct {
 	PrintFiles PrivateFileStore
 	IDs        IDGenerator
 	Clock      Clock
+	// Sources helps to recognize a photo already online (F-88); optional.
+	Sources SourceRepository
 }
 
 func (uc PublishPhoto) Execute(ctx context.Context, pid domain.PortfolioID, in PhotoInput) (PublishResult, error) {
@@ -92,13 +104,16 @@ func (uc PublishPhoto) Execute(ctx context.Context, pid domain.PortfolioID, in P
 	}
 
 	now := uc.Clock.Now().UTC()
-	old, err := uc.Photos.FindBySourceHash(ctx, pid, in.SourceHash)
+	old, err := uc.find(ctx, pid, in)
 	created := errors.Is(err, ErrPhotoNotFound)
 	if err != nil && !created {
 		return PublishResult{}, err
 	}
 	replaced := false
 	if !created {
+		if in, err = uc.keepTexts(ctx, pid, old, in); err != nil {
+			return PublishResult{}, err
+		}
 		img := ImageIdentity{SourceHash: in.SourceHash, Digest: in.SourceDigest, TakenAt: in.TakenAt, Width: in.Width, Height: in.Height}
 		if replaced, err = checkSameImage(old, img); err != nil && !in.Replace {
 			return PublishResult{}, err
@@ -108,6 +123,10 @@ func (uc PublishPhoto) Execute(ctx context.Context, pid domain.PortfolioID, in P
 	if created {
 		p = domain.Photo{ID: domain.PhotoID(uc.IDs.NewID()), PortfolioID: pid, SourceHash: in.SourceHash,
 			Status: domain.PhotoPublished, CreatedAt: now}
+	}
+	p.SourceHash = in.SourceHash
+	if !created {
+		p.SourceHash = keptIdentity(old.SourceHash, in.SourceHash)
 	}
 	p.Title, p.CaptionMD, p.TakenAt, p.Technical = in.Title, in.CaptionMD, in.TakenAt, in.Technical
 	p.Width, p.Height, p.WebKeyPrefix, p.PrintKey = in.Width, in.Height, in.WebKeyPrefix, in.PrintKey
@@ -200,11 +219,14 @@ func pushFields(in PhotoInput, products []domain.ProductID) photoFields {
 // Conflicts tells, before any file is sent, whether publishing in would replace values changed
 // elsewhere since the last push (F-31). Empty for a new photo or without a conflict.
 func (uc PublishPhoto) Conflicts(ctx context.Context, pid domain.PortfolioID, in PhotoInput) ([]FieldChange, error) {
-	old, err := uc.Photos.FindBySourceHash(ctx, pid, strings.TrimSpace(in.SourceHash))
+	old, err := uc.find(ctx, pid, in)
 	if errors.Is(err, ErrPhotoNotFound) {
 		return nil, nil
 	}
 	if err != nil {
+		return nil, err
+	}
+	if in, err = uc.keepTexts(ctx, pid, old, in); err != nil {
 		return nil, err
 	}
 	products, err := uc.products(ctx, pid, in.Products)

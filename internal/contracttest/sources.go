@@ -76,6 +76,12 @@ func Sources(t *testing.T, newRepos func(t *testing.T) (GalleryRepos, app.Source
 	if got, err := repo.FindSource(ctx, a, photo.ID); err != nil || !reflect.DeepEqual(got, src) {
 		t.Errorf("read back: %+v, %v", got, err)
 	}
+	if got, err := repo.ListSources(ctx, a); err != nil || !reflect.DeepEqual(got, []domain.PhotoSource{src}) {
+		t.Errorf("all the records: %+v, %v", got, err)
+	}
+	if got, err := repo.ListSources(ctx, b); err != nil || len(got) != 0 {
+		t.Errorf("records of another portfolio: %+v, %v", got, err)
+	}
 	masters("with a photo", a, app.MasterUsage{Master: disk, Photos: 1}, app.MasterUsage{Master: nas, Photos: 1})
 
 	// F-51: nothing crosses from one portfolio to the other.

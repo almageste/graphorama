@@ -47,6 +47,7 @@ graphorama push darktable_exported/          # toutes les images d'un dossier
 graphorama push --hidden P1010234.jpg        # publiée masquée
 graphorama push --logo logo.png P1010234.jpg # filigrane en image au lieu du texte
 graphorama push --replace P1010234.jpg       # remplace l'image d'une photo existante, voir plus bas
+graphorama push --new P1010234-nb.jpg        # deuxième version d'une photo déjà en ligne, voir plus bas
 graphorama push --overwrite P1010234.jpg     # remplace sans demander les retouches faites dans l'admin
 ```
 
@@ -60,7 +61,7 @@ Pour chaque fichier (JPEG, TIFF 8 ou 16 bits, PNG, **en sRGB**), la commande :
 
 Avant de publier, le serveur relit l'en-tête de chaque fichier web, sans traiter l'image : un fichier plus grand que sa taille, ou qui porte encore des métadonnées, empêche la publication. Un original envoyé par erreur dans un emplacement web n'est donc jamais mis en ligne.
 
-Relancer `push` sur la même photo la met à jour, sans doublon : l'identité de la photo est l'empreinte du fichier, ou le champ `id` du fichier de description. Avec un `id`, un nouvel export de la même photo met à jour la même fiche, et la commande l'indique : `(updated, new image)`.
+Relancer `push` sur la même photo la met à jour, sans doublon : l'identité de la photo est l'empreinte du fichier, ou le champ `id` du fichier de description. Avec un `id`, un nouvel export de la même photo met à jour la même fiche, et la commande l'indique : `(updated, new image)`. Si rien n'a changé, rien n'est envoyé.
 
 Si l'`id` désigne déjà une photo dont la **date de prise de vue** ou les **proportions** diffèrent (fichier de description copié d'une autre photo, par exemple), rien n'est envoyé et la commande s'arrête sur cette photo, avec un message qui finit ainsi :
 
@@ -69,6 +70,29 @@ Si l'`id` désigne déjà une photo dont la **date de prise de vue** ou les **pr
 ```
 
 Corrigez l'`id`, ou relancez avec `--replace` si vous voulez vraiment remplacer l'image (un recadrage en portrait, par exemple).
+
+### Une photo déjà en ligne
+
+Même sans `id`, `push` reconnaît une photo déjà en ligne :
+
+- **le même fichier**, renommé ou déplacé : rien n'est envoyé. Sans fichier de description, la photo garde son titre, sa légende, ses tags, ses séries et ses formats en vente ;
+- **le même fichier, avec un `id` ajouté** dans son fichier de description : l'`id` est rattaché à la photo en ligne ;
+- **un nouvel export** : même original, ou même boîtier à la même seconde avec le même numéro de fichier, ou un autre contenu au même endroit d'un [dossier maître](#dossiers-maîtres). La commande demande quoi faire avant d'envoyer quoi que ce soit :
+
+```
+  ⚠ This photo seems to be online already:
+    1. “Lac d'automne” (lac-d-automne): same original
+  r: replace its image, n: publish a second version, s: skip (ra or na: same answer for the rest)
+  Answer:
+```
+
+Répondez `r` pour remplacer l'image, `n` pour publier une deuxième version, `s` pour passer cette photo ; `ra` ou `na` valent pour tout le reste du lot.
+
+Une deuxième version est une photo à part entière, par exemple un noir et blanc à côté de la version en couleur. Quand vous l'exportez de nouveau dans le même fichier, `push` propose de remplacer cette version seulement.
+
+Pour une photo publiée avant l'[enregistrement des emplacements](#retrouver-où-sont-les-originaux), le numéro de fichier n'est pas connu. La commande prévient alors qu'il peut s'agir d'une autre vue de la même rafale, et pose la question à chaque fois, même après `ra` ou `na`. Il en va de même pour les noms qui contiennent plusieurs nombres, comme `IMG_1234-2048.jpg`.
+
+Sans terminal, un nouvel export n'est pas envoyé : relancez avec `--replace` ou `--new`. `--replace` renvoie aussi une photo inchangée, après un changement de filigrane par exemple. Quand rien ne dit de quelle photo il s'agit, même `--replace` pose la question.
 
 ### Modifications faites dans l'admin
 

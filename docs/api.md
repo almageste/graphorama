@@ -137,6 +137,8 @@ The photo is online as soon as the answer arrives: `201` if it is new, `200` if 
 | `source_digest` | | Digest of the source file, to notice that the image changed |
 | `replace` | | `true` to accept an image that looks like another photo |
 | `overwrite` | | `true` to replace changes made elsewhere |
+| `photo_id` | | Photo to update, when `source_hash` is not its identity: see [Recognize a photo](#recognize-a-photo). It takes this new identity |
+| `keep_texts` | | `true` to keep the title, the caption, the tags, the series and the products of an existing photo |
 
 On an update, the request describes the whole photo: without `tags`, `series`, `products` or `caption_md`,
 they are emptied. To change a single value, use [`PATCH`](#change-a-photo).
@@ -157,6 +159,22 @@ To know the changes at stake without sending anything:
 ```json
 {"changes": [{"field": "Title", "current": "Pier at noon", "new": "Old pier"}]}
 ```
+
+### Recognize a photo
+
+To avoid a duplicate when the identity changed, ask before sending anything:
+
+`POST /api/photos/matches`, with the same body as a publication and, if you know them, `original_digest`, `names`
+(names of the export and of its original), `master` and `path` (place of the export, see
+[Where the originals are](#where-the-originals-are)), answers
+
+```json
+{"matches": [{"reason": "original", "certain": true, "unchanged": false, "photo": {"slug": "pier-at-noon", "…": "…"}}]}
+```
+
+`reason` is `identity` (same `source_hash`), `file` (same `source_digest`), `original`, `shot` (same camera, same
+second) or `place`. `certain` is `false` if it could be another shot of the same burst. `unchanged` says that
+publishing would change nothing. To update the photo, publish with its `id` in `photo_id`.
 
 ## Read
 

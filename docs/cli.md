@@ -47,6 +47,7 @@ graphorama push darktable_exported/          # every image of a folder
 graphorama push --hidden P1010234.jpg        # published as hidden
 graphorama push --logo logo.png P1010234.jpg # image watermark instead of the text
 graphorama push --replace P1010234.jpg       # replaces the image of an existing photo, see below
+graphorama push --new P1010234-bw.jpg        # second version of a photo already online, see below
 graphorama push --overwrite P1010234.jpg     # replaces changes made in the admin without asking
 ```
 
@@ -60,7 +61,7 @@ For each file (JPEG, 8 or 16-bit TIFF, PNG, **in sRGB**), the command:
 
 Before publishing, the server reads the header of each web file again, without processing the image: a file larger than its size, or that still carries metadata, prevents the publication. An original sent by mistake to a web location therefore never goes online.
 
-Running `push` again on the same photo updates it, without a duplicate: the identity of the photo is the digest of the file, or the `id` field of the description file. With an `id`, a new export of the same photo updates the same page, and the command says so: `(updated, new image)`.
+Running `push` again on the same photo updates it, without a duplicate: the identity of the photo is the digest of the file, or the `id` field of the description file. With an `id`, a new export of the same photo updates the same page, and the command says so: `(updated, new image)`. If nothing changed, nothing is sent.
 
 If the `id` already designates a photo with a different **shooting date** or different **proportions** (a description file copied from another photo, for example), nothing is sent and the command stops on that photo, with a message that ends with:
 
@@ -69,6 +70,27 @@ If the `id` already designates a photo with a different **shooting date** or dif
 ```
 
 Fix the `id`, or run again with `--replace` if you really want to replace the image (a portrait crop, for example).
+
+### A photo already online
+
+Even without an `id`, `push` recognizes a photo that is already online:
+
+- **the same file**, renamed or moved: nothing is sent. Without a description file, the photo keeps its title, its caption, its tags, its series and its formats for sale;
+- **the same file, with an `id` added** to its description file: the `id` is attached to the photo online;
+- **a new export**: same original, or same camera at the same second with the same file number, or another content at the same place of a [master folder](#master-folders). The command asks what to do before sending anything:
+
+```
+  ⚠ This photo seems to be online already:
+    1. “Autumn lake” (autumn-lake): same original
+  r: replace its image, n: publish a second version, s: skip (ra or na: same answer for the rest)
+  Answer:
+```
+
+A second version is a photo of its own, for a black and white next to the color one for example. When you export it again to the same file, `push` offers to replace that version only.
+
+For a photo published before the [places were recorded](#find-where-the-originals-are), the file number is not known. The command then says that it could be another shot of the same burst, and asks each time, even after `ra` or `na`. The same goes for names that hold several numbers, such as `IMG_1234-2048.jpg`.
+
+Without a terminal, a new export is not sent: run again with `--replace` or `--new`. `--replace` also sends an unchanged photo again, after a change of watermark for example. When nothing tells which photo it is, even `--replace` asks.
 
 ### Changes made in the admin
 

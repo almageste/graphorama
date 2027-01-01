@@ -141,7 +141,7 @@ func TestReviewNeverBlocks(t *testing.T) {
 			}
 			// Nothing was reviewed: both suggestions are still pending (a rejected suggestion would
 			// not be saved again).
-			out, err = cli(t, s, ai, "", "push", photo)
+			out, err = cli(t, s, ai, "", "push", "--replace", photo)
 			if err != nil || !strings.Contains(out, "AI tags: 2 suggestion(s) pending") {
 				t.Errorf("suggestions reviewed by mistake: %v\n%s", err, out)
 			}
