@@ -31,7 +31,14 @@
 </head>
 <body class="{{.BodyClass}}">
 <a class="skip-link" href="#content">{{t "Skip to content"}}</a>
-<header class="site-header wrap fade">
+{{if .DemoNotice}}<aside class="demo-notice" aria-label="{{t "Demo site"}}">
+<div class="wrap demo-notice__inner">
+<p class="demo-notice__text"><strong class="demo-notice__label">{{t "Demo site"}}</strong> {{t "This gallery and its photographer are made up."}}</p>
+<p class="demo-notice__links"><a class="link" href="https://graphorama.app/{{if eq lang "fr"}}fr/{{end}}">{{t "Discover Graphorama"}}</a>
+<a class="link" href="https://graphorama.app/{{if eq lang "fr"}}fr/{{end}}install/">{{t "Install it"}}</a></p>
+</div>
+</aside>
+{{end}}<header class="site-header wrap fade">
 <a class="site-name" href="{{base}}/">{{if .Portfolio}}{{if .Portfolio.Logo}}{{with .Portfolio.Logo}}<img class="site-logo site-logo--{{.Size}}" src="{{.URL}}" alt="{{$.Portfolio.Name}}" width="{{.Width}}" height="{{.Height}}">{{end}}{{else if .Portfolio.Kind}}<span class="site-name__owner">{{.Portfolio.Owner}}</span><span class="site-name__kind">{{.Portfolio.Kind}}</span>{{else}}<span class="site-name__owner">{{.Portfolio.Name}}</span>{{end}}{{else}}<span class="site-name__owner">Graphorama</span>{{end}}</a>
 {{if .Portfolio}}<nav class="site-nav" aria-label="{{t "Main navigation"}}">
 {{if .Portfolio.HasSeries}}<a class="link{{if eq .Nav "series"}} is-active{{end}}" href="{{base}}/series"{{if eq .Nav "series"}} aria-current="page"{{end}}>{{t "Series"}}</a>{{end}}

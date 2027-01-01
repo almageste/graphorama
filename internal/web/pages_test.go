@@ -447,7 +447,11 @@ func TestPhotoDateUsesShotTimeZone(t *testing.T) {
 	if err := f.gallery.Photos.Save(context.Background(), p); err != nil {
 		t.Fatal(err)
 	}
-	body := get(f.handler, "localhost", "/photos/reveillon").Body.String()
+	// Without the footer, which carries the current year.
+	body, _, found := strings.Cut(get(f.handler, "localhost", "/photos/reveillon").Body.String(), `<footer class="site-footer">`)
+	if !found {
+		t.Fatal("footer not found")
+	}
 	if !strings.Contains(body, "31 décembre 2026") || !strings.Contains(body, `datetime="2026-12-31"`) || strings.Contains(body, "2027") {
 		t.Errorf("wrong date:\n%s", body)
 	}
