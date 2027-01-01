@@ -197,7 +197,7 @@ writes it in slanted lines everywhere: a part of it remains whatever the crop. A
 discreet.
 
 The setting applies to the next photos, sent from the browser or with the `graphorama` command. Update the
-command first, because version 1.3 and earlier do not know the size and refuse the repeated watermark.
+command first, because version 1.3.0 and earlier do not know the size and refuse the repeated watermark.
 
 For the **photos already online**, save the setting, then press *Apply the watermark to these photos* at the
 bottom of the page. The server makes the three web sizes again, one photo after the other, without taking any

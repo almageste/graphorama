@@ -208,7 +208,7 @@ l'image**, il s'écrit partout en lignes inclinées : il en reste une partie que
 opacité d'environ 25 % le garde discret.
 
 Le réglage vaut pour les prochaines photos, envoyées depuis le navigateur ou avec la commande `graphorama`.
-Mettez d'abord la commande à jour, car la version 1.3 et les précédentes ne connaissent pas la taille et
+Mettez d'abord la commande à jour, car la version 1.3.0 et les précédentes ne connaissent pas la taille et
 refusent le filigrane répété.
 
 Pour les **photos déjà en ligne**, enregistrez le réglage, puis appuyez sur *Appliquer le filigrane à ces

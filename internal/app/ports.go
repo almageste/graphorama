@@ -643,7 +643,7 @@ type RemotePortfolio struct {
 	Locale domain.Locale
 	// Products are the names of the formats of the catalog.
 	Products []string
-	// KeepsClean: the server keeps a private copy without a watermark (F-93). Version 1.3 does not.
+	// KeepsClean: the server keeps a private copy without a watermark (F-93). Version 1.3.0 does not.
 	KeepsClean bool
 }
 
